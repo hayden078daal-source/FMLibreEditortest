@@ -41,8 +41,22 @@ pub fn mangled(class: &str) -> String {
     if cfg!(target_os = "macos") { itanium_name(class) } else { msvc_name(class) }
 }
 
-/// The Itanium mangled name of a class: `GAME_COMP_STATS` is `15GAME_COMP_STATS`, `db::TEAM` is `N2db4TEAME`.
+/// A template of one class of its own namespace, as written in C++ (`db::DATABASE_TABLE<db::COMP>`): the namespace, the
+/// template and the class it is of. None for any other class.
+fn template_of(class: &str) -> Option<(&str, &str, &str)> {
+    let (template, of) = class.strip_suffix('>')?.split_once('<')?;
+    let ((namespace, template), (same, of)) = (template.split_once("::")?, of.split_once("::")?);
+    let plain = |name: &str| !name.contains([':', '<', ',']);
+    (namespace == same && plain(template) && plain(of)).then_some((namespace, template, of))
+}
+
+/// The Itanium mangled name of a class: `GAME_COMP_STATS` is `15GAME_COMP_STATS`, `db::TEAM` is `N2db4TEAME` and
+/// `db::DATABASE_TABLE<db::COMP>` is `N2db14DATABASE_TABLEINS_4COMPEEE`, whose `S_` stands for `db` again.
 pub fn itanium_name(class: &str) -> String {
+    if let Some((namespace, template, of)) = template_of(class) {
+        let part = |name: &str| format!("{}{name}", name.len());
+        return format!("N{}{}INS_{}EEE", part(namespace), part(template), part(of));
+    }
     let parts: Vec<String> = class.split("::").map(|part| format!("{}{part}", part.len())).collect();
     match parts.as_slice() {
         [single] => single.clone(),
@@ -51,8 +65,12 @@ pub fn itanium_name(class: &str) -> String {
 }
 
 /// MSVC's name of a class: `GAME_COMP_STATS` is `.?AVGAME_COMP_STATS@@`, `db::TEAM` is `.?AVTEAM@db@@`. A template's
-/// name (`?$…`, as the probe's `types` lists it) is kept as it is.
+/// name (`?$…`, as the probe's `types` lists it) is kept as it is, and one written in C++ is told too:
+/// `db::DATABASE_TABLE<db::COMP>` is `.?AV?$DATABASE_TABLE@VCOMP@db@@@db@@`.
 pub fn msvc_name(class: &str) -> String {
+    if let Some((namespace, template, of)) = template_of(class) {
+        return format!(".?AV?${template}@V{of}@{namespace}@@@{namespace}@@");
+    }
     if class.starts_with("?$") {
         return format!(".?AV{class}@@");
     }
@@ -356,6 +374,9 @@ mod tests {
         assert_eq!(itanium_name("GAME_COMP_STATS"), "15GAME_COMP_STATS");
         assert_eq!(itanium_name("db::TEAM"), "N2db4TEAME");
         assert_eq!(itanium_name("sicomps::FRIENDLY_ACTUAL_COMP"), "N7sicomps20FRIENDLY_ACTUAL_COMPE");
+        assert_eq!(itanium_name("db::DATABASE_TABLE<db::COMP>"), "N2db14DATABASE_TABLEINS_4COMPEEE");
+        assert_eq!(msvc_name("db::DATABASE_TABLE<db::COMP>"), ".?AV?$DATABASE_TABLE@VCOMP@db@@@db@@");
+        assert_eq!(msvc_name("?$DATABASE_TABLE@VCOMP@db@@@db"), ".?AV?$DATABASE_TABLE@VCOMP@db@@@db@@");
         assert_eq!(msvc_name("RETIREMENT_MANAGER"), ".?AVRETIREMENT_MANAGER@@");
         assert_eq!(msvc_name("db::TEAM"), ".?AVTEAM@db@@");
         assert_eq!(

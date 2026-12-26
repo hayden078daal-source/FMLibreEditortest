@@ -30,11 +30,13 @@ use crate::transfer::{MAX_FEE, MoveError};
 /// A date the game has not set: day 1 of 1900.
 const UNSET_DATE: [u8; 4] = [0x01, 0x00, 0x6C, 0x07];
 
-/// Bytes per entry of each list.
-const INSTALMENTS: usize = 12;
+/// Bytes per entry of each list but the instalments', which the layout gives.
 const BONUS: usize = 8;
 const BUY_BACK: usize = 16;
 const COMPETITION_BONUS: usize = 32;
+
+/// In an entry of the instalments: the months they run, after the pounds.
+const INSTALMENT_MONTHS_AT: usize = 4;
 
 /// In a competition's bonus: what it is paid for, the competition's place (see `competitions.rs`), and the pounds.
 const BONUS_FEAT: usize = 0x10;
@@ -272,10 +274,10 @@ fn lists(
         None => lists.push((at, entry.to_vec())),
     };
     if let Some(plan) = clauses.instalments {
-        let mut entry = [0u8; INSTALMENTS];
+        let mut entry = vec![0u8; p.instalment_size as usize];
         entry[..4].copy_from_slice(&pounds(plan.amount));
-        entry[4] = plan.months;
-        entry[8] = plan.every();
+        entry[INSTALMENT_MONTHS_AT] = plan.months;
+        entry[p.instalment_every as usize] = plan.every();
         add(p.instalments, &entry);
     }
     for bonus in &clauses.bonuses {
@@ -310,8 +312,9 @@ fn lists(
         let days = back.between.map_or([UNSET_DATE; 2], |(from, until)| {
             [from, until].map(|day| Kind::Date.encode(day, &[0; 4]).try_into().expect("a date takes 4 bytes"))
         });
-        entry[8..12].copy_from_slice(&days[0]);
-        entry[12..].copy_from_slice(&days[1]);
+        let at = p.buy_back_days as usize;
+        entry[at..at + 4].copy_from_slice(&days[0]);
+        entry[at + 4..at + 8].copy_from_slice(&days[1]);
         add(p.buy_back, &entry);
     }
     Ok(lists)
@@ -334,23 +337,24 @@ fn read_competition_bonus(entry: &[u8; COMPETITION_BONUS], rows: &CompetitionRow
     Some(Bonus { amount: i64::from(word(BONUS_AMOUNT)), paid_for })
 }
 
-/// The buy-back price an entry of its list holds.
-fn read_buy_back(entry: &[u8; BUY_BACK]) -> BuyBack {
-    let (from, until) = (Kind::Date.decode(&entry[8..12]), Kind::Date.decode(&entry[12..16]));
+/// The buy-back price an entry of its list holds, whose two days begin at `days`.
+fn read_buy_back(entry: &[u8; BUY_BACK], days: usize) -> BuyBack {
+    let day = |at: usize| Kind::Date.decode(&entry[at..at + 4]);
+    let (from, until) = (day(days), day(days + 4));
     let between = (from > 0 && until > 0).then_some((from, until));
     BuyBack { fee: i64::from(u32::from_le_bytes(entry[..4].try_into().expect("4 bytes"))), between }
 }
 
 /// Has the first of the instalment plans `made` paid as often as the first of `old`, where it runs as many months; the
-/// others of `old`, which the editor does not show, come after it.
-fn keep_interval(made: &mut Vec<u8>, old: &[[u8; INSTALMENTS]]) {
-    let Some((first, others)) = old.split_first() else {
+/// others of `old`, which the editor does not show, come after it. A plan takes `size` bytes.
+fn keep_interval(made: &mut Vec<u8>, old: &[u8], size: usize) {
+    let Some((first, others)) = old.split_at_checked(size) else {
         return;
     };
-    if first[4] == made[4] {
-        made[5..INSTALMENTS].copy_from_slice(&first[5..]);
+    if first[INSTALMENT_MONTHS_AT] == made[INSTALMENT_MONTHS_AT] {
+        made[INSTALMENT_MONTHS_AT..size].copy_from_slice(&first[INSTALMENT_MONTHS_AT..]);
     }
-    made.extend_from_slice(others.as_flattened());
+    made.extend_from_slice(others);
 }
 
 /// Gives each of the entries `made` that says what one of `old` says, by `read`, the bytes of that one.
@@ -466,15 +470,17 @@ impl Session {
         rows: &CompetitionRows,
         made: &mut Vec<(u64, Vec<u8>)>,
     ) -> Result<(), MoveError> {
-        let instalments: Vec<[u8; INSTALMENTS]> = self.payment_list(record, p.instalments)?;
+        let plan = p.instalment_size as usize;
+        let instalments = self.payment_bytes(record, p.instalments, plan)?;
         let buy_back: Vec<[u8; BUY_BACK]> = self.payment_list(record, p.buy_back)?;
+        let read = |entry: &[u8; BUY_BACK]| read_buy_back(entry, p.buy_back_days as usize);
         let bonuses: Vec<[u8; COMPETITION_BONUS]> = self.payment_list(record, p.competition_bonuses)?;
         let (mut named, rest): (Vec<_>, Vec<_>) =
             bonuses.into_iter().partition(|entry| read_competition_bonus(entry, rows).is_some());
         for (at, bytes) in made.iter_mut() {
             match *at {
-                at if at == p.instalments => keep_interval(bytes, &instalments),
-                at if at == p.buy_back => keep_same(bytes, &mut buy_back.clone(), read_buy_back),
+                at if at == p.instalments => keep_interval(bytes, &instalments, plan),
+                at if at == p.buy_back => keep_same(bytes, &mut buy_back.clone(), read),
                 at if at == p.competition_bonuses => {
                     keep_same(bytes, &mut named, |entry| read_competition_bonus(entry, rows));
                     bytes.extend_from_slice(rest.as_flattened());
@@ -511,9 +517,10 @@ impl Session {
             return Ok(clauses);
         };
         let word = |entry: &[u8], at: usize| u32::from_le_bytes(entry[at..at + 4].try_into().expect("4 bytes"));
-        let instalments: Vec<[u8; INSTALMENTS]> = self.payment_list(&record, p.instalments)?;
-        clauses.instalments =
-            instalments.first().map(|entry| Instalments { amount: i64::from(word(entry, 0)), months: entry[4] });
+        clauses.instalments = self
+            .payment_bytes(&record, p.instalments, p.instalment_size as usize)?
+            .get(..p.instalment_size as usize)
+            .map(|entry| Instalments { amount: i64::from(word(entry, 0)), months: entry[INSTALMENT_MONTHS_AT] });
         let mut add = |at: u64, for_count: fn(u8) -> BonusFor| -> Result<(), MoveError> {
             clauses.bonuses.extend(read_bonuses(self.payment_list(&record, at)?, for_count));
             Ok(())
@@ -524,7 +531,8 @@ impl Session {
         add(p.caps, BonusFor::Caps)?;
         let competitions = self.payment_list(&record, p.competition_bonuses)?;
         clauses.bonuses.extend(competitions.iter().filter_map(|entry| read_competition_bonus(entry, rows)));
-        clauses.buy_back = self.payment_list(&record, p.buy_back)?.first().map(read_buy_back);
+        let read = |entry| read_buy_back(entry, p.buy_back_days as usize);
+        clauses.buy_back = self.payment_list(&record, p.buy_back)?.first().map(read);
         let contribution = word(&record, p.wage_contribution as usize);
         clauses.wage_contribution = (contribution > 0).then_some(i64::from(contribution));
         Ok(clauses)
@@ -533,16 +541,22 @@ impl Session {
     /// The entries, of `SIZE` bytes each, of the list a payment `record` keeps at `at`; none where the list does not
     /// check out.
     fn payment_list<const SIZE: usize>(&self, record: &[u8], at: u64) -> Result<Vec<[u8; SIZE]>, MoveError> {
+        Ok(self.payment_bytes(record, at, SIZE)?.as_chunks().0.to_vec())
+    }
+
+    /// The bytes of the entries, of `size` each, of the list a payment `record` keeps at `at`; none where the list does
+    /// not check out.
+    fn payment_bytes(&self, record: &[u8], at: u64, size: usize) -> Result<Vec<u8>, MoveError> {
         let word =
             |i: usize| u64::from_le_bytes(record[at as usize + 8 * i..at as usize + 8 * i + 8].try_into().expect("8"));
         let (begin, end) = (word(0), word(1));
         let bytes = end.wrapping_sub(begin);
         let sound =
-            is_user_pointer(begin) && bytes <= (MOST_ENTRIES * SIZE) as u64 && bytes.is_multiple_of(SIZE as u64);
+            is_user_pointer(begin) && bytes <= (MOST_ENTRIES * size) as u64 && bytes.is_multiple_of(size as u64);
         if !sound || bytes == 0 {
             return Ok(Vec::new());
         }
-        Ok(self.process.read_bytes(begin, bytes as usize)?.as_chunks().0.to_vec())
+        Ok(self.process.read_bytes(begin, bytes as usize)?)
     }
 }
 
@@ -585,6 +599,16 @@ mod tests {
         let at = |place: u64| &made.iter().find(|(at, _)| *at == place).expect("the list").1;
         // As the game's own plan of £30M over three years holds them (its padding aside).
         assert_eq!(at(p.instalments)[..], [0x80, 0xc3, 0xc9, 0x01, 0x24, 0, 0, 0, 0x0c, 0, 0, 0]);
+        // The Mac's entries leave no room before the months between two parts (£30M for a move of 2027), nor before the
+        // days of a buy-back price.
+        let mac = PaymentLayout { instalment_size: 8, instalment_every: 5, buy_back_days: 6, ..p.clone() };
+        let on_mac = lists(&mac, &clauses, &rows).expect("the competition is known");
+        let plan = &on_mac.iter().find(|(at, _)| *at == p.instalments).expect("the plan").1;
+        assert_eq!(plan[..], [0x80, 0xc3, 0xc9, 0x01, 0x24, 0x0c, 0, 0]);
+        let price = &on_mac.iter().find(|(at, _)| *at == p.buy_back).expect("the price").1;
+        assert_eq!(price[..6], [0xa0, 0x71, 0xe6, 0x00, 0xff, 0]);
+        assert_eq!((Kind::Date.decode(&price[6..10]), Kind::Date.decode(&price[10..14])), (20340620, 20360620));
+        assert_eq!(price[14..], [0, 0]);
         assert_eq!(at(p.league_goals)[..], [0x80, 0x1a, 0x06, 0, 0x0a, 0, 0, 0, 0x80, 0x1a, 0x06, 0, 0x14, 0, 0, 0]);
         assert_eq!(at(p.league_appearances)[..], [0x90, 0xd0, 0x03, 0, 0x14, 0, 0, 0]);
         // The game's buy-back price of £15,102,368 from 20 June 2034 to 20 June 2036, but for the flags of its days.
@@ -615,15 +639,15 @@ mod tests {
     fn what_the_editor_does_not_name_of_a_clause_goes_on() {
         // One of the game's own: £30M over 24 months, paid every half year. Another amount is paid as often; another
         // length as the editor pays it.
-        let old = [[0x80, 0xc3, 0xc9, 0x01, 24, 0, 0, 0, 6, 0, 0, 0]];
+        let old = [0x80, 0xc3, 0xc9, 0x01, 24, 0, 0, 0, 6, 0, 0, 0];
         let paid = |amount, months| {
             let clauses = TransferClauses { instalments: Some(Instalments { amount, months }), ..Default::default() };
             let p = layout().payment.expect("the Windows layout places the clauses");
             let mut made = lists(&p, &clauses, &CompetitionRows::default()).expect("no competition").remove(0).1;
-            keep_interval(&mut made, &old);
+            keep_interval(&mut made, &old, old.len());
             (made[..4].to_vec(), made[8], made.len())
         };
-        assert_eq!(paid(1, 24), (vec![1, 0, 0, 0], 6, INSTALMENTS));
+        assert_eq!(paid(1, 24), (vec![1, 0, 0, 0], 6, old.len()));
         assert_eq!(paid(1, 36).1, 12);
 
         // A bonus for the same thing keeps the day the game gave it; for more pounds it is another one.

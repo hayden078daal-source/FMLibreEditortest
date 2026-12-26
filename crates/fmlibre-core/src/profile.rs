@@ -290,6 +290,9 @@ pub struct TransfersLayout {
 pub struct PaymentLayout {
     /// An amount paid over the months after the move.
     pub instalments: u64,
+    /// The size of an entry of that list, and in it the `u8` months between two parts.
+    pub instalment_size: u64,
+    pub instalment_every: u64,
     /// Amounts paid after a number of league appearances and of caps, for each league appearance up to a number of
     /// them, and after a number of league goals.
     pub league_appearances: u64,
@@ -298,6 +301,8 @@ pub struct PaymentLayout {
     pub league_goals: u64,
     /// The price the selling club may sign him back for, and the days between which it may.
     pub buy_back: u64,
+    /// In an entry of that list: the first of the two days, with the last right after it.
+    pub buy_back_days: u64,
     /// Amounts paid for what the club he joins does in a competition, and for the awards he wins.
     pub competition_bonuses: u64,
     pub award_bonuses: u64,
@@ -1942,7 +1947,11 @@ mod tests {
         assert!(windows.prize_money.is_some());
         assert_eq!(mac.prize_money, windows.prize_money);
         let competition = windows.competition.clone().expect("competitions");
-        assert_eq!(mac.competition, Some(CompetitionLayout { row: None, ..competition }));
+        assert!(competition.row.is_some());
+        assert_eq!(mac.competition, Some(competition));
+        // The tables of the game's database keep their lists 8 bytes later on the Mac.
+        let table = |l: &Layout| l.database.as_ref().expect("the database's tables").table_records;
+        assert_eq!(table(&mac), table(&windows) + 8);
         assert_eq!(mac.player.identity() - mac.player.person_block, mac.staff.identity() - mac.staff.person_block);
 
         // A nation's containers of national teams read alike; the nation keeps its pointers to them 8 bytes later on
@@ -2002,11 +2011,15 @@ mod tests {
             payment_size: None,
             payment_next_sale: None,
             payment_profit: None,
-            // The Mac's lists have not been read yet.
             payment: None,
             ..t.clone()
         };
         assert_eq!(shared(m), shared(w));
+        // What else the record holds sits at the same places too; an entry of the instalments is shorter on the Mac,
+        // and the days of a buy-back price come right after its mark.
+        let (wp, mp) = (w.payment.as_ref().expect("the clauses"), m.payment.as_ref().expect("the clauses"));
+        assert_eq!((wp.instalment_size, wp.instalment_every, wp.buy_back_days), (12, 8, 8));
+        assert_eq!(*mp, PaymentLayout { instalment_size: 8, instalment_every: 5, buy_back_days: 6, ..wp.clone() });
         // So are the game's loan offers and the loan contracts they offer.
         assert!(m.loan.is_some());
 

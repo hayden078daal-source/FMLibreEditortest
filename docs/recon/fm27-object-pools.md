@@ -115,6 +115,11 @@ The records lie in the order the game had room for them. In the first save a gam
 0x1B0 bytes apart for competitions; in a save loaded after another they lie anywhere, so counting from the first one
 finds the wrong record. The editor asks the table (`crates/fmlibre-core/src/tables.rs`).
 
+The same build on the Mac (Apple silicon) keeps the same 24 tables side by side (`game_plugin+0x580EFB8` to
+`+0x580F070`), of the class `N2db14DATABASE_TABLEINS_4COMPEEE`, and points at the list from `+0x88`. On a save of 5
+October 2026 every record of each held the row it was at: 8,217 competitions, 7 the Premier League and 637 the Champions
+League as on Windows.
+
 ## On the Mac
 
 The Mac Steam build (26340721, arm64) keeps its pools the same way, laid out as on Windows (`[pool]` in

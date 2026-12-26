@@ -206,8 +206,8 @@ it connects again and puts it back. A value you write yourself during the boost 
   The selling club can get a share of the next sale or a share of the profit on that sale,
   1% to 50%: one of the two, as the game pays only one. This is also how a player of a B team
   that the game keeps as a club of its own (Real Madrid Castilla) is moved.
-- Agree the other clauses of a transfer with it (Windows): instalments over one to three years,
-  bonuses for league appearances, league goals and caps, for winning a competition, going up or
+- Agree the other clauses of a transfer with it (Windows, and Macs with Apple silicon):
+  instalments over one to three years, bonuses for league appearances, league goals and caps, for winning a competition, going up or
   staying up, a buy-back price on any day or between two, and a part of his wage his old club goes
   on paying. The game keeps them and pays them itself, as it does for its own transfers.
 - Arrange a loan the same way (Windows, and Macs with Apple silicon): until the day you pick,
