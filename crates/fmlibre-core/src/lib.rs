@@ -14,6 +14,7 @@ mod clubs;
 mod coded;
 mod cohesion;
 mod columns;
+mod competitions;
 mod concerns;
 mod date;
 mod details;
@@ -40,6 +41,8 @@ mod next_sale;
 mod object_pool;
 mod outlook;
 mod own_memory;
+mod payment;
+mod pending;
 mod players;
 mod prize_money;
 mod profile;
@@ -77,7 +80,7 @@ mod watch;
 mod wonderkids;
 mod youth_intake;
 
-pub use arranged::{Arranged, ArrangedPlan, LoanDeal, TransferShares, season_loan_end};
+pub use arranged::{Arranged, ArrangedPlan, LoanDeal, TransferDeal, season_loan_end};
 pub use best_eleven::{
     Averages, BestEleven, ElevenPick, ElevenPlace, ElevenSquad, MOST_RANKED, PlaceFit, Raise, Ranked, Spare, SquadPlan,
     Unavailable, best_eleven, eleven_gain, place_fit, squad_plan,
@@ -105,8 +108,8 @@ pub use diagnostics::{
     date_line, diagnostics_report, finance_line, layout_line, manager_line, retirement_line, saves_loaded_line,
 };
 pub use edit::{
-    Change, EditError, Entity, Field, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Scale, Target, UNSACKABLE, YOUTH_RATING,
-    fields, lower_is_better,
+    Change, EditError, Entity, Field, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, LOAN_SQUAD_STATUS, Scale, Target,
+    UNSACKABLE, YOUTH_RATING, fields, lower_is_better,
 };
 pub use export::{ChangeRow, ExportFormat, ExportHeader, Exported, export_changes};
 pub use familiarity::{Familiarity, TacticsPlan, TacticsSet, TrainingHistory};
@@ -140,6 +143,11 @@ pub use outlook::{
     Character, FutureProfile, FutureYear, NEAR_POTENTIAL, Outlook, Prospect, Recent, Scenario, TraitEffect, ValueModel,
     YEARS_AHEAD, YearAhead, decides_growth, future_profile, value_ahead,
 };
+pub use payment::{
+    Bonus, BonusFor, BuyBack, Feat, INSTALMENT_MONTHS, Instalments, MOST_BONUSES, MOST_COUNT, MOST_SHARE,
+    TransferClauses,
+};
+pub use pending::{MoveChange, PendingChange, PendingChanged, PendingKind, PendingLoan, PendingMove};
 pub use players::{
     Nation, PLAYABLE_RATING, PlayerIndex, PlayerSummary, TieNames, fill_tie_names, is_woman, nations, read_players,
 };

@@ -1,0 +1,207 @@
+// Moves agreed for a later day: a transfer with every clause (instalments, bonuses, a buy-back price, a part of his wage
+// paid on), arranged for a day ten days on, is listed among the moves the game is to make, changed, called off and
+// brought back, by the commands and in the window (Scouting › Transfers › Future transfers); then three players at once.
+// Everything is undone before the end, and the game is not moved on: what it does on the day is checked in the game (see
+// docs/recon/fm27-transfer-offers.md).
+import { sleep } from "../lib/app.mjs";
+import { clubPlayers, topClubs } from "../lib/witness.mjs";
+
+export const name = "pending";
+export const writes = true;
+
+/** The day `days` after `date` ({year, month, day}), as a number like 20261019. */
+function dayAfter(date, days) {
+  const day = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
+  return day.getUTCFullYear() * 10000 + (day.getUTCMonth() + 1) * 100 + day.getUTCDate();
+}
+
+/** The same day some years later, as the game keeps a day (29 February is the 28th of a common year). */
+const yearsOn = (day, years) => day + years * 10000 - (day % 10000 === 229 ? 1 : 0);
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The names of the terms a change says it changed. */
+const terms = (change) => (change.moved?.revised?.changed ?? []).map(({ term }) => term);
+
+export async function run({ app, report }) {
+  const connection = await app.must("current_connection");
+  if (!connection.arrangesTransfers || !connection.arrangesClauses) {
+    report.skip("lists and changes the moves agreed for a later day", "this build does not arrange a transfer's clauses");
+    return;
+  }
+  const [from, to, other] = await topClubs(app, 3);
+  const day = dayAfter(connection.gameDate, 10);
+  const league = (await app.must("transfer_competitions", { club: to.uid }))[0];
+  report.check("the club's league is the first competition a bonus can be for", !!league?.name, JSON.stringify(league));
+  const clauses = {
+    sellOn: 15,
+    instalments: { amount: 12_000_000, months: 24 },
+    bonuses: [
+      { amount: 1_000_000, for: "leagueAppearances", count: 25 },
+      { amount: 500_000, for: "caps", count: 10 },
+      { amount: 20_000, for: "eachAppearance", count: 30 },
+      { amount: 750_000, for: "leagueGoals", count: 12 },
+      { amount: 2_000_000, for: "winning", competition: league.uid },
+      { amount: 600_000, for: "survival", competition: league.uid },
+    ],
+    buyBack: { fee: 90_000_000, from: yearsOn(day, 1), until: yearsOn(day, 2) },
+    wageContribution: 1_000,
+  };
+  const deal = { fee: 6_543_210, day, clauses };
+  let player = null;
+  const refusals = new Set();
+  for (const candidate of (await clubPlayers(app, from, 20)).slice(3)) {
+    const plan = await app.invoke("plan_arranged_transfer", { uid: candidate.uid, club: to.uid, deal });
+    if (plan.ok) {
+      player = candidate;
+      break;
+    }
+    refusals.add(plan.error.code);
+  }
+  if (!player) {
+    report.check("finds a player the app agrees to arrange a transfer for", false, [...refusals].join(", "));
+    return;
+  }
+  report.note(`witness: ${player.name} (${player.uid}), ${from.name} → ${to.name} on ${day}`);
+
+  // What cannot be agreed is refused by name, before anything is written.
+  const refused = async (what, change, code) => {
+    const plan = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, deal: { ...deal, ...change } });
+    report.check(`${what} is refused`, !plan.ok && plan.error.code === code, plan.ok ? "planned" : plan.error.code);
+  };
+  await refused("a move today", { day: dayAfter(connection.gameDate, 0) }, "arrange.day");
+  await refused("a buy-back price before he joins", { clauses: { buyBack: { fee: 1_000_000, from: day, until: day } } }, "arrange.buyBackDays");
+  await refused(
+    "a bonus for a competition the game does not have",
+    { clauses: { bonuses: [{ amount: 1, for: "winning", competition: 4_000_000_000 }] } },
+    "arrange.competition",
+  );
+  await refused(
+    "a bonus after no match at all",
+    { clauses: { bonuses: [{ amount: 1, for: "leagueAppearances", count: 0 }] } },
+    "move.outOfRange",
+  );
+
+  const listed = await app.must("pending_moves");
+  const rowOf = async (uid = player.uid) => (await app.must("pending_moves")).find((row) => row.uid === uid);
+  report.check("he is not among the moves agreed yet", !listed.some((row) => row.uid === player.uid), `${listed.length} moves`);
+
+  const arranged = await app.must("arrange_transfer", { uid: player.uid, club: to.uid, deal });
+  const undo = [arranged.id];
+  try {
+    const row = await rowOf();
+    report.check(
+      "once arranged he is, with the clubs, the day and the fee",
+      row?.kind === "transfer" && row.byEditor && row.from?.uid === from.uid && row.to?.uid === to.uid && row.day === day && row.fee === deal.fee,
+      JSON.stringify(row && { kind: row.kind, day: row.day, fee: row.fee, byEditor: row.byEditor }),
+    );
+    // The clauses as they were asked for, with the name the game has for the competition.
+    const named = { ...clauses, bonuses: clauses.bonuses.map((b) => (b.competition ? { ...b, competitionName: league.name } : b)) };
+    const sorted = (c) => ({ ...c, bonuses: [...(c?.bonuses ?? [])].map((b) => JSON.stringify(Object.entries(b).sort())).sort() });
+    const flat = (c) => Object.entries(sorted(c)).sort();
+    report.check("and every clause, read back from the offer", same(flat(row?.clauses), flat(named)), JSON.stringify(row?.clauses));
+
+    const again = { day: dayAfter(connection.gameDate, 12), fee: 7_000_000, clauses: { profitShare: 25 } };
+    const changed = await app.must("change_pending_move", { uid: player.uid, number: row.number, change: again });
+    undo.push(changed.id);
+    const after = await rowOf();
+    report.check(
+      "his day, fee and clauses change",
+      after?.day === again.day && after.fee === again.fee && same(after.clauses, again.clauses),
+      JSON.stringify(after && { day: after.day, fee: after.fee, clauses: after.clauses }),
+    );
+    report.check("and the log names each", same(terms(changed), ["day", "fee", "clauses"]), JSON.stringify(changed.moved?.revised));
+    await app.must("undo_change", { id: changed.id });
+    undo.pop();
+    report.check("the undo brings the old terms back", same(await rowOf(), row));
+
+    const off = await app.must("call_off_pending_move", { uid: player.uid, number: row.number });
+    undo.push(off.id);
+    const free = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, deal });
+    report.check(
+      "called off, he is off the list and can be planned again",
+      off.moved?.revised === "calledOff" && (await rowOf()) === undefined && free.ok,
+      free.ok ? "" : free.error.code,
+    );
+    const twice = await app.invoke("call_off_pending_move", { uid: player.uid, number: row.number });
+    report.check("a second call is refused", !twice.ok && twice.error.code === "arrange.notPending", twice.ok ? "done" : twice.error.code);
+    await app.must("undo_change", { id: off.id });
+    undo.pop();
+    report.check("the undo agrees the move again", same(await rowOf(), row));
+
+    // The same in the window.
+    await app.openTab("Scouting");
+    await app.waitFor(`document.querySelector("[data-tab=agreed]")`, "the Future transfers tab", 60000);
+    await app.click(`document.querySelector("[data-tab=agreed]")`, "Future transfers");
+    const line = `document.querySelector('.scout-agreed tr[data-uid="${player.uid}"]')`;
+    await app.waitFor(line, "his row", 30000);
+    await app.click(`document.querySelector('.scout-agreed [data-filter="editor"]')`, "Arranged here");
+    const shown = await app.js(`[...document.querySelectorAll(".scout-agreed tr[data-uid]")].map((r) => Number(r.dataset.uid))`);
+    report.check("Future transfers shows him among those arranged here", same(shown, [player.uid]), shown.join());
+    await app.click(`document.querySelector('.scout-agreed [data-view="calendar"]')`, "Calendar");
+    const cell = `document.querySelector('.agreed-day[data-day="${day}"]')`;
+    await app.waitFor(cell, "the day in the calendar");
+    report.check("the calendar has him on the day", await app.js(`${cell}.textContent.includes(${JSON.stringify(player.name)})`));
+    await app.shot("pending-calendar");
+    await app.click(`document.querySelector('.scout-agreed [data-view="list"]')`, "List");
+    const dialog = `document.querySelector(".change-move-dialog")`;
+    await app.click(`${line}.querySelector(".agreed-change")`, "Change");
+    await app.waitFor(dialog, "the dialog that changes the move");
+    await app.shot("pending-change");
+    const fee = `document.getElementById([...${dialog}.querySelectorAll("label")].find((l) => l.textContent === "Transfer fee").htmlFor)`;
+    await app.setInput(fee, "8000000");
+    await app.click(`${dialog}.querySelector(".change-move-save")`, "Save changes");
+    await app.waitFor(`!${dialog}`, "the dialog to close", 30000);
+    const saved = await rowOf();
+    const lastChange = async () => (await app.must("change_log")).filter((c) => c.uid === player.uid && c.undoneAt == null).at(-1);
+    const byWindow = await lastChange();
+    undo.push(byWindow.id);
+    report.check(
+      "the dialog changes the fee and leaves the rest",
+      saved?.fee === 8_000_000 && same({ ...saved, fee: row.fee }, row) && same(terms(byWindow), ["fee"]),
+      `${saved?.fee}, ${JSON.stringify(byWindow.moved?.revised)}`,
+    );
+    await app.waitFor(`${line}?.querySelector(".agreed-change")`, "his row");
+    await app.click(`${line}.querySelector(".agreed-change")`, "Change");
+    await app.waitFor(dialog, "the dialog that changes the move");
+    await app.click(`${dialog}.querySelector(".call-off")`, "Call off");
+    await app.waitFor(`${dialog}.querySelector(".call-off-yes")`, "the question");
+    report.check("Call off asks first", (await rowOf())?.fee === 8_000_000);
+    await app.click(`${dialog}.querySelector(".call-off-yes")`, "Call off");
+    await app.waitFor(`!${dialog} && !${line}`, "his row to go", 30000);
+    const gone = await lastChange();
+    undo.push(gone.id);
+    report.check("then he is off the list", (await rowOf()) === undefined && gone.moved?.revised === "calledOff");
+  } finally {
+    for (const id of undo.reverse()) {
+      await app.must("undo_change", { id });
+    }
+  }
+  const left = await app.must("pending_moves");
+  report.check("with everything undone the list is as it was", same(left, listed), `${listed.length} → ${left.length} moves`);
+
+  // Three players to one club at once, each for half of his value.
+  const uids = (await clubPlayers(app, from, 20)).slice(3).map(({ uid }) => uid);
+  const how = { arranged: true, day, fee: { kind: "value", percent: 50 } };
+  const plan = await app.must("plan_moves", { uids, club: other.uid, how });
+  const able = plan.rows.filter((r) => !r.error).slice(0, 3);
+  report.check(
+    "a plan for several says what each costs, or why he cannot go",
+    plan.moveDay === day && plan.rows.length === uids.length && plan.rows.every((r) => (r.error ? !!r.error.code : r.fee > 0)),
+    plan.rows.map((r) => `${r.name}: ${r.error?.code ?? r.fee}`).join("; ").slice(0, 300),
+  );
+  if (able.length < 3) {
+    report.skip("transfers three players at once", `only ${able.length} can go`);
+    return;
+  }
+  const done = await app.must("make_moves", { uids: able.map((r) => r.uid), club: other.uid, how });
+  await sleep(200);
+  const rows = await Promise.all(able.map((r) => rowOf(r.uid)));
+  const undone = await app.must("undo_batch", { batch: done.batch });
+  report.check(
+    "transfers three players at once, each for his fee, as one batch",
+    done.applied === 3 && done.failed.length === 0 && rows.every((r, i) => r?.to?.uid === other.uid && r.day === day && r.fee === able[i].fee),
+    rows.map((r) => `${r?.name}: ${r?.fee}`).join("; "),
+  );
+  report.check("one undo takes them all back", undone.undone === 3 && same(await app.must("pending_moves"), listed), JSON.stringify(undone));
+}

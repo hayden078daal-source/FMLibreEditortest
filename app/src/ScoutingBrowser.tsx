@@ -1,8 +1,9 @@
 // The Scouting tab: an assistant scout. Its sections stand in four groups: transfers (a signing planned before it is
-// made, advice for a position and roles, the market's opportunities, players like a given one), the squad (the best
-// eleven for the tactic, how deep it is line by line, the players it would let go), youth (wonderkids, the club's youth
-// intakes, who can be edited there, and where the best youngsters come from) and the user's watch lists. Any player it
-// finds can be compared with the club's best player at his position, or written up in a scout report.
+// made, advice for a position and roles, the market's opportunities, players like a given one, and the moves agreed for
+// a later day), the squad (the best eleven for the tactic, how deep it is line by line, the players it would let go),
+// youth (wonderkids, the club's youth intakes, who can be edited there, and where the best youngsters come from) and the
+// user's watch lists. Any player it finds can be compared with the club's best player at his position, or written up in
+// a scout report.
 //
 // The overview of the club is read when the tab is first shown and again when the data changed; the lists are asked
 // for as their briefs change.
@@ -12,6 +13,7 @@ import {
   type KeyboardEvent,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -23,6 +25,7 @@ import { appText, competitionsText, scoutingText as text, wagePerPeriodShort } f
 import { ClubLogo, PICTURE_SIZE, WithPicture } from "./Picture";
 import { PlayerDialog } from "./PlayerProfile";
 import { isRecord, restored, useSnapshot } from "./restore";
+import { AGREED_FILTERS, AGREED_VIEWS, type AgreedBrief, DEFAULT_AGREED_BRIEF, ScoutAgreed } from "./ScoutAgreed";
 import { ScoutCompare } from "./ScoutCompare";
 import { ScoutDepartures, DEPARTURE_FILTERS, type DepartureFilter } from "./ScoutDepartures";
 import { DEPTH_VIEWS, type DepthView, ScoutDepth } from "./ScoutDepth";
@@ -55,6 +58,7 @@ import {
 import { ScoutYouth } from "./ScoutYouth";
 import { useShownVersion } from "./shownVersion";
 import type { FmDate, LimitCount, PlayerSummary, ScoutingOverview } from "./types";
+import { EditorContext } from "./useProfileEditing";
 import { saySomething, useWatch } from "./watch";
 
 type ScoutTab =
@@ -62,6 +66,7 @@ type ScoutTab =
   | "recommend"
   | "opportunities"
   | "similar"
+  | "agreed"
   | "tactic"
   | "depth"
   | "departures"
@@ -74,7 +79,7 @@ type ScoutGroup = "transfers" | "squad" | "youth" | "watch";
 
 /** The groups, each with its sections: the first is the one it opens on. */
 const GROUPS: Record<ScoutGroup, readonly ScoutTab[]> = {
-  transfers: ["planner", "recommend", "opportunities", "similar"],
+  transfers: ["planner", "recommend", "opportunities", "similar", "agreed"],
   squad: ["tactic", "depth", "departures"],
   youth: ["wonderkids", "youth", "quality"],
   watch: ["watch"],
@@ -108,6 +113,7 @@ const Planner = kept(ScoutPlanner);
 const Recommendations = kept(ScoutRecommendations);
 const Opportunities = kept(ScoutOpportunities);
 const Similar = kept(ScoutSimilar);
+const Agreed = kept(ScoutAgreed);
 const Kids = kept(ScoutWonderkids);
 const Youth = kept(ScoutYouth);
 const Quality = kept(ScoutQuality);
@@ -130,6 +136,7 @@ interface Saved {
   departures: DepartureFilter;
   opportunities: OpportunityBrief;
   similar: SimilarBrief;
+  agreed: AgreedBrief;
   depthView: DepthView;
   planner: PlannerBrief;
   wonderkids: WonderkidBrief;
@@ -143,6 +150,7 @@ function readSaved(value: unknown): Saved {
   const brief = isRecord(saved.brief) ? saved.brief : {};
   const opportunities = isRecord(saved.opportunities) ? saved.opportunities : {};
   const similar = isRecord(saved.similar) ? saved.similar : {};
+  const agreed = isRecord(saved.agreed) ? saved.agreed : {};
   const planner = isRecord(saved.planner) ? saved.planner : {};
   return {
     tab: TABS.find((tab) => tab === saved.tab) ?? "planner",
@@ -173,6 +181,10 @@ function readSaved(value: unknown): Saved {
       cheaper: similar.cheaper === true,
       younger: similar.younger === true,
       maxFee: readText(similar.maxFee),
+    },
+    agreed: {
+      view: AGREED_VIEWS.find((view) => view === agreed.view) ?? DEFAULT_AGREED_BRIEF.view,
+      filter: AGREED_FILTERS.find((filter) => filter === agreed.filter) ?? DEFAULT_AGREED_BRIEF.filter,
     },
     planner: {
       withinBudget: planner.withinBudget !== false,
@@ -233,11 +245,16 @@ function ScoutingBrowserView({
     void load();
   };
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<ScoutTab>(saved.tab);
+  const [picked, setTab] = useState<ScoutTab>(saved.tab);
+  // Where the game's layout does not place its transfers there are no agreed ones to show.
+  const { arrangesTransfers } = useContext(EditorContext);
+  const sectionsOf = (id: ScoutGroup) => GROUPS[id].filter((one) => one !== "agreed" || arrangesTransfers);
+  const tab = picked === "agreed" && !arrangesTransfers ? GROUPS.transfers[0] : picked;
   const [chosen, setChosen] = useState<Brief>(saved.brief);
   const [departureFilter, setDepartureFilter] = useState<DepartureFilter>(saved.departures);
   const [opportunities, patchOpportunities] = useBrief<OpportunityBrief>(saved.opportunities);
   const [similar, patchSimilar, setSimilar] = useBrief<SimilarBrief>(saved.similar);
+  const [agreed, patchAgreed] = useBrief<AgreedBrief>(saved.agreed);
   const [depthView, setDepthView] = useState<DepthView>(saved.depthView);
   const [planner, patchPlanner] = useBrief<PlannerBrief>(saved.planner);
   const [planAsk, setPlanAsk] = useState<PlanAsk | null>(null);
@@ -292,6 +309,7 @@ function ScoutingBrowserView({
     departures: departureFilter,
     opportunities,
     similar,
+    agreed,
     depthView,
     planner,
     wonderkids,
@@ -469,9 +487,9 @@ function ScoutingBrowserView({
               </button>
             ))}
           </div>
-          {GROUPS[group].length > 1 && (
+          {sectionsOf(group).length > 1 && (
             <div className="scout-sections" role="tablist" aria-label={text.tabs.groups[group]}>
-              {GROUPS[group].map((id) => (
+              {sectionsOf(group).map((id) => (
                 <button
                   key={id}
                   type="button"
@@ -481,7 +499,7 @@ function ScoutingBrowserView({
                   aria-selected={tab === id}
                   tabIndex={tab === id ? 0 : -1}
                   onClick={() => show(id)}
-                  onKeyDown={(event) => onArrows(event, GROUPS[group], id, show)}
+                  onKeyDown={(event) => onArrows(event, sectionsOf(group), id, show)}
                 >
                   {text.tabs[id]}
                   {id === "departures" && <span className="scout-badge">{report.departures.length}</span>}
@@ -538,6 +556,13 @@ function ScoutingBrowserView({
             onReport={setReporting}
             onPlan={plan}
             hidden={tab !== "similar"}
+          />
+          <Agreed
+            version={reading}
+            hidden={tab !== "agreed"}
+            brief={agreed}
+            onBrief={patchAgreed}
+            onOpenUid={openUid}
           />
           {tab === "tactic" && <Tactic report={report} onOpen={setShown} onPlan={planPlace} />}
           {tab === "depth" && (

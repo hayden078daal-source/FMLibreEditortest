@@ -522,6 +522,9 @@ pub const LOAN_EXPIRES: &str = "loan.expires";
 /// pounds, -1 for none.
 pub const LOAN_OPTION_FEE: &str = "loan.option_fee";
 
+/// The field of the playing time agreed for a player's loan: a squad status, as his own contract holds one.
+pub const LOAN_SQUAD_STATUS: &str = "loan.squad_status";
+
 /// The field of the human manager's No Sacking (see [`crate::NO_SACKING_BIT`]): 1 while the board can never sack him.
 pub const UNSACKABLE: &str = "unsackable";
 
@@ -605,6 +608,19 @@ fn player_fields(layout: &Layout) -> Vec<Field> {
                     .single()
                     .in_record(Place::Loan),
             );
+        }
+        // The playing time agreed at the club he is on loan at. A loan contract holds it twice, as his own holds the
+        // status he has and the one he signed for: all 224 running loans of a Steam save held the same in both.
+        if let Some(offer) = layout.transfers.as_ref().and_then(|transfers| transfers.loan.as_ref()) {
+            let mut status =
+                Field::new(Entity::Player, LOAN_SQUAD_STATUS, layout.contract.squad_status, Kind::U8, 1..=40)
+                    .plausible(0..=40)
+                    .choices(&OUTFIELD_STATUSES)
+                    .goalkeeper_choices(&GOALKEEPER_STATUSES)
+                    .single()
+                    .in_record(Place::Loan);
+            status.copy = Some(offer.contract_status_again);
+            out.push(status);
         }
     }
     // His traits: one flag each, `trait.0` to `trait.63`, bit n of the mask.
@@ -1936,10 +1952,13 @@ mod tests {
         // transfer and loan listing, which only players have.
         // The 13 basic fields and the 4 live ones (condition, match sharpness, jadedness, morale); the city of birth
         // where the layout places it; and the day a loan ends where the layout places loans, with its option to buy
-        // where it places their terms (Windows so far).
+        // where it places their terms and the playing time agreed where it places the offers.
         let city = usize::from(layout.player.city_of_birth.is_some());
+        let lends =
+            layout.loan.is_some() && layout.transfers.as_ref().is_some_and(|transfers| transfers.loan.is_some());
         let loan = usize::from(layout.loan.is_some())
-            + usize::from(layout.loan.as_ref().is_some_and(|loan| loan.terms.is_some()));
+            + usize::from(layout.loan.as_ref().is_some_and(|loan| loan.terms.is_some()))
+            + usize::from(lends);
         assert_eq!(
             players.len(),
             13 + 4 + city + layout.player.attributes.len() + POSITIONS.len() - 1
@@ -1964,6 +1983,12 @@ mod tests {
             assert!(option.place == Place::Loan && option.kind == Kind::I32 && !option.mass);
             // None is -1, which the editor writes to take an option away.
             assert!(option.takes(-1) && option.takes(10_000_000) && !option.takes(-2));
+        }
+        if lends {
+            // Kept twice in the loan contract, and both are written.
+            let status = key(&players, LOAN_SQUAD_STATUS);
+            assert!(status.place == Place::Loan && !status.mass && status.copy == Some(0x56) && status.offset == 0x54);
+            assert!(status.takes(3) && status.takes(16) && !status.takes(6));
         }
         assert_eq!(key(&players, "nation").kind, Kind::Pointer);
         assert!(!key(&players, "nation").mass);

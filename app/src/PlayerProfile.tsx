@@ -322,7 +322,8 @@ export function PlayerProfile({ player, version, onClose, comparison, modal, fut
       onMenuPick={(action) => {
         const who = { uid: info.uid, name: info.name, club: info.club, clubUid: info.clubUid };
         if (action === "transfer") {
-          move.open(who, details?.contract ?? null);
+          const goalkeeper = details !== undefined && isGoalkeeper(details);
+          move.open({ ...who, goalkeeper }, details?.contract ?? null);
         } else if (action === "rename") {
           rename.open({ uid: info.uid, name: info.name });
         } else if (action === "release" && info.club !== null) {
@@ -884,6 +885,9 @@ function LoanFacts({ uid, name, loan, contract }: { uid: number; name: string; l
           <EditableValue field="loan.expires">{date(loan.until)}</EditableValue>
         </Fact>
         <Fact label={profileText.loanNumber}>{loan.squadNumber ?? profileText.none}</Fact>
+        <Fact label={profileText.loanPlayingTime}>
+          <EditableValue field="loan.squad_status">{profileText.squadStatusName(loan.squadStatus)}</EditableValue>
+        </Fact>
         {terms !== null && (
           <>
             <Fact label={profileText.loanCanRecall} title={profileText.loanCanRecallTitle}>

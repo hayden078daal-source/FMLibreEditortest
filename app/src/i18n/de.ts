@@ -373,6 +373,18 @@ const errors: ErrorTexts = {
     "neue Vertrag entstehen könnte.",
   "sign.noDate": () => "Der Editor kann das Spieldatum nicht lesen, mit dem ein neuer Vertrag beginnt.",
   "loan.end": (p) => `Die Leihe muss nach seinem Wechsel enden, spätestens mit seinem Vertrag: zwischen ${dayText(p.earliest)} und ${dayText(p.latest)}.`,
+  "arrange.day": (p) =>
+    p.latest === "0"
+      ? `Der Wechsel ist frühestens am ${dayText(p.earliest)} möglich.`
+      : `Der Wechsel muss zwischen ${dayText(p.earliest)} und ${dayText(p.latest)} liegen: nach heute und solange er beim abgebenden Verein unter Vertrag steht.`,
+  "arrange.notPending": () =>
+    "Dieser Wechsel wartet nicht mehr auf seinen Tag: Das Spiel hat ihn ausgeführt, oder er wurde abgesagt.",
+  "arrange.clauseLayout": () =>
+    "Diese Spielversion unterstützt keine Raten, Prämien, Rückkaufpreise und Gehaltsbeteiligungen.",
+  "arrange.buyBackDays": (p) =>
+    `Der Rückkaufpreis muss frühestens ab ${dayText(p.earliest)} und bis zu einem späteren Tag gelten.`,
+  "arrange.competition": (p) => `Das Spiel hat keinen Wettbewerb mit der UID ${p.uid}.`,
+  "move.tooMany": (p) => `Es können höchstens ${p.most} Spieler auf einmal wechseln.`,
   "loan.noModel": () => "Das Spiel hat keine eigene laufende Leihe als Vorlage für diese. Versuchen Sie es nach einem Tag erneut.",
   "move.sellOn": () => "Gib einen Prozentsatz von 1 bis 50 ein.",
   "move.sellOnLayout": () => "Diese Spielversion unterstützt keine Weiterverkaufsbeteiligung.",
@@ -770,6 +782,13 @@ export const de: Strings = {
     wageShare: "Gehaltsanteil",
     monthlyFee: "monatliche Gebühr",
     optionFee: "Kaufoption",
+    instalments: "Raten",
+    instalmentMonths: "Laufzeit der Raten (Monate)",
+    bonuses: "Anzahl der Prämien",
+    bonus: "Prämie",
+    bonusCount: "Anzahl für die Prämie",
+    buyBack: "Rückkaufpreis",
+    wageContribution: "Gehaltsbeteiligung",
     "contract.loyalty_bonus": "Loyalitätsbonus pro Woche",
     "contract.happiness": "Zufriedenheit",
     "contract.playing_time_happiness": "Zufriedenheit mit Einsatzzeiten",
@@ -782,6 +801,7 @@ export const de: Strings = {
     unsackable: "Kein Rauswurf",
     "loan.expires": "Ende der Leihe",
     "loan.option_fee": "Kaufoption",
+    "loan.squad_status": "Vereinbarte Einsatzzeit (Leihe)",
     "contract.job": "Job",
     "tie.nationality": "Zweite Staatsangehörigkeit",
     "tie.trainedInNation": "Ausgebildet im Land",
@@ -962,6 +982,7 @@ export const de: Strings = {
     loanFrom: "Von",
     loanUntil: "Bis",
     loanNumber: "Rückennummer dort",
+    loanPlayingTime: "Vereinbarte Einsatzzeit",
     recall: "Von Leihe zurückrufen",
     recallTitle: "Holt ihn heute zu seinem Verein zurück; fragt vorher nach",
     recallAgain: "Erneut zurückrufen",
@@ -2096,6 +2117,10 @@ export const de: Strings = {
     fee: (amount) => `Ablöse ${amount}`,
     arranged: (date) => `Das Spiel führt den Wechsel am ${date} aus`,
     arrangedLoan: (day, until) => `Das Spiel führt die Leihe am ${day} aus, bis ${until}`,
+    calledOff: (date: string) => `Für ${date} vereinbarter Wechsel abgesagt`,
+    changedMove: (date: string) => `Für ${date} vereinbarter Wechsel geändert`,
+    revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
+    revisedTerms: { day: "Datum", fee: "Ablöse", wage: "Gehalt", expires: "Bis", clauses: "Klauseln geändert" },
     optionRemoved: (amount) => `Kaufoption (${amount}) entfernt`,
     healed: (count) => (count === 1 ? "1 Verletzung geheilt" : `${format(count)} Verletzungen geheilt`),
     lifted: (count) => (count === 1 ? "1 Sperre aufgehoben" : `${format(count)} Sperren aufgehoben`),
@@ -2188,7 +2213,7 @@ export const de: Strings = {
     undoSinceTitle: "Macht rückgängig, was der Editor seit dieser Markierung geschrieben hat. Was das Spiel seitdem tat, bleibt.",
     removeMark: "Markierung entfernen",
     undoUntilLoad: "Rückgängig machen ist möglich, bis das Spiel einen Spielstand lädt oder die App geschlossen wird.",
-    undoUntilMove: "Rückgängig machen ist möglich, bis das Spiel den Wechsel am nächsten Tag ausführt.",
+    undoUntilMove: "Rückgängig machen ist möglich, bis das Spiel den Wechsel ausführt.",
   },
 
   export: {
@@ -2458,6 +2483,41 @@ export const de: Strings = {
     button: "Transferieren",
     buttonTitle: "Transferiert diesen Spieler im Spiel zu einem anderen Verein, auf Wunsch gegen Ablöse",
 
+    several: {
+      title: (count: number) => `${format(count)} Spieler transferieren`,
+      note: "Jeder behält Gehalt und Vertragsende.",
+      when: "Wann",
+      whens: { next: "Nächster Tag", day: "An einem Tag", now: "Jetzt, durch den Editor" },
+      fee: "Ablöse pro Spieler",
+      fees: { none: "Keine", same: "Für alle gleich", value: "Anteil am Marktwert" },
+      summary: (able: number, total: number, money: string | null, date: string | null) =>
+        [
+          able === total
+            ? `Alle ${format(total)} können wechseln`
+            : `${format(able)} von ${format(total)} können wechseln`,
+          money !== null && `${money} insgesamt`,
+          date !== null && `das Spiel führt es am ${date} aus`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      table: "Die Spieler, was jeder kostet oder warum er nicht wechseln kann",
+      undoNote: "Rückgängig machen ist möglich, bis das Spiel die Wechsel ausführt.",
+      move: (count: number) => `${format(count)} Spieler transferieren`,
+      moveNone: "Transferieren",
+      working: "Wird transferiert…",
+      moved: (count: number) =>
+        count === 0
+          ? "Kein Spieler transferiert"
+          : count === 1
+            ? "1 Spieler transferiert"
+            : `${format(count)} Spieler transferiert`,
+      arranged: (count: number) =>
+        count === 0
+          ? "Kein Transfer vereinbart"
+          : count === 1
+            ? "1 Transfer vereinbart"
+            : `${format(count)} Transfers vereinbart`,
+    },
     // Das Fenster
     title: "Transfer",
     from: "Von",
@@ -2468,9 +2528,8 @@ export const de: Strings = {
     modeSwap: "Gegen einen Spieler tauschen",
     modeArrange: "Transfer",
     arrangeNote:
-      "Das Spiel führt den Transfer an seinem nächsten Tag aus, wie bei seinen eigenen: Die Historie des Spielers " +
-      "behält die Spiele dieser Saison beim alten Verein, führt den neuen Verein mit der Ablöse auf, und das Spiel " +
-      "zahlt die Ablöse.",
+      "Das Spiel führt den Transfer an seinem Tag aus, wie bei seinen eigenen: Die Historie des Spielers behält die " +
+      "Spiele dieser Saison beim alten Verein, führt den neuen Verein mit der Ablöse auf, und das Spiel zahlt die Ablöse.",
     moveNote:
       "Der Editor verschiebt den Spieler sofort. In der Historie des Spiels erscheint das nicht: Diese Saison steht " +
       "beim neuen Verein, ohne Ablöse.",
@@ -2478,6 +2537,50 @@ export const de: Strings = {
       "Diese Spielversion oder dieses System erlaubt dem Editor nicht, einen Transfer für das Spiel anzulegen: " +
       "Jetzt verschieben verschiebt den Spieler sofort.",
     arrangeChecking: "Transfer wird geprüft… beim ersten Mal dauert es einige Sekunden, die Transfers des Spiels zu finden.",
+    moveDay: "Transferdatum",
+    moveDayNext: "Der nächste Tag des Spiels; auf Wunsch ein späterer",
+    moveDayLater: "Bis dahin spielt er für seinen alten Verein",
+    moreTerms: "Zusätzliche Klauseln",
+    instalments: "Ratenzahlungen",
+    instalmentsNote: "Zusätzlich zur Ablöse, in gleichen Teilen",
+    instalmentsOver: "Laufzeit",
+    months: (count: number) => `${count} Monate`,
+    instalmentsLine: (amount: string, months: number) => `${amount} in Raten über ${months} Monate`,
+    wageContribution: "Gehaltsbeteiligung",
+    wageContributionNote: "Was der abgebende Verein weiter von seinem Gehalt zahlt",
+    wageContributionLine: (amount: string) => `Der abgebende Verein zahlt weiter ${amount}`,
+    buyBack: "Rückkaufpreis",
+    buyBackNote: "Der abgebende Verein kann ihn dafür zurückholen: jederzeit oder zwischen zwei Tagen",
+    buyBackFrom: "Von",
+    buyBackUntil: "Bis",
+    buyBackDays: "Beide Tage eingeben, den früheren zuerst, oder keinen",
+    buyBackLine: (amount: string, from: string | null, until: string | null) =>
+      from !== null && until !== null ? `Rückkaufpreis ${amount}, vom ${from} bis ${until}` : `Rückkaufpreis ${amount}`,
+    bonusAdd: "Prämie hinzufügen",
+    bonusRemove: "Diese Prämie entfernen",
+    bonusAmount: "Betrag",
+    bonusFor: "Fällig",
+    bonusCount: "Anzahl",
+    bonusCompetition: "Wettbewerb",
+    bonusKind: {
+      leagueAppearances: "Nach Ligaeinsätzen",
+      eachAppearance: "Pro Ligaeinsatz",
+      leagueGoals: "Nach Ligatoren",
+      caps: "Nach Länderspieleinsätzen",
+      winning: "Gewinn eines Wettbewerbs",
+      promotion: "Aufstieg",
+      survival: "Klassenerhalt",
+    },
+    bonusLine: {
+      leagueAppearances: (amount: string, count: number) => `${amount} nach ${count} Ligaeinsätzen`,
+      eachAppearance: (amount: string, count: number) => `${amount} pro Ligaeinsatz, höchstens ${count}`,
+      leagueGoals: (amount: string, count: number) => `${amount} nach ${count} Ligatoren`,
+      caps: (amount: string, count: number) => `${amount} nach ${count} Länderspielen`,
+      winning: (amount: string, competition: string) => `${amount} für den Gewinn: ${competition}`,
+      promotion: (amount: string, competition: string) => `${amount} für den Aufstieg: ${competition}`,
+      survival: (amount: string, competition: string) => `${amount} für den Klassenerhalt: ${competition}`,
+    },
+    bonusUnknown: "Wettbewerb",
     movesOn: (date) => `Das Spiel führt den Wechsel am ${date} aus`,
     sellOn: "Beteiligung am Weiterverkauf",
     sellOnTip: "Der abgebende Verein erhält diesen Anteil an der nächsten Ablöse.",
@@ -2491,7 +2594,7 @@ export const de: Strings = {
     arrangeFee: (amount) => `Ablöse ${amount}, am Tag vom Spiel bezahlt`,
     arrangeContract: (wage, expires) => `Vertrag: ${wage} bis ${expires}`,
     arrangeDoes: [
-      "Jetzt vereinbart: Das Spiel führt den Wechsel aus, sobald es seinen nächsten Tag erreicht",
+      "Jetzt vereinbart: Das Spiel führt den Wechsel aus, sobald es den Tag erreicht",
       "Die Historie behält die Spiele dieser Saison beim alten Verein und führt den neuen Verein mit der Ablöse auf",
       "Das Spiel zahlt die Ablöse an diesem Tag, wie bei seinen eigenen Transfers",
       "Vertrag beim neuen Verein ab diesem Tag; Gehalt und Vertragsende ändern sich nur, wenn Sie neue festlegen",
@@ -2500,32 +2603,41 @@ export const de: Strings = {
     arrangeButton: "Transfer vereinbaren",
 
     modeLoan: "Leihe",
-    loanNote: "Das Spiel führt die Leihe an seinem nächsten Tag aus, wie bei seinen eigenen; danach ist er wieder bei seinem Verein.",
+    loanNote:
+      "Das Spiel führt die Leihe an ihrem Tag aus, wie bei seinen eigenen; danach ist er wieder bei seinem Verein.",
     loanChecking: "Leihe wird geprüft…",
     loanOn: (date: string) => `Das Spiel führt die Leihe am ${date} aus`,
     loanUntil: (date: string) => `Die Leihe dauert bis ${date}`,
     loanWage: (money: string, share: number) => `Der Verein zahlt ${money} (${format(share)} % seines Gehalts)`,
     loanMonthlyFee: (money: string) => `Monatliche Gebühr ${money}`,
     loanOption: (money: string) => `Kaufoption über ${money}`,
+    loanMandatory: (money: string) => `Kaufverpflichtung über ${money}: Am Ende der Leihe wird er fest verpflichtet`,
+    loanPlayingTimeLine: (status: string) => `Vereinbarte Einsatzzeit: ${status}`,
     loanThirdClub: (club: string, date: string) =>
       `Er hat ${club} am ${date} verlassen. Hat er diese Saison dort gespielt, kann das Spiel eine Leihe zu einem dritten Verein im Transferfenster absagen; eine zurück zu ${club} klappt.`,
     loanDoes: [
-      "Jetzt vereinbart: Das Spiel führt die Leihe aus, wenn es seinen nächsten Tag erreicht",
+      "Jetzt vereinbart: Das Spiel führt die Leihe aus, sobald es den Tag erreicht",
       "Seine Historie führt die Leihe auf; am Tag nach dem letzten Tag kehrt er zu seinem Verein zurück",
       "Der Verein zahlt seinen Anteil am Gehalt und, falls gesetzt, die monatliche Gebühr",
-      "Mit Kaufoption kann der aufnehmende Verein ihn am Ende der Leihe zu deren Betrag verpflichten",
+      "Mit Kaufoption kann der aufnehmende Verein ihn am Ende der Leihe zu deren Betrag verpflichten; bei Kaufpflicht muss er es",
     ],
     loanDoesHeading: "Was die Leihe bewirkt",
     loanHint: "Im Spiel ändert sich nichts, bis Sie auf Leihe vereinbaren klicken.",
     loanButton: "Leihe vereinbaren",
     loanLastDay: "Letzter Tag der Leihe",
     loanLastDayHint: "Am nächsten Tag ist er wieder bei seinem Verein",
+    loanLastDayMust: "Eine Leihe mit Kaufverpflichtung beendet das Spiel mit der Saison",
     loanShare: "Übernommener Gehaltsanteil",
     loanShareHint: "Das zahlt der aufnehmende Verein; den Rest sein Verein",
     loanShareInvalid: "Geben Sie eine ganze Zahl von 0 bis 100 ein",
     loanMonthly: "Monatliche Leihgebühr",
     loanOptionFee: "Kaufoption",
     loanOptionFeeHint: "Der aufnehmende Verein kann ihn am Ende der Leihe zu dieser Ablöse verpflichten; leer: keine",
+    loanMust: "Kaufverpflichtung",
+    loanMustTip: "Der aufnehmende Verein muss den Betrag zahlen: Am Ende der Leihe wird er fest verpflichtet.",
+    loanDay: "Erster Tag der Leihe",
+    loanPlayingTime: "Vereinbarte Einsatzzeit",
+    loanPlayingTimeKept: (status: string) => `${status} (wie jetzt)`,
 
     // Die Wahl des Vereins
     searchLabel: "Verein suchen, zu dem der Spieler wechselt",
@@ -3184,6 +3296,7 @@ export const de: Strings = {
       recommend: "Transferempfehlungen",
       opportunities: "Gelegenheiten",
       similar: "Ähnliche Spieler",
+      agreed: "Zukünftige Transfers",
       tactic: "Beste Elf",
       depth: "Kadertiefe",
       departures: "Abgabekandidaten",
@@ -3391,6 +3504,45 @@ export const de: Strings = {
       },
       actions: { sell: "Verkaufen", loan: "Verleihen", release: "Vertrag auflösen" },
       rank: (line, rank) => `${line} · ${rank}.`,
+    },
+    agreed: {
+      intro: "Das Spiel führt diese Wechsel an ihrem Tag aus. Bis dahin können Sie sie ändern oder absagen.",
+      empty: "Für einen späteren Tag ist kein Wechsel vereinbart.",
+      emptyHere: "Keiner der vereinbarten Wechsel passt dazu.",
+      filter: "Welche Wechsel",
+      filters: { all: "Alle", mine: "Mein Verein", editor: "Hier vereinbart" },
+      view: "Ansicht",
+      views: { list: "Liste", calendar: "Kalender" },
+      columns: {
+        day: "Datum",
+        player: "Spieler",
+        from: "Von",
+        to: "Zu",
+        fee: "Ablöse",
+        wage: "Gehalt",
+        until: "Bis",
+      },
+      kinds: { transfer: "Transfer", endOfContract: "Vertragsende", loan: "Leihe" },
+      free: "Ablösefrei",
+      monthly: (money: string) => `${money} im Monat`,
+      option: (money: string) => `Option ${money}`,
+      mandatory: (money: string) => `Kaufpflicht ${money}`,
+      clauses: (count: number) => (count === 1 ? "+ 1 Klausel" : `+ ${format(count)} Klauseln`),
+      byEditor: "Mit dem Editor vereinbart",
+      change: "Ändern",
+      monthBefore: "Voriger Monat",
+      monthAfter: "Nächster Monat",
+      count: (count: number) => `${format(count)} Wechsel`,
+      more: (count: number) => `+${format(count)}`,
+      dialog: {
+        title: "Vereinbarten Wechsel ändern",
+        noClub: "Kein Verein",
+        save: "Änderungen speichern",
+        working: "Wird gespeichert…",
+        callOff: "Transfer absagen",
+        callOffAsk: (name: string) => `${name} bleibt, wo er ist, und die Vereinbarung entfällt.`,
+        keep: "Behalten",
+      },
     },
     actions: {
       column: "Aktionen",
@@ -4773,6 +4925,8 @@ export const de: Strings = {
     copyUid: "UID kopieren",
     copyName: "Namen kopieren",
     massEdit: "Massenbearbeitung…",
+    transfer: "Transferieren…",
+    transferMost: (most: number) => `Höchstens ${format(most)} Spieler auf einmal`,
     cellChanges: "Änderungen in der Liste",
     cellProblem: (name, problem) => `${name}: ${problem}`,
   },

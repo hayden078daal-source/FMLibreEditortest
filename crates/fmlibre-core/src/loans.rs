@@ -44,6 +44,8 @@ pub struct LoanDetails {
     pub until: Option<FmDate>,
     /// His squad number at the club he is on loan to.
     pub squad_number: Option<u8>,
+    /// The playing time agreed there: a squad status, as his own contract holds one.
+    pub squad_status: u8,
     /// Pounds per week, as the loan contract holds it.
     pub wage: i32,
     /// Where its end stands against the game's date.
@@ -200,7 +202,7 @@ impl Session {
         };
         let c = &self.layout.contract;
         let terms_layout = self.layout.loan.as_ref().and_then(|loan| loan.terms.as_ref());
-        let length = terms_layout.map_or(0, |t| t.end()).max(c.squad_number + 1);
+        let length = terms_layout.map_or(0, |t| t.end()).max(c.squad_number + 1).max(c.squad_status + 1);
         let bytes = self.process.read_bytes(contract, length as usize)?;
         let u16_at = |at: u64| u16::from_le_bytes([bytes[at as usize], bytes[at as usize + 1]]);
         let i32_at = |at: u64| i32::from_le_bytes(bytes[at as usize..at as usize + 4].try_into().expect("4 bytes"));
@@ -220,6 +222,7 @@ impl Session {
             from: date(c.signed),
             until,
             squad_number: (number != 255).then_some(number),
+            squad_status: bytes[c.squad_status as usize],
             wage: i32_at(c.wage),
             ends: LoanEnd::of(until, self.game_date()),
             recalled: false,

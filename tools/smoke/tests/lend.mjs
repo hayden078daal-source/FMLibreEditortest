@@ -182,7 +182,7 @@ export async function run({ app, report, probe }) {
     !again.ok && again.error.code === "arrange.underWay",
     again.ok ? "planned" : again.error.code,
   );
-  const transfer = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, terms: {}, fee: 0 });
+  const transfer = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, deal: { fee: 0, clauses: {} } });
   report.check(
     "and so is a transfer",
     !transfer.ok && transfer.error.code === "arrange.underWay",

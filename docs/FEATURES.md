@@ -199,19 +199,30 @@ it connects again and puts it back. A value you write yourself during the boost 
 - Move staff between clubs in their own job or another (doctors, analysts and directors of
   football too), one by one or a club's whole staff at once, or sign staff who have no club.
 - Assign staff to their club's youth or reserve teams, including as manager. The game refreshes its staff list on Continue.
-- Arrange a transfer for the game to make on its next day (Windows, and Macs with Apple
-  silicon): the game moves the player, pays the fee, and keeps the move in his career
+- Arrange a transfer for the game to make, on its next day or a later one (Windows, and Macs with
+  Apple silicon): the game moves the player, pays the fee, and keeps the move in his career
   history, with this season's matches at his old club, as it does for its own transfers.
   A player who needs a work permit to play for the new club gets it with the move.
   The selling club can get a share of the next sale or a share of the profit on that sale,
   1% to 50%: one of the two, as the game pays only one. This is also how a player of a B team
   that the game keeps as a club of its own (Real Madrid Castilla) is moved.
+- Agree the other clauses of a transfer with it (Windows): instalments over one to three years,
+  bonuses for league appearances, league goals and caps, for winning a competition, going up or
+  staying up, a buy-back price on any day or between two, and a part of his wage his old club goes
+  on paying. The game keeps them and pays them itself, as it does for its own transfers.
 - Arrange a loan the same way (Windows, and Macs with Apple silicon): until the day you pick,
-  with the share of his wage the other club pays, a monthly fee and, if you like, an option
-  to buy, which that club may take up when the loan ends; the game makes the loan the next
-  day, in a transfer window or out of one, and his history shows it, as it does for its own.
+  with the share of his wage the other club pays, a monthly fee, the playing time agreed and, if
+  you like, an option to buy, which that club may take up when the loan ends, or a fee it must
+  pay: then the loan runs to the end of the season and he signs for good. The game makes the loan
+  in a transfer window or out of one, and his history shows it, as it does for its own.
   When he moved earlier in the season, the loan's preview names the club he left: in a transfer
   window the game may call off a loan to a third club in one season, but not one back there.
+- See every move agreed for a later day in **Future transfers** in the Scouting tab, the game's own
+  and those you arranged, as a list or on a calendar. Change a move's date, fee, wage, contract end
+  or clauses, or call it off, until its day.
+- Transfer up to 50 players to one club at once: pick them in the player list and choose
+  **Transfer them…** in a row's menu. For no fee, the same fee for each or a share of each one's
+  value, on the game's next day, a later one or now; one undo takes them all back.
 
 ## Clubs, money and rules
 

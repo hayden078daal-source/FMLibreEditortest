@@ -1201,6 +1201,7 @@ mod tests {
             from: Some(FmDate { year: 2026, month: 7, day: 1 }),
             until: Some(FmDate { year: 2027, month: 6, day: 30 }),
             squad_number: Some(7),
+            squad_status: 3,
             wage: 50_000,
             ends: LoanEnd::Later,
             recalled: false,

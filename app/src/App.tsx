@@ -551,6 +551,7 @@ function App() {
   const arrangesLoans = connection?.arrangesLoans ?? false;
   const arrangesSellOn = connection?.arrangesSellOn ?? false;
   const arrangesProfitShare = connection?.arrangesProfitShare ?? false;
+  const arrangesClauses = connection?.arrangesClauses ?? false;
   const gameDate = connection?.gameDate ?? null;
   const editor = useMemo(
     () => ({
@@ -560,6 +561,7 @@ function App() {
       arrangesLoans,
       arrangesSellOn,
       arrangesProfitShare,
+      arrangesClauses,
       gameDate,
       onEdited: edited,
       openFreezes,
@@ -572,6 +574,7 @@ function App() {
       arrangesLoans,
       arrangesSellOn,
       arrangesProfitShare,
+      arrangesClauses,
       gameDate,
       edited,
       openFreezes,

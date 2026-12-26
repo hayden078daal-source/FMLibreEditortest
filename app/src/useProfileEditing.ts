@@ -30,12 +30,14 @@ export interface EditorState {
   editable: boolean;
   /** Why nothing can be edited, for the hover of what is turned off: the colophon's note. */
   readOnlyNote: string;
-  /** Whether the editor can arrange a transfer for the game to make on its next day (see `arrangeTransfer`). */
+  /** Whether the editor can arrange a transfer for the game to make on a later day (see `arrangeTransfer`). */
   arrangesTransfers: boolean;
   /** Whether it can arrange a loan the same way (see `arrangeLoan`). */
   arrangesLoans: boolean;
   arrangesSellOn: boolean;
   arrangesProfitShare: boolean;
+  /** Whether such a transfer can hold the rest of what clubs agree (see `Clauses`). */
+  arrangesClauses: boolean;
   /** The day the game is on; null where it cannot be read. */
   gameDate: FmDate | null;
   /** Called after changes were written or undone: the lists, the open profile and the change log read again. */
@@ -53,6 +55,7 @@ export const EditorContext = createContext<EditorState>({
   arrangesLoans: false,
   arrangesSellOn: false,
   arrangesProfitShare: false,
+  arrangesClauses: false,
   gameDate: null,
   onEdited: () => {},
 });

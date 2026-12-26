@@ -179,6 +179,17 @@ const errors: ErrorTexts = {
   "move.bothShares": () => "The game pays one share of the next sale: give a share of the fee or of the profit, not both.",
   "move.outOfRange": (p) => `${p.value} is not a valid ${field(p.field)}: it takes ${p.min} to ${p.max}.`,
   "loan.end": (p) => `The loan must end after he joins, and no later than his contract: from ${dayText(p.earliest)} to ${dayText(p.latest)}.`,
+  "arrange.day": (p) =>
+    p.latest === "0"
+      ? `The move can be on ${dayText(p.earliest)} at the soonest.`
+      : `The move must be between ${dayText(p.earliest)} and ${dayText(p.latest)}: after today, and while he is under contract with the club he leaves.`,
+  "arrange.notPending": () => "This move no longer waits for its day: the game made it, or it was called off.",
+  "arrange.clauseLayout": () =>
+    "This version of the game does not support instalments, bonuses, a buy back price or a wage contribution.",
+  "arrange.buyBackDays": (p) =>
+    `The buy back price must hold from ${dayText(p.earliest)} at the soonest, and until a later day.`,
+  "arrange.competition": (p) => `The game has no competition with the UID ${p.uid}.`,
+  "move.tooMany": (p) => `At most ${p.most} players can be transferred at once.`,
   "loan.noModel": () =>
     "The game has no loan of its own under way to model this one on. Try again after a day has passed in the game.",
   "names.unknown": () =>
@@ -606,6 +617,13 @@ export const en = {
     wageShare: "share of the wage",
     monthlyFee: "monthly fee",
     optionFee: "option to buy",
+    instalments: "instalments",
+    instalmentMonths: "months of the instalments",
+    bonuses: "number of bonuses",
+    bonus: "bonus",
+    bonusCount: "number for the bonus",
+    buyBack: "buy back price",
+    wageContribution: "wage contribution",
     "contract.loyalty_bonus": "Loyalty bonus per week",
     "contract.happiness": "Happiness",
     "contract.playing_time_happiness": "Playing time happiness",
@@ -618,6 +636,7 @@ export const en = {
     unsackable: "Unsackable",
     "loan.expires": "Loan end",
     "loan.option_fee": "Option to buy",
+    "loan.squad_status": "Agreed playing time (loan)",
     // A member of staff's job, which the change log keeps as a change of its code.
     "contract.job": "Job",
     // A player's ties, which the change log keeps as changes of the nation or club (see `ties`).
@@ -842,6 +861,7 @@ export const en = {
     loanFrom: "From",
     loanUntil: "Until",
     loanNumber: "Number there",
+    loanPlayingTime: "Agreed playing time",
     recall: "Recall from loan",
     recallTitle: "Bring him back to his club today; it asks first",
     recallAgain: "Recall again",
@@ -2287,6 +2307,11 @@ export const en = {
     arranged: (date: string) => `The game makes the move on ${date}`,
     /** Under a loan arranged for the game to make: the day it sends him there, and the loan's last day. */
     arrangedLoan: (day: string, until: string) => `The game makes the loan on ${day}, until ${until}`,
+    /** Under a change to a move agreed for a later day: that it is off, or changed, then a line for each term. */
+    calledOff: (date: string) => `The move agreed for ${date} called off`,
+    changedMove: (date: string) => `The move agreed for ${date} changed`,
+    revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
+    revisedTerms: { day: "Date", fee: "Fee", wage: "Wage", expires: "Until", clauses: "Clauses changed" },
     /** Under a recall from loan that took the loan's option to buy away, which its undo writes back. */
     optionRemoved: (amount: string) => `Option to buy (${amount}) taken away`,
     /** What a heal changed, in the place of its values: `count` is how many injuries the player had. */
@@ -2413,7 +2438,7 @@ export const en = {
     removeMark: "Remove the mark",
     /** In the foot of the dialogs that move, release or rename: how long their undo lasts; for an arranged one, until the game makes it. */
     undoUntilLoad: "Undo works until the game loads a save or the app closes.",
-    undoUntilMove: "Can be undone until the game makes the move, the next day.",
+    undoUntilMove: "Can be undone until the game makes the move.",
   },
 
   /** Exporting players or clubs to a file: the button in the toolbar of the player and club lists and its dialog. */
@@ -2726,14 +2751,43 @@ export const en = {
     button: "Transfer",
     buttonTitle: "Transfer this player to another club in the game, for a fee if you like",
 
+    /** The dialog that moves several players at once (see MoveSeveralDialog.tsx). */
+    several: {
+      title: (count: number) => `Transfer ${format(count)} players`,
+      note: "Each keeps his wage and contract end.",
+      when: "When",
+      whens: { next: "Next day", day: "On a day", now: "Now, by the editor" },
+      fee: "Fee for each",
+      fees: { none: "None", same: "The same", value: "Share of his value" },
+      /** Over the table; `money` is what the club pays in all and `date` the day the game makes the moves. */
+      summary: (able: number, total: number, money: string | null, date: string | null) =>
+        [
+          able === total ? `All ${format(total)} can go` : `${format(able)} of ${format(total)} can go`,
+          money !== null && `${money} in all`,
+          date !== null && `made by the game on ${date}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      table: "The players, what each costs, or why he cannot go",
+      undoNote: "Can be undone until the game makes the moves.",
+      move: (count: number) => (count === 1 ? "Transfer 1 player" : `Transfer ${format(count)} players`),
+      /** The button while none of them can go. */
+      moveNone: "Transfer",
+      working: "Transferring…",
+      moved: (count: number) =>
+        count === 0 ? "No one was transferred" : count === 1 ? "1 player transferred" : `${format(count)} players transferred`,
+      arranged: (count: number) =>
+        count === 0 ? "No transfer was arranged" : count === 1 ? "1 transfer arranged" : `${format(count)} transfers arranged`,
+    },
+
     // The dialog
     title: "Transfer",
     /** The club the player is at, and the club he moves to (or, in a swap, goes to). */
     from: "From",
     to: "To",
 
-    // The switch at the top of the dialog: a transfer the game makes the next day, a move to a club now, or a swap with
-    // one of its players.
+    // The switch at the top of the dialog: a transfer or a loan the game makes on a later day, a move to a club now, or
+    // a swap with one of its players.
     /** Its name for assistive technology. */
     modeLabel: "Transfer, loan, move now or swap",
     modeArrange: "Transfer",
@@ -2741,8 +2795,8 @@ export const en = {
     modeSwap: "Swap with a player",
     /** Under the switch: what each of the first two does, and why Transfer is missing where it is. */
     arrangeNote:
-      "The game makes the transfer on its next day, as it makes its own: his history keeps this season's matches " +
-      "with his old club, lists the new club with the fee, and the game pays the fee.",
+      "The game makes the transfer on its day, as it makes its own: his history keeps this season's matches with his " +
+      "old club, lists the new club with the fee, and the game pays the fee.",
     moveNote:
       "The editor moves him at once. The game's history does not list it: this season shows under the new club, " +
       "with no fee.",
@@ -2750,9 +2804,61 @@ export const en = {
       "This version of the game, or this system, does not let the editor arrange a transfer for the game to make: " +
       "Move now moves him at once.",
 
-    // A transfer the game makes the next day
+    // A transfer the game makes on a later day
     /** While the plan is worked out: the first time, finding the game's transfers takes a few seconds. */
     arrangeChecking: "Checking the transfer… the first time, finding the game's transfers takes a few seconds.",
+    /** The day of the move, and under it: the game's next day, or a later one picked. */
+    moveDay: "Transfer Date",
+    moveDayNext: "The game's next day; pick a later one if you like",
+    moveDayLater: "He plays for his old club until then",
+    /** What the clubs agree besides the fee and the shares of the next sale: the heading of the folded part. */
+    moreTerms: "Additional Clauses",
+    /** An amount paid in equal parts over some months, the choice of the months, and the line for the plan. */
+    instalments: "Instalments",
+    instalmentsNote: "On top of the fee, in equal parts",
+    instalmentsOver: "Paid over",
+    months: (count: number) => `${count} months`,
+    instalmentsLine: (amount: string, months: number) => `${amount} in instalments over ${months} months`,
+    /** The part of his wage the club he leaves goes on paying; `amount` is a wage with its period. */
+    wageContribution: "Wage Contribution",
+    wageContributionNote: "What the club he leaves goes on paying of his wage",
+    wageContributionLine: (amount: string) => `The club he leaves goes on paying ${amount}`,
+    /** The price the club he leaves can sign him again for, between two days or on any. */
+    buyBack: "Buy Back Price",
+    buyBackNote: "The club he leaves can sign him again for it: on any day, or between two",
+    buyBackFrom: "From",
+    buyBackUntil: "Until",
+    buyBackDays: "Enter both days, the first one first, or neither",
+    buyBackLine: (amount: string, from: string | null, until: string | null) =>
+      from !== null && until !== null ? `Buy back price ${amount}, from ${from} to ${until}` : `Buy back price ${amount}`,
+    /** Bonuses the club he joins pays: the button that adds one, its inputs' names, and what each is paid for. */
+    bonusAdd: "Add Bonus",
+    bonusRemove: "Remove this bonus",
+    bonusAmount: "Amount",
+    bonusFor: "Paid",
+    bonusCount: "How many",
+    bonusCompetition: "Competition",
+    bonusKind: {
+      leagueAppearances: "After League Appearances",
+      eachAppearance: "Per League Appearance",
+      leagueGoals: "After League Goals",
+      caps: "After International Appearances",
+      winning: "Winning a competition",
+      promotion: "Promotion",
+      survival: "Avoiding relegation",
+    },
+    /** The same as a line of the plan, with the amount, and the count or the competition's name. */
+    bonusLine: {
+      leagueAppearances: (amount: string, count: number) => `${amount} after ${count} league appearances`,
+      eachAppearance: (amount: string, count: number) => `${amount} per league appearance, up to ${count}`,
+      leagueGoals: (amount: string, count: number) => `${amount} after ${count} league goals`,
+      caps: (amount: string, count: number) => `${amount} after ${count} international appearances`,
+      winning: (amount: string, competition: string) => `${amount} for winning the ${competition}`,
+      promotion: (amount: string, competition: string) => `${amount} for promotion from the ${competition}`,
+      survival: (amount: string, competition: string) => `${amount} for avoiding relegation from the ${competition}`,
+    },
+    /** In the place of a competition whose name the game does not say. */
+    bonusUnknown: "competition",
     /** The day the game makes the move, in the plan. */
     movesOn: (date: string) => `The game makes the move on ${date}`,
     /**
@@ -2775,7 +2881,7 @@ export const en = {
     arrangeContract: (wage: string, expires: string) => `Contract: ${wage}, until ${expires}`,
     /** What arranging the transfer does, one line each, in the place of `does`. */
     arrangeDoes: [
-      "Agreed now: the game makes the move when it reaches its next day",
+      "Agreed now: the game makes the move when it reaches the day",
       "His history keeps this season's matches with his old club, and lists the new club with the fee",
       "The game pays the fee on the day, as it pays for its own transfers",
       "Contract with the new club from that day; wage and contract end change only if you set new ones",
@@ -2784,11 +2890,11 @@ export const en = {
     /** The button of the foot. */
     arrangeButton: "Arrange transfer",
 
-    // A loan the game makes the next day
+    // A loan the game makes on a later day
     /** The choice of the switch. */
     modeLoan: "Loan",
     /** Under the switch in loan mode. */
-    loanNote: "The game makes the loan on its next day, as it makes its own; he is back at his club after it.",
+    loanNote: "The game makes the loan on its day, as it makes its own; he is back at his club after it.",
     /** While the loan's plan is worked out. */
     loanChecking: "Checking the loan…",
     /** The plan's lines: the day the game makes the loan, its last day, what the club pays, the monthly fee, the option. */
@@ -2797,15 +2903,18 @@ export const en = {
     loanWage: (money: string, share: number) => `The club pays ${money} (${format(share)}% of his wage)`,
     loanMonthlyFee: (money: string) => `Monthly fee ${money}`,
     loanOption: (money: string) => `Option to buy for ${money}`,
+    /** A fee the club he joins must pay when the loan ends, and the playing time agreed. */
+    loanMandatory: (money: string) => `Mandatory future fee ${money}: he signs for good when the loan ends`,
+    loanPlayingTimeLine: (status: string) => `Agreed playing time: ${status}`,
     /** The club he left this season, when the loan would make a third: in a window the game may call it off. */
     loanThirdClub: (club: string, date: string) =>
       `He left ${club} on ${date}. If he played for them this season, the game may call off a loan to a third club in a window; one back to ${club} goes.`,
     /** What arranging the loan does, one line each, in the place of `does`. */
     loanDoes: [
-      "Agreed now: the game makes the loan when it reaches its next day",
+      "Agreed now: the game makes the loan when it reaches the day",
       "His history lists the loan, and he returns to his own club the day after the last day",
       "The club pays its share of his wage, and the monthly fee if you set one",
-      "With an option, the club he joins may sign him for its fee when the loan ends",
+      "With an option, the club he joins may sign him for its fee when the loan ends; if it must, he signs then",
     ],
     /** The heading of `loanDoes`. */
     loanDoesHeading: "What the loan does",
@@ -2815,12 +2924,22 @@ export const en = {
     /** The loan's inputs: label, and the short hint under it. */
     loanLastDay: "Last day of the loan",
     loanLastDayHint: "He is back at his own club the next day",
+    /** In its place while the option to buy is mandatory: the game itself sets the day then. */
+    loanLastDayMust: "The game ends a loan with a mandatory fee with the season",
     loanShare: "Share of his wage paid",
     loanShareHint: "What the club he joins pays; his own club pays the rest",
     loanShareInvalid: "Enter a whole number from 0 to 100",
     loanMonthly: "Monthly fee",
     loanOptionFee: "Option to buy",
     loanOptionFeeHint: "The club he joins may sign him for this fee when the loan ends; empty for none",
+    /** The checkbox under it: whether the club must pay the fee, and its hover note. */
+    loanMust: "Mandatory",
+    loanMustTip: "The club he joins must pay the fee: he signs for good when the loan ends.",
+    /** The day the loan begins; `moveDayNext` and `moveDayLater` go under it. */
+    loanDay: "First day of the loan",
+    /** The playing time agreed with him, and its first choice: the squad status he has now. */
+    loanPlayingTime: "Agreed Playing Time",
+    loanPlayingTimeKept: (status: string) => `${status} (as now)`,
 
     // Choosing the club
     /** The name of the search box, and of the list of clubs under it, for assistive technology. */
@@ -3613,6 +3732,7 @@ export const en = {
       recommend: "Transfer advice",
       opportunities: "Opportunities",
       similar: "Similar players",
+      agreed: "Future transfers",
       tactic: "Best XI",
       depth: "Squad depth",
       departures: "Players to let go",
@@ -3827,6 +3947,51 @@ export const en = {
         const tens = rank % 100;
         const suffix = (tens >= 11 && tens <= 13) || rank % 10 > 3 ? "th" : ["th", "st", "nd", "rd"][rank % 10];
         return `${line} · ${rank}${suffix}`;
+      },
+    },
+    /** The moves agreed for a later day, the game's own and those arranged with the editor (see ScoutAgreed.tsx). */
+    agreed: {
+      intro: "The game makes these moves on their day. Change one or call it off until then.",
+      empty: "No move is agreed for a later day.",
+      emptyHere: "None of the agreed moves is one of these.",
+      filter: "Which moves",
+      filters: { all: "All", mine: "My club", editor: "Arranged here" },
+      view: "Show as",
+      views: { list: "List", calendar: "Calendar" },
+      columns: {
+        day: "Date",
+        player: "Player",
+        from: "From",
+        to: "To",
+        fee: "Fee",
+        wage: "Wage",
+        until: "Until",
+      },
+      /** What kind of move it is; `endOfContract`: he joins for nothing once his contract has run out. */
+      kinds: { transfer: "Transfer", endOfContract: "End of contract", loan: "Loan" },
+      free: "Free",
+      monthly: (money: string) => `${money} a month`,
+      /** A loan's option to buy, or the fee the club he joins must pay. */
+      option: (money: string) => `option ${money}`,
+      mandatory: (money: string) => `mandatory ${money}`,
+      /** Under the fee: how many more terms the clubs agreed; the hover text lists them. */
+      clauses: (count: number) => (count === 1 ? "+ 1 clause" : `+ ${format(count)} clauses`),
+      byEditor: "Arranged with the editor",
+      change: "Change",
+      monthBefore: "Month before",
+      monthAfter: "Month after",
+      count: (count: number) => (count === 1 ? "1 move" : `${format(count)} moves`),
+      /** In a day of the calendar: the moves that have no room. */
+      more: (count: number) => `+${format(count)}`,
+      /** The dialog that changes a move or calls it off. */
+      dialog: {
+        title: "Change the agreed move",
+        noClub: "No club",
+        save: "Save changes",
+        working: "Saving…",
+        callOff: "Call off",
+        callOffAsk: (name: string) => `${name} stays where he is, and the deal is gone.`,
+        keep: "Keep it",
       },
     },
     /** The actions at the end of a row of players the scout found, and on a player he would let go. */
@@ -5403,6 +5568,9 @@ export const en = {
     copyUid: "Copy UID",
     copyName: "Copy name",
     massEdit: "Mass edit…",
+    /** Moves the players picked to one club; `most` is how many it moves at once. */
+    transfer: "Transfer them…",
+    transferMost: (most: number) => `Up to ${format(most)} players at once`,
     /** The bar of the values kept in a list's cells, for assistive technology (see `CellEditBar`). */
     cellChanges: "Changes in the list",
     /** A line of what Apply in that bar said: whose value it is, and what the profile's bar says (`edit`). */

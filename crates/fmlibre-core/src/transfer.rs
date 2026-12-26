@@ -394,8 +394,27 @@ pub enum MoveError {
     ProfitShareLayout,
     /// A share of the next sale and a share of the profit on it, both: the game pays one, the share of the profit.
     BothShares,
+    /// This build does not place the other clauses of a transfer: instalments, bonuses, a buy-back price and a
+    /// contribution to his wage.
+    ClauseLayout,
+    /// The game has no competition with the UID a bonus names.
+    NoCompetition {
+        uid: u32,
+    },
+    /// A buy-back price holds between two days, the first no sooner than `earliest` (a number like 20280629).
+    BuyBackDays {
+        earliest: i64,
+    },
     /// The player has a move agreed, or an offer the selling club or he has yet to answer.
     DealUnderWay,
+    /// An arranged move must be on one of these days, as numbers like 20280629: after today, and while he is under
+    /// contract with the club he leaves. `latest` is 0 where nothing bounds it.
+    MoveDay {
+        earliest: i64,
+        latest: i64,
+    },
+    /// The move is no longer agreed and waiting for its day: the game made it, or it was called off.
+    NotPending,
     /// A loan must end after the day he joins, and no later than his contract: between these days, as numbers like
     /// 20280629.
     LoanEnd {
@@ -575,7 +594,23 @@ impl fmt::Display for MoveError {
             MoveError::BothShares => f.write_str(
                 "the game pays one share of the next sale: give a share of the fee or one of the profit, not both",
             ),
+            MoveError::ClauseLayout => f.write_str(
+                "this game build does not support instalments, bonuses, a buy-back price or a contribution to his wage",
+            ),
+            MoveError::NoCompetition { uid } => write!(f, "the game has no competition with the UID {uid}"),
+            MoveError::BuyBackDays { earliest } => {
+                write!(f, "a buy-back price must hold from {earliest} at the soonest, to a later day")
+            }
             MoveError::DealUnderWay => f.write_str("the player already has a move agreed, or an offer not yet answered"),
+            MoveError::MoveDay { earliest, latest: 0 } => write!(f, "the move must be on {earliest} or later"),
+            MoveError::MoveDay { earliest, latest } => write!(
+                f,
+                "the move must be between {earliest} and {latest}: after today, and while he is under contract with \
+                 the club he leaves"
+            ),
+            MoveError::NotPending => {
+                f.write_str("the move is no longer waiting for its day: the game made it, or it was called off")
+            }
             MoveError::LoanEnd { earliest, latest } => write!(
                 f,
                 "the loan must end between {earliest} and {latest}: after the day he joins, and no later than his \
@@ -664,7 +699,12 @@ impl Coded for MoveError {
             MoveError::ProfitShare { .. } => "move.profitShare",
             MoveError::ProfitShareLayout => "move.profitShareLayout",
             MoveError::BothShares => "move.bothShares",
+            MoveError::ClauseLayout => "arrange.clauseLayout",
+            MoveError::NoCompetition { .. } => "arrange.competition",
+            MoveError::BuyBackDays { .. } => "arrange.buyBackDays",
             MoveError::DealUnderWay => "arrange.underWay",
+            MoveError::MoveDay { .. } => "arrange.day",
+            MoveError::NotPending => "arrange.notPending",
             MoveError::LoanEnd { .. } => "loan.end",
             MoveError::NoLoanModel => "loan.noModel",
             MoveError::NoGameMemory => "arrange.noMemory",
@@ -711,9 +751,11 @@ impl Coded for MoveError {
             MoveError::NoRelation { index } | MoveError::NoClause { index } => vec![("index", index.to_string())],
             MoveError::NotInClause { field } => vec![("field", (*field).to_owned())],
             MoveError::UnknownRule { rule } => vec![("rule", rule.to_string())],
-            MoveError::LoanEnd { earliest, latest } => {
+            MoveError::LoanEnd { earliest, latest } | MoveError::MoveDay { earliest, latest } => {
                 vec![("earliest", earliest.to_string()), ("latest", latest.to_string())]
             }
+            MoveError::NoCompetition { uid } => vec![("uid", uid.to_string())],
+            MoveError::BuyBackDays { earliest } => vec![("earliest", earliest.to_string())],
             MoveError::Locked(lock) => lock.params(),
             MoveError::Memory(err) => err.params(),
             _ => Vec::new(),

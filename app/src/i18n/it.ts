@@ -363,6 +363,18 @@ const errors: ErrorTexts = {
     "La società non ha in prima squadra nessun giocatore con un contratto normale su cui modellare quello nuovo.",
   "sign.noDate": () => "L'editor non riesce a leggere la data del gioco, da cui parte il nuovo contratto.",
   "loan.end": (p) => `Il prestito deve finire dopo il suo arrivo e non oltre il suo contratto: tra il ${dayText(p.earliest)} e il ${dayText(p.latest)}.`,
+  "arrange.day": (p) =>
+    p.latest === "0"
+      ? `Il trasferimento può essere al più presto il ${dayText(p.earliest)}.`
+      : `Il trasferimento deve essere tra il ${dayText(p.earliest)} e il ${dayText(p.latest)}: dopo oggi e finché è sotto contratto con la società che lascia.`,
+  "arrange.notPending": () =>
+    "Questo trasferimento non aspetta più il suo giorno: il gioco l'ha fatto, o è stato annullato.",
+  "arrange.clauseLayout": () =>
+    "Questa versione del gioco non supporta rate, bonus, controriscatto e contributo per l'ingaggio.",
+  "arrange.buyBackDays": (p) =>
+    `Il controriscatto deve valere al più presto dal ${dayText(p.earliest)} e fino a un giorno successivo.`,
+  "arrange.competition": (p) => `Il gioco non ha una competizione con UID ${p.uid}.`,
+  "move.tooMany": (p) => `Si possono trasferire al massimo ${p.most} giocatori alla volta.`,
   "loan.noModel": () => "Il gioco non ha un prestito proprio in corso su cui modellare questo. Riprova dopo un giorno di gioco.",
   "move.sellOn": () => "Inserisci una percentuale da 1 a 50.",
   "move.sellOnLayout": () => "Questa versione del gioco non supporta la percentuale sulla prossima cessione.",
@@ -745,6 +757,13 @@ export const it: Strings = {
     wageShare: "quota di stipendio",
     monthlyFee: "canone mensile",
     optionFee: "opzione d'acquisto",
+    instalments: "rate",
+    instalmentMonths: "durata delle rate (mesi)",
+    bonuses: "numero di bonus",
+    bonus: "bonus",
+    bonusCount: "numero per il bonus",
+    buyBack: "prezzo per il controriscatto",
+    wageContribution: "contributo per l'ingaggio",
     "contract.loyalty_bonus": "Bonus fedeltà settimanale",
     "contract.happiness": "Felicità",
     "contract.playing_time_happiness": "Felicità per il minutaggio",
@@ -757,6 +776,7 @@ export const it: Strings = {
     unsackable: "Non licenziabile",
     "loan.expires": "Fine del prestito",
     "loan.option_fee": "Diritto di riscatto",
+    "loan.squad_status": "Impiego concordato (prestito)",
     "contract.job": "Ruolo",
     "tie.nationality": "Seconda nazionalità",
     "tie.trainedInNation": "Vivaio nazionale",
@@ -936,6 +956,7 @@ export const it: Strings = {
     loanFrom: "Dal",
     loanUntil: "Fino al",
     loanNumber: "Numero lì",
+    loanPlayingTime: "Impiego concordato",
     recall: "Richiama dal prestito",
     recallTitle: "Lo riporta oggi alla sua società; prima chiede conferma",
     recallAgain: "Richiama di nuovo",
@@ -2057,6 +2078,10 @@ export const it: Strings = {
     fee: (amount) => `Costo ${amount}`,
     arranged: (date) => `Il gioco fa lo spostamento il ${date}`,
     arrangedLoan: (day, until) => `Il gioco fa il prestito il ${day}, fino al ${until}`,
+    calledOff: (date: string) => `Trasferimento concordato per il ${date} annullato`,
+    changedMove: (date: string) => `Trasferimento concordato per il ${date} modificato`,
+    revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
+    revisedTerms: { day: "Data", fee: "Costo", wage: "Stipendio", expires: "Fino al", clauses: "Clausole modificate" },
     optionRemoved: (amount) => `Diritto di riscatto (${amount}) tolto`,
     healed: (count) => (count === 1 ? "1 infortunio guarito" : `${format(count)} infortuni guariti`),
     lifted: (count) => (count === 1 ? "1 squalifica revocata" : `${format(count)} squalifiche revocate`),
@@ -2149,7 +2174,7 @@ export const it: Strings = {
     undoSinceTitle: "Ripristina ciò che l'editor ha scritto da questo segnalibro. Ciò che il gioco ha fatto da allora resta.",
     removeMark: "Rimuovi il segnalibro",
     undoUntilLoad: "Il ripristino funziona finché il gioco non carica un salvataggio o l'app non si chiude.",
-    undoUntilMove: "Si può ripristinare finché il gioco non esegue l'operazione, il giorno dopo.",
+    undoUntilMove: "Si può ripristinare finché il gioco non esegue l'operazione.",
   },
 
   export: {
@@ -2415,6 +2440,41 @@ export const it: Strings = {
     button: "Trasferisci",
     buttonTitle: "Trasferisce questo giocatore in un'altra società nel gioco, anche a pagamento se vuoi",
 
+    several: {
+      title: (count: number) => `Trasferisci ${format(count)} giocatori`,
+      note: "Ognuno mantiene stipendio e scadenza del contratto.",
+      when: "Quando",
+      whens: { next: "Giorno successivo", day: "In una data", now: "Ora, dall'editor" },
+      fee: "Costo per giocatore",
+      fees: { none: "Nessuno", same: "Lo stesso", value: "Quota del valore" },
+      summary: (able: number, total: number, money: string | null, date: string | null) =>
+        [
+          able === total
+            ? `Possono andare tutti e ${format(total)}`
+            : `${format(able)} su ${format(total)} possono andare`,
+          money !== null && `${money} in tutto`,
+          date !== null && `li fa il gioco il ${date}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      table: "I giocatori, quanto costa ognuno o perché non può andare",
+      undoNote: "Si può ripristinare finché il gioco non fa i trasferimenti.",
+      move: (count: number) => `Trasferisci ${playerCount(count)}`,
+      moveNone: "Trasferisci",
+      working: "Trasferimento in corso…",
+      moved: (count: number) =>
+        count === 0
+          ? "Nessun giocatore trasferito"
+          : count === 1
+            ? "1 giocatore trasferito"
+            : `${format(count)} giocatori trasferiti`,
+      arranged: (count: number) =>
+        count === 0
+          ? "Nessun trasferimento concordato"
+          : count === 1
+            ? "1 trasferimento concordato"
+            : `${format(count)} trasferimenti concordati`,
+    },
     // La finestra
     title: "Trasferimento",
     from: "Da",
@@ -2425,9 +2485,8 @@ export const it: Strings = {
     modeSwap: "Scambia con un giocatore",
     modeArrange: "Trasferimento",
     arrangeNote:
-      "Il gioco fa il trasferimento al giorno successivo, come fa con i suoi: la cronologia del giocatore conserva le " +
-      "partite di questa stagione con la vecchia società, riporta la nuova società con il costo, e il gioco paga il " +
-      "costo.",
+      "Il gioco fa il trasferimento nel suo giorno, come fa con i suoi: la cronologia del giocatore conserva le partite " +
+      "di questa stagione con la vecchia società, riporta la nuova società con il costo, e il gioco paga il costo.",
     moveNote:
       "L'editor lo sposta subito. La cronologia del gioco non lo riporta: questa stagione appare sotto la nuova " +
       "società, senza costo.",
@@ -2435,6 +2494,53 @@ export const it: Strings = {
       "Questa versione del gioco, o questo sistema, non permette all'editor di preparare un trasferimento che farà il " +
       "gioco: Sposta subito lo sposta subito.",
     arrangeChecking: "Controllo del trasferimento… la prima volta, trovare i trasferimenti del gioco richiede qualche secondo.",
+    moveDay: "Data Trasferimento",
+    moveDayNext: "Il giorno successivo del gioco; scegline uno più avanti se vuoi",
+    moveDayLater: "Fino ad allora gioca nella vecchia società",
+    moreTerms: "Clausole aggiuntive",
+    instalments: "Rate",
+    instalmentsNote: "Oltre al costo, in parti uguali",
+    instalmentsOver: "Pagate in",
+    months: (count: number) => `${count} mesi`,
+    instalmentsLine: (amount: string, months: number) => `${amount} a rate in ${months} mesi`,
+    wageContribution: "Contributo per l'ingaggio",
+    wageContributionNote: "Quanto del suo stipendio continua a pagare la società che lascia",
+    wageContributionLine: (amount: string) => `La società che lascia continua a pagare ${amount}`,
+    buyBack: "Prezzo per il controriscatto",
+    buyBackNote: "La società che lascia può riprenderlo a quel prezzo: in ogni giorno, o tra due date",
+    buyBackFrom: "Dal",
+    buyBackUntil: "Al",
+    buyBackDays: "Inserisci entrambe le date, prima la più vicina, o nessuna",
+    buyBackLine: (amount: string, from: string | null, until: string | null) =>
+      from !== null && until !== null
+        ? `Controriscatto a ${amount}, dal ${from} al ${until}`
+        : `Controriscatto a ${amount}`,
+    bonusAdd: "Aggiungi bonus",
+    bonusRemove: "Rimuovi questo bonus",
+    bonusAmount: "Importo",
+    bonusFor: "Pagato",
+    bonusCount: "Quante",
+    bonusCompetition: "Competizione",
+    bonusKind: {
+      leagueAppearances: "In seguito a presenze in campionato",
+      eachAppearance: "Per ogni presenza in campionato",
+      leagueGoals: "Per reti in campionato",
+      caps: "In seguito a presenze in Nazionale",
+      winning: "Vittoria di una competizione",
+      promotion: "Promozione",
+      survival: "Salvezza",
+    },
+    bonusLine: {
+      leagueAppearances: (amount: string, count: number) => `${amount} dopo ${count} presenze in campionato`,
+      eachAppearance: (amount: string, count: number) =>
+        `${amount} per ogni presenza in campionato, al massimo ${count}`,
+      leagueGoals: (amount: string, count: number) => `${amount} dopo ${count} reti in campionato`,
+      caps: (amount: string, count: number) => `${amount} dopo ${count} presenze in Nazionale`,
+      winning: (amount: string, competition: string) => `${amount} per la vittoria: ${competition}`,
+      promotion: (amount: string, competition: string) => `${amount} per la promozione: ${competition}`,
+      survival: (amount: string, competition: string) => `${amount} per la salvezza: ${competition}`,
+    },
+    bonusUnknown: "competizione",
     movesOn: (date) => `Il gioco fa lo spostamento il ${date}`,
     sellOn: "Percentuale su totale prossima cessione",
     sellOnTip: "Alla prossima cessione, il club cedente riceve questa quota del prezzo.",
@@ -2448,7 +2554,7 @@ export const it: Strings = {
     arrangeFee: (amount) => `Costo ${amount}, pagato dal gioco quel giorno`,
     arrangeContract: (wage, expires) => `Contratto: ${wage} fino al ${expires}`,
     arrangeDoes: [
-      "Concordato ora: il gioco fa lo spostamento quando arriva al giorno successivo",
+      "Concordato ora: il gioco fa lo spostamento quando arriva a quel giorno",
       "La sua cronologia conserva le partite di questa stagione con la vecchia società e riporta la nuova società con il costo",
       "Il gioco paga il costo quel giorno, come per i suoi trasferimenti",
       "Contratto con la nuova società da quel giorno; stipendio e scadenza cambiano solo se ne imposti di nuovi",
@@ -2457,32 +2563,40 @@ export const it: Strings = {
     arrangeButton: "Prepara trasferimento",
 
     modeLoan: "Prestito",
-    loanNote: "Il gioco fa il prestito al suo giorno successivo, come i suoi; poi torna al suo club.",
+    loanNote: "Il gioco fa il prestito nel suo giorno, come i suoi; poi torna al suo club.",
     loanChecking: "Controllo del prestito…",
     loanOn: (date: string) => `Il gioco fa il prestito il ${date}`,
     loanUntil: (date: string) => `Il prestito dura fino al ${date}`,
     loanWage: (money: string, share: number) => `Il club paga ${money} (${format(share)}% del suo stipendio)`,
     loanMonthlyFee: (money: string) => `Canone mensile ${money}`,
     loanOption: (money: string) => `Opzione d'acquisto a ${money}`,
+    loanMandatory: (money: string) => `Riscatto obbligatorio a ${money}: a fine prestito firma a titolo definitivo`,
+    loanPlayingTimeLine: (status: string) => `Impiego concordato: ${status}`,
     loanThirdClub: (club: string, date: string) =>
       `Ha lasciato ${club} il ${date}. Se ci ha giocato in questa stagione, il gioco può annullare in una finestra di mercato un prestito a un terzo club; uno di ritorno al ${club} va.`,
     loanDoes: [
-      "Concordato ora: il gioco fa il prestito quando arriva al giorno successivo",
+      "Concordato ora: il gioco fa il prestito quando arriva a quel giorno",
       "La sua storia riporta il prestito, e il giorno dopo l'ultimo torna al suo club",
       "Il club paga la sua parte di stipendio e il canone mensile, se lo imposti",
-      "Con un'opzione, a fine prestito il club che lo accoglie può riscattarlo a quell'importo",
+      "Con un'opzione, a fine prestito il club che lo accoglie può riscattarlo a quell'importo; se è obbligatoria, lo riscatta allora",
     ],
     loanDoesHeading: "Cosa fa il prestito",
     loanHint: "Nel gioco non cambia nulla finché non premi Prepara prestito.",
     loanButton: "Prepara prestito",
     loanLastDay: "Ultimo giorno del prestito",
     loanLastDayHint: "Il giorno dopo torna al suo club",
+    loanLastDayMust: "Il gioco chiude con la stagione un prestito con riscatto obbligatorio",
     loanShare: "Quota di stipendio pagata",
     loanShareHint: "La paga il club che lo accoglie; il resto il suo club",
     loanShareInvalid: "Inserisci un numero intero da 0 a 100",
     loanMonthly: "Canone mensile",
     loanOptionFee: "Opzione d'acquisto",
     loanOptionFeeHint: "A fine prestito il club che lo accoglie può riscattarlo a questo importo; vuoto: nessuna",
+    loanMust: "Obbligatorio",
+    loanMustTip: "Il club che lo accoglie deve pagare l'importo: a fine prestito firma a titolo definitivo.",
+    loanDay: "Primo giorno del prestito",
+    loanPlayingTime: "Impiego concordato",
+    loanPlayingTimeKept: (status: string) => `${status} (come ora)`,
 
     // La scelta del club
     searchLabel: "Cerca la società in cui trasferirlo",
@@ -3136,6 +3250,7 @@ export const it: Strings = {
       recommend: "Consigli di mercato",
       opportunities: "Occasioni",
       similar: "Giocatori simili",
+      agreed: "Trasferimenti futuri",
       tactic: "Migliori 11",
       depth: "Profondità della rosa",
       departures: "Giocatori da cedere",
@@ -3338,6 +3453,45 @@ export const it: Strings = {
       },
       actions: { sell: "Vendi", loan: "Manda in prestito", release: "Svincola" },
       rank: (line, rank) => `${line} · ${rank}º`,
+    },
+    agreed: {
+      intro: "Il gioco fa questi trasferimenti nel loro giorno. Fino ad allora puoi modificarli o annullarli.",
+      empty: "Nessun trasferimento concordato per i prossimi giorni.",
+      emptyHere: "Nessuno dei trasferimenti concordati rientra tra questi.",
+      filter: "Quali trasferimenti",
+      filters: { all: "Tutti", mine: "Il mio club", editor: "Concordati qui" },
+      view: "Mostra come",
+      views: { list: "Elenco", calendar: "Calendario" },
+      columns: {
+        day: "Data",
+        player: "Giocatore",
+        from: "Da",
+        to: "A",
+        fee: "Costo",
+        wage: "Stipendio",
+        until: "Fino al",
+      },
+      kinds: { transfer: "Trasferimento", endOfContract: "Fine contratto", loan: "Prestito" },
+      free: "Gratis",
+      monthly: (money: string) => `${money} al mese`,
+      option: (money: string) => `opzione ${money}`,
+      mandatory: (money: string) => `obbligatorio ${money}`,
+      clauses: (count: number) => (count === 1 ? "+ 1 clausola" : `+ ${format(count)} clausole`),
+      byEditor: "Concordato con l'editor",
+      change: "Modifica",
+      monthBefore: "Mese precedente",
+      monthAfter: "Mese successivo",
+      count: (count: number) => (count === 1 ? "1 trasferimento" : `${format(count)} trasferimenti`),
+      more: (count: number) => `+${format(count)}`,
+      dialog: {
+        title: "Modifica il trasferimento concordato",
+        noClub: "Senza club",
+        save: "Salva modifiche",
+        working: "Salvataggio…",
+        callOff: "Annulla l'accordo",
+        callOffAsk: (name: string) => `${name} resta dov'è e l'accordo sparisce.`,
+        keep: "Mantienilo",
+      },
     },
     actions: {
       column: "Azioni",
@@ -4712,6 +4866,8 @@ export const it: Strings = {
     copyUid: "Copia UID",
     copyName: "Copia nome",
     massEdit: "Modifica multipla…",
+    transfer: "Trasferiscili…",
+    transferMost: (most: number) => `Fino a ${format(most)} giocatori alla volta`,
     cellChanges: "Modifiche nell'elenco",
     cellProblem: (name, problem) => `${name}: ${problem}`,
   },
