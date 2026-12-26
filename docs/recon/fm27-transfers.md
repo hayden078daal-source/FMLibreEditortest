@@ -275,14 +275,24 @@ and Barcelona). With 1, which the editor wrote up to 0.6.1, a foreigner joins an
 shows "Wp", he gets no squad number, and may not play. The club got it for Mbappé within a week, but not for Lautaro
 Martínez at Chelsea in ten days. The editor writes 2. A player moved at once is given none either.
 
-**The game's heap.** The game lets go of the move due, and of the manager's lists when it grows them, with the C
-runtime's `free()`: the 8 bytes before such a block are Windows's own heap header (its last byte `0x80` while free,
-`0x88` to `0x94` while in use), and the game process has one heap, the process heap. The game's offers and contracts
-come from its pools; the records of a save are laid out by its loader. The editor takes heap blocks by running the
-runtime's `_strdup` in the game on a thread of its own, with a marker string of the size it needs, and finds the block
-by the marker (see `crates/fmlibre-core/src/heap.rs`); `free` gives one back. Right after a load the manager's lists are
-full (the offers' held 5,178 of 5,178, the moves due 103 of 103), and a list the editor grows goes into such a block,
-half as large again, as the game grows its own.
+**The game's heap.** The game lets go of the move due with the C runtime's `free()`, and of the manager's lists when it
+grows them past 4,096 bytes: the 8 bytes before such a block are Windows's own heap header (its last byte `0x80` while
+free, `0x88` to `0x94` while in use), and the game process has one heap, the process heap. The game's offers and
+contracts come from its pools; the records of a save are laid out by its loader. The editor takes heap blocks by running
+the runtime's `_strdup` in the game on a thread of its own, with a marker string of the size it needs, and finds the
+block by the marker (see `crates/fmlibre-core/src/heap.rs`); `free` gives one back. Right after a load the manager's
+lists are full (the offers' held 5,178 of 5,178, the moves due 103 of 103), and a list the editor grows goes into such a
+block, half as large again, as the game grows its own.
+
+A list of up to 4,096 bytes it gives to its own allocator instead (Steam 27314995, `game_plugin+0x1080`, called with
+the list's capacity): that puts the block on the list of free blocks of the capacity's size class, wherever it is from,
+and hands it out again for anything of the class. Seen on a player's list of offer numbers the editor had grown to six
+(24 bytes): once the save was loaded again its block held the three pointers of another list. So a block has to be as
+large as the class (32 bytes there, see `[heap]` in `layout.toml`), not as the list. Up to 0.6.2 the editor's were no
+larger than the list on Windows: what the game later puts in one can run past its end, and the game stops for a damaged
+heap (0xC0000374), days after the move was arranged. Probe `heap-check` has the C runtime look the whole heap over. It
+does not see what runs past the end of a small block: 8 bytes written over the header behind a payment record of 0xD0
+bytes went unnoticed, and the same behind a list of 6,248 bytes was found (and stopped the game, which is then lost).
 
 **The model's kind.** The bytes from `+0x84` on go with the kind of transfer: the offer's `+0x86` is 2 for a transfer
 with a fee, 8 for a free move at the end of a contract and 1 for most loans, as its entry's kind (`+0x41`) is 2, 7 or 1.
