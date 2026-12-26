@@ -271,6 +271,25 @@ pub enum MoveError {
     UnknownRule {
         rule: u8,
     },
+    /// The layout does not place what the game keeps of every person, or it does not look like it.
+    NoPeople,
+    /// A strength or a reason a tie to a club or a person does not take.
+    UnknownBond,
+    /// The person no longer has the tie to change.
+    GoneBond,
+    /// A language that is not one of the game's, or a level it does not have.
+    UnknownLanguage,
+    /// The language a person grew up with is not one of those learned.
+    NativeLanguage,
+    /// The person has no such promise any more.
+    NoPromise,
+    /// More or fewer lists hold the promise than it says itself.
+    HeldPromise,
+    /// The last day of a promise is outside the ones it may have, or the promise is over.
+    PromiseDay {
+        earliest: i64,
+        latest: i64,
+    },
     /// The club has no team at this place in its list of teams, or it does not check out.
     NoTeam {
         index: usize,
@@ -489,6 +508,16 @@ impl fmt::Display for MoveError {
             }
             MoveError::SameRelation => f.write_str("the player has that already"),
             MoveError::UnknownRule { rule } => write!(f, "homegrown rule {rule} is not one the editor writes"),
+            MoveError::NoPeople => f.write_str("the editor cannot read this in this version of the game"),
+            MoveError::UnknownBond => f.write_str("a strength from -100 to 100, but 0, and a reason of the game's"),
+            MoveError::GoneBond => f.write_str("the tie is no longer in the game"),
+            MoveError::UnknownLanguage => f.write_str("a language of the game's, and a level from 1 to 10"),
+            MoveError::NativeLanguage => f.write_str("it is the language they grew up with"),
+            MoveError::NoPromise => f.write_str("the promise is no longer in the game"),
+            MoveError::HeldPromise => f.write_str("the game keeps this promise in a place the editor does not know"),
+            MoveError::PromiseDay { earliest, latest } => {
+                write!(f, "a promise still open can end between {earliest} and {latest}")
+            }
             MoveError::StaffTeam => write!(f, "choose one of this club's own teams"),
             MoveError::StaffTeamJob => write!(f, "this job is only available at the senior team"),
             MoveError::NoTeam { index } => write!(f, "the club has no team number {index} that checks out"),
@@ -667,6 +696,14 @@ impl Coded for MoveError {
             MoveError::WrongTarget => "relation.target",
             MoveError::SameRelation => "relation.same",
             MoveError::UnknownRule { .. } => "relation.rule",
+            MoveError::NoPeople => "person.layout",
+            MoveError::UnknownBond => "relation.bond",
+            MoveError::GoneBond => "relation.gone",
+            MoveError::UnknownLanguage => "language.unknown",
+            MoveError::NativeLanguage => "language.native",
+            MoveError::NoPromise => "promise.gone",
+            MoveError::HeldPromise => "promise.held",
+            MoveError::PromiseDay { .. } => "promise.day",
             MoveError::StaffTeam => "staff.team",
             MoveError::StaffTeamJob => "staff.teamJob",
             MoveError::NoTeam { .. } => "squad.noTeam",
@@ -764,7 +801,9 @@ impl Coded for MoveError {
             MoveError::NoRelation { index } | MoveError::NoClause { index } => vec![("index", index.to_string())],
             MoveError::NotInClause { field } => vec![("field", (*field).to_owned())],
             MoveError::UnknownRule { rule } => vec![("rule", rule.to_string())],
-            MoveError::LoanEnd { earliest, latest } | MoveError::MoveDay { earliest, latest } => {
+            MoveError::LoanEnd { earliest, latest }
+            | MoveError::MoveDay { earliest, latest }
+            | MoveError::PromiseDay { earliest, latest } => {
                 vec![("earliest", earliest.to_string()), ("latest", latest.to_string())]
             }
             MoveError::NoCompetition { uid } => vec![("uid", uid.to_string())],

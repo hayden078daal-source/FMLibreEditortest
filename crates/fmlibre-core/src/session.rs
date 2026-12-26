@@ -728,6 +728,7 @@ impl Session {
         if let Ok(date) = self.planned_staff_retirement(member) {
             (details.retirement_known, details.retires) = (true, date);
         }
+        details.person = self.person_details(&member.target());
         Ok(Some(details))
     }
 
@@ -750,6 +751,7 @@ impl Session {
         if let Ok(date) = self.planned_retirement(player) {
             (details.retirement_known, details.retires) = (true, date);
         }
+        details.person = self.person_details(&player.target());
         Ok(Some(details))
     }
 }

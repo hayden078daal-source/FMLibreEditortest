@@ -12,16 +12,16 @@ use std::time::Instant;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use fmlibre_core::{
-    ATTRIBUTE_GROUPS, ArrayCandidate, ArrayRvas, ArraySource, AttributeBound, BuildProfile, Buyer, CaptainRole,
+    ATTRIBUTE_GROUPS, ArrayCandidate, ArrayRvas, ArraySource, AttributeBound, BondTo, BuildProfile, Buyer, CaptainRole,
     ClubIndex, Entity, ExportFormat, ExportHeader, Exported, Field, FmDate, Found, GAME_EXE, GAME_PLUGIN, GameInfo,
     GamePictures, GraphicsIndex, Kind, LimitCount, LoadedSave, Loan, LoanDeal, MANAGER, Manager, MoveTerms, NameKind,
-    PERSONALITY, POSITIONS, PermitState, PersonNames, Picture, PlanRequest, PlayerFilter, PlayerIndex, PlayerOrder,
-    PlayerSort, PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes, Prospect, Purpose, STAFF_ATTRIBUTE_GROUPS,
-    SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season, Session, SessionError,
-    SponsorshipReadError, SquadLimits, SquadRule, StaffIndex, StrongFoot, Target, Tie, TieTarget, ValueModel,
-    WonderkidOrder, WonderkidRequest, date_line, diagnostics_report, finance_line, find_game, future_profile, job_name,
-    layout_line, manager_line, nations, profile_text, retirement_line, saves_loaded_line, scan_object_arrays,
-    secondary_nation_names, sort_players, trained_names,
+    PERSONALITY, POSITIONS, PermitState, PersonDetails, PersonNames, Picture, PlanRequest, PlayerFilter, PlayerIndex,
+    PlayerOrder, PlayerSort, PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes, PromiseEdit, Prospect, Purpose,
+    STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season,
+    Session, SessionError, SponsorshipReadError, SquadLimits, SquadRule, StaffIndex, StrongFoot, Target, Tie,
+    TieTarget, ValueModel, WonderkidOrder, WonderkidRequest, date_line, diagnostics_report, finance_line, find_game,
+    future_profile, job_name, layout_line, manager_line, nations, profile_text, retirement_line, saves_loaded_line,
+    scan_object_arrays, secondary_nation_names, sort_players, trained_names,
 };
 use fmlibre_core::{
     Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, PendingMove, TransferClauses, TransferDeal,
@@ -43,6 +43,53 @@ const KEY_MODULES: [&str; 4] = [GAME_EXE, "UnityPlayer.dylib", "GameAssembly.dyl
 const ELEVATED: &str = "Running as administrator";
 #[cfg(target_os = "macos")]
 const ELEVATED: &str = "Running as root";
+
+/// A change to what the game keeps of a person: one of them.
+#[derive(Args)]
+struct PersonArgs {
+    /// How he feels about the club with this UID, with --strength.
+    #[arg(long, requires = "strength", conflicts_with_all = ["player", "staff", "language", "internationals", "promise"])]
+    club: Option<u32>,
+    /// How he feels about the player with this UID, with --strength.
+    #[arg(long, requires = "strength", conflicts_with_all = ["staff", "language", "internationals", "promise"])]
+    player: Option<u32>,
+    /// How he feels about the member of staff with this id, with --strength.
+    #[arg(long, requires = "strength", conflicts_with_all = ["language", "internationals", "promise"])]
+    staff: Option<u32>,
+    /// How strongly, from 1 to 100 for one he likes, below 0 for one he does not, 0 for neither.
+    #[arg(long, allow_negative_numbers = true)]
+    strength: Option<i16>,
+    /// Why he likes it, by the game's code.
+    #[arg(long, default_value_t = 1)]
+    reason: u8,
+    /// A language, by its name in the game's language, with --level.
+    #[arg(long, requires = "level", conflicts_with_all = ["internationals", "promise"])]
+    language: Option<String>,
+    /// How well he speaks it, from 1 to 10, or 0 for not at all.
+    #[arg(long)]
+    level: Option<u8>,
+    /// Whether he plays for his country: retired or plays.
+    #[arg(long, value_parser = ["retired", "plays"], conflicts_with = "promise")]
+    internationals: Option<String>,
+    /// The promise to change, as numbered in the listing, with --until, --keep or --remove.
+    #[arg(long)]
+    promise: Option<usize>,
+    /// Its new last day (YYYY-MM-DD).
+    #[arg(long, requires = "promise", conflicts_with_all = ["keep", "remove"])]
+    until: Option<String>,
+    /// Have it count as kept.
+    #[arg(long, requires = "promise", conflicts_with = "remove")]
+    keep: bool,
+    /// Take it away.
+    #[arg(long, requires = "promise")]
+    remove: bool,
+}
+
+impl PersonArgs {
+    fn changes(&self) -> bool {
+        self.strength.is_some() || self.level.is_some() || self.internationals.is_some() || self.promise.is_some()
+    }
+}
 
 /// What the clubs agree about a transfer besides its fee.
 #[derive(Args)]
@@ -833,6 +880,22 @@ enum Command {
         /// Also print every entry of his list of relations as stored, the kinds the editor leaves alone included.
         #[arg(long)]
         all: bool,
+    },
+    /// Show what the game keeps of a person, a player or a member of staff: whom he likes and dislikes, what he speaks,
+    /// his promises, his coaching licence and the jobs he would like. With one of the changes, make it.
+    Person {
+        #[arg(value_enum)]
+        entity: EntityArg,
+        /// The player's UID, or the staff id.
+        uid: u32,
+        #[command(flatten)]
+        change: PersonArgs,
+        /// Put it back afterwards and check it: tests the change without changing the save.
+        #[arg(long)]
+        restore: bool,
+        /// With --restore, how many seconds to wait before putting it back, to look at the game.
+        #[arg(long, default_value_t = 0)]
+        hold: u64,
     },
     /// List the players on loan: the club they are on loan to, the club they belong to, and the days the loan runs
     /// from and to. With a UID, only that player.
@@ -1670,6 +1733,10 @@ fn run(cli: Cli) -> Result<()> {
                 | Command::Windows { window: Some(_), .. }
                 | Command::Permits { give: true, .. }
                 | Command::Release { .. }
+                | Command::Person { change: PersonArgs { strength: Some(_), .. }, .. }
+                | Command::Person { change: PersonArgs { level: Some(_), .. }, .. }
+                | Command::Person { change: PersonArgs { internationals: Some(_), .. }, .. }
+                | Command::Person { change: PersonArgs { promise: Some(_), .. }, .. }
                 | Command::StaffRelease { .. }
                 | Command::StaffMove { .. }
                 | Command::StaffMoveAll { .. }
@@ -1891,6 +1958,10 @@ fn run(cli: Cli) -> Result<()> {
         Command::Permits { club, give, player, restore } => {
             let session = connect(process, ArraySource::ProfileFirst)?;
             permits(&session, club, give.then_some(player), restore)
+        }
+        Command::Person { entity, uid, change, restore, hold } => {
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            person(&session, entity.into(), uid, &change, restore.then_some(hold))
         }
         Command::Windows { text, window, opens, closes, later, restore } => {
             let day = |day: Option<String>| day.as_deref().map(parse_iso_date).transpose();
@@ -6601,6 +6672,115 @@ fn permits(session: &Session, club: Option<u32>, give: Option<Option<u32>>, rest
         println!("  taken away again, verified");
     }
     Ok(())
+}
+
+/// Prints what the game keeps of a person, and with a change makes it, prints it again, and with `restore` puts it back
+/// after that many seconds.
+fn person(session: &Session, entity: Entity, uid: u32, change: &PersonArgs, restore: Option<u64>) -> Result<()> {
+    let (target, name) = find_target(session, entity, uid)?;
+    let read = || session.person_details(&target).context("this build's people are not known");
+    println!("{name} ({entity} {uid})");
+    let before = read()?;
+    print_person(&before);
+    if !change.changes() {
+        return Ok(());
+    }
+    // What was done, and how it is taken back.
+    type TakeBack<'a> = Box<dyn Fn() -> std::result::Result<(), fmlibre_core::MoveError> + 'a>;
+    let undo: TakeBack = if let Some(strength) = change.strength {
+        let bond = (strength != 0).then_some((strength, if strength < 0 { 0 } else { change.reason }));
+        let done = if let Some(club) = change.club {
+            let clubs = ClubIndex::new(session.clubs()?);
+            let club = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
+            session.set_bond(&target, BondTo::Club(club), bond)?
+        } else {
+            let other = match (change.player, change.staff) {
+                (Some(player), _) => find_target(session, Entity::Player, player)?.0,
+                (_, Some(member)) => find_target(session, Entity::Staff, member)?.0,
+                _ => bail!("whom he feels that way about: --club, --player or --staff"),
+            };
+            session.set_bond(&target, BondTo::Person(&other), bond)?
+        };
+        println!("  {:?} -> {:?}", done.before, done.after);
+        Box::new(move || session.undo_bond(&done))
+    } else if let Some(level) = change.level {
+        let wanted = change.language.as_deref().context("which language: --language")?;
+        let languages = session.languages();
+        let language = languages.iter().find(|language| language.name.eq_ignore_ascii_case(wanted));
+        let language = language.with_context(|| {
+            let names: Vec<&str> = languages.iter().map(|language| language.name.as_str()).collect();
+            format!("no language {wanted}: {}", names.join(", "))
+        })?;
+        let done = session.set_language(&target, language.id, (level > 0).then_some(level))?;
+        println!("  {}: {:?} -> {:?}", done.language.name, done.before, done.after);
+        Box::new(move || session.undo_language(&done))
+    } else if let Some(internationals) = &change.internationals {
+        let done = session.set_international_retirement(&target, internationals == "retired")?;
+        Box::new(move || session.undo_international_retirement(&done))
+    } else {
+        let number = change.promise.context("which promise")?;
+        let promise = before.promises.get(number).with_context(|| format!("no promise {number}"))?;
+        let edit = match (&change.until, change.keep, change.remove) {
+            (Some(day), _, _) => PromiseEdit::Until(parse_iso_date(day)?),
+            (_, true, _) => PromiseEdit::Keep,
+            (_, _, true) => PromiseEdit::Remove,
+            _ => bail!("what to do with it: --until, --keep or --remove"),
+        };
+        let done = session.edit_promise(&target, promise.id, edit)?;
+        Box::new(move || session.undo_promise(&done))
+    };
+    println!("now:");
+    print_person(&read()?);
+    if let Some(hold) = restore {
+        std::thread::sleep(std::time::Duration::from_secs(hold));
+        undo()?;
+        let after = read()?;
+        let same = |details: &PersonDetails| serde_json::to_value(details).ok();
+        if same(&after) != same(&before) {
+            println!("after the undo:");
+            print_person(&after);
+            bail!("the undo left something else than before");
+        }
+        println!("put back, verified");
+    }
+    Ok(())
+}
+
+fn print_person(person: &PersonDetails) {
+    for bond in &person.bonds {
+        let name = bond.name.as_deref().unwrap_or("-");
+        println!("  {:?} {name} ({}): {}, reason {}", bond.kind, bond.uid, bond.strength, bond.reason);
+    }
+    let spoken = person.languages.iter().map(|language| match language.level {
+        Some(level) => format!("{} {level}", language.name),
+        None => format!("{} (own)", language.name),
+    });
+    println!("  speaks {}", spoken.collect::<Vec<_>>().join(", "));
+    println!(
+        "  retired from internationals: {}, coaching licence {}",
+        person.international_retired, person.coaching_licence
+    );
+    match &person.job_interests {
+        Some(jobs) => {
+            println!(
+                "  jobs: {}",
+                jobs.iter().map(|(job, value)| format!("{job} {value}")).collect::<Vec<_>>().join(", ")
+            );
+        }
+        None => println!("  no interest in jobs yet"),
+    }
+    for (number, promise) in person.promises.iter().enumerate() {
+        let who = promise.other.as_deref().unwrap_or("-");
+        let competition = promise.competition.as_deref().map(|name| format!(" [{name}]")).unwrap_or_default();
+        println!(
+            "  promise {number}: {}{competition} {} {who}, {} to {}, {:?}",
+            promise.about,
+            if promise.given { "to" } else { "from" },
+            iso_date(promise.from),
+            iso_date(promise.until),
+            promise.state
+        );
+    }
 }
 
 /// Lists the transfer windows of the divisions matching `text`, or of every nation's top division, and gives one of

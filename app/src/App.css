@@ -3768,6 +3768,31 @@ input::placeholder {
   white-space: nowrap;
 }
 
+/* The interest in jobs, beside the personality and twice as wide: its ratings stand in two columns. The coaching licence
+   ends the line of its name, in the type of the values under it. */
+.jobs-group {
+  grid-column: span 2;
+}
+
+.jobs-group .licence {
+  font-size: 13px;
+  font-stretch: 100%;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.jobs-group .licence > .muted {
+  font-weight: 400;
+}
+
+/* Names of jobs in one long word, as in German, break in a narrow panel rather than run under the ratings. */
+.jobs-group .stat dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
 /* Label and value rows: attributes, contract and career facts, reputation. */
 
 .stats {
@@ -6923,6 +6948,43 @@ button.destroy[aria-disabled="true"]:hover {
 .clause-row .clause-amount {
   width: 9em;
   text-align: right;
+}
+
+/* How strong a tie is, up to three digits and a sign. */
+.bond-row .bond-strength {
+  width: 4em;
+  text-align: right;
+}
+
+.bond-row input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.bond-row .tie-actions {
+  align-items: center;
+}
+
+/* The promises of a profile: what each is about over whom it is with and how long it runs, and its buttons. */
+.promise-rows {
+  margin-top: 6px;
+  padding: 0 6px;
+}
+
+/* What a person found does and where, at the end of his row. */
+.person-about {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two plans side by side, one with a button at the end of its heading: the headings stand on one line. */
+.career-plans .injuries-head {
+  min-height: 32px;
+}
+
+.career-plans .injuries-head button {
+  flex: none;
 }
 
 .clause-row .clause-condition {

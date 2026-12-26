@@ -41,6 +41,8 @@ import { renameLabel, renameNote, useRenameDialog } from "./NamesDialog";
 import { releaseLabel, releaseNote, useReleaseDialog } from "./ReleaseDialog";
 import { roleFit } from "./scoutApi";
 import { roleName } from "./ScoutParts";
+import { InternationalPlan, JobsGroup, PeopleGroup } from "./PeopleGroup";
+import { PromiseList } from "./PromiseList";
 import { TiesGroup } from "./TiesGroup";
 import { WatchButton } from "./WatchMenu";
 import {
@@ -162,7 +164,9 @@ function playerTabOf(field: string): PlayerTab | null {
   if (["condition", "match_sharpness", "jadedness", "morale"].includes(field)) {
     return "health";
   }
-  if (["personality", "international", "reputation", "asking_price"].includes(group)) {
+  if (
+    ["personality", "international", "reputation", "asking_price", "job_interest", "coaching_licence"].includes(group)
+  ) {
     return "personal";
   }
   return null;
@@ -426,8 +430,12 @@ function PlayerPanels({ details, progress, version, ids, seen, part, onPart }: P
             aside={<PersonalityTypeNote details={details} />}
             rows={personalityRows(details.personality)}
           />
+          {details.person && <JobsGroup entity="player" person={details.person} />}
         </div>
         <CareerGroup details={details} />
+        {details.person && (
+          <PeopleGroup entity="player" uid={details.uid} name={details.name} person={details.person} />
+        )}
         <TiesGroup details={details} />
       </TabPanel>
 
@@ -805,6 +813,7 @@ function ContractGroup({ details, contract }: { details: PlayerDetails; contract
         shares={details.saleShares}
       />
       <ConcernList uid={uid} concerns={contract.concerns} />
+      {details.person && <PromiseList entity="player" uid={uid} promises={details.person.promises} />}
     </section>
   );
 }
@@ -1076,7 +1085,10 @@ function CareerGroup({ details }: { details: PlayerDetails }) {
           <ReputationBars reputation={reputation} />
         </div>
       </div>
-      {details.retirementKnown && <RetirementPlan uid={details.uid} retires={details.retires} />}
+      <div className="profile-split career-plans">
+        {details.retirementKnown && <RetirementPlan uid={details.uid} retires={details.retires} />}
+        {details.person && <InternationalPlan uid={details.uid} retired={details.person.internationalRetired} />}
+      </div>
     </section>
   );
 }

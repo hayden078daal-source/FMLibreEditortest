@@ -109,6 +109,34 @@ export function nameCities(cities: readonly City[]): void {
   }
 }
 
+/** A coaching licence by its code: below 0 the one he studies for, and none for a code that is no licence. */
+function licenceName(code: number): string {
+  const { licences, studying } = strings.people;
+  return code < 0 ? studying(licences[-code] ?? licences[0]) : (licences[code] ?? licences[0]);
+}
+
+/** The contract code of each job the game keeps someone's interest in, for its name. */
+const INTEREST_JOBS: Readonly<Record<string, number>> = {
+  manager: 16,
+  assistant: 20,
+  coach: 2,
+  physio: 12,
+  scout: 14,
+  goalkeeping_coach: 34,
+  fitness_coach: 26,
+  set_piece_coach: 22,
+  chairperson: 4,
+  director_of_football: 10,
+  youth_development: 64,
+  loan_manager: 86,
+  analyst: 60,
+  sports_scientist: 48,
+  technical_director: 88,
+};
+
+/** The name of a job the game keeps someone's interest in, by the key of its field ("job_interest.scout": "scout"). */
+export const interestJobLabel = (key: string): string => (key in INTEREST_JOBS ? jobLabel(INTEREST_JOBS[key]) : key);
+
 /**
  * How the codes of a field that holds codes from a list (see `EditField.choices`), or points at one of the game's
  * objects, are named, by the field's key.
@@ -118,6 +146,7 @@ const CHOICE_NAMES = new Map<string, (code: number) => string>([
   ["loan.squad_status", profileText.squadStatusName],
   ["game_importance", (code) => strings.national.settings.gameImportance[code] ?? formatNumber(code)],
   ["state_of_development", (code) => strings.national.settings.stateOfDevelopment[code] ?? formatNumber(code)],
+  ["coaching_licence", licenceName],
   ["nation", (address) => NATION_NAMES.get(address) ?? editText.unknownNation],
   ["city_of_birth", (address) => CITY_NAMES.get(address) ?? editText.unknownCity],
 ]);
@@ -239,6 +268,9 @@ export const tieText = strings.ties;
 /** Registering a club's players for its competitions, and how a player counts in one. */
 export const registrationText = strings.registration;
 
+/** Whom a person likes, what he speaks, the jobs he would like and the promises he was given (see `PeopleGroup`). */
+export const peopleText = strings.people;
+
 /** A contract's bonuses and clauses: the button under them in the profile and its dialog. */
 export const clauseText = strings.clauses;
 
@@ -334,6 +366,10 @@ export function fieldLabel(entity: EditEntity, key: string): string {
       return labelIn(PERSONALITY_LABELS, name) ?? key;
     case "trait":
       return profileText.traitName(Number(name));
+    case "job_interest":
+      return peopleText.jobField(interestJobLabel(name));
+    case "promise":
+      return peopleText.promises.field;
     case "position": {
       const position = labelIn(POSITION_LABELS, name);
       return position === undefined ? key : editText.positionRating(position);

@@ -143,6 +143,9 @@ pub struct PlayerDetails {
     /// Whether he needs a work permit where he plays, and has one (see [`crate::Session::permit_state`]): the app sets
     /// it, which has the clubs. None where he has no club, or the editor cannot tell.
     pub permit: Option<crate::PermitState>,
+    /// Whom he likes, what he speaks and what he would like to do once he plays no more (see
+    /// [`crate::Session::person_details`]): none where the layout does not place it.
+    pub person: Option<crate::PersonDetails>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -396,6 +399,7 @@ pub fn read_player_details(
         clause_room: 0,
         loan: None,
         permit: None,
+        person: None,
     }))
 }
 

@@ -61,6 +61,9 @@ async function rowOf(key: string): Promise<Found | null> {
       const [row] = await staffByUid([uid]);
       return row ? { kind, row } : null;
     }
+    // Someone who plays, or works at a club, or neither any more.
+    case "person":
+      return (await rowOf(`player:${uid}`)) ?? (await rowOf(`staff:${uid}`));
     case "club": {
       const [row] = await clubsByUid([uid]);
       return row ? { kind, row } : null;

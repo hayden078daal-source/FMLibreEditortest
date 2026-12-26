@@ -6,6 +6,7 @@
 mod addressables;
 mod arranged;
 mod best_eleven;
+mod bonds;
 #[cfg(target_os = "macos")]
 pub mod bridge_setup;
 mod calibrate;
@@ -31,6 +32,7 @@ mod graphics;
 mod health;
 mod heap;
 mod index;
+mod languages;
 mod loans;
 mod locate;
 mod mass;
@@ -44,9 +46,11 @@ mod outlook;
 mod own_memory;
 mod payment;
 mod pending;
+mod people;
 mod players;
 mod prize_money;
 mod profile;
+mod promises;
 mod recipes;
 mod records;
 mod registration;
@@ -90,6 +94,7 @@ pub use best_eleven::{
     Averages, BestEleven, ElevenPick, ElevenPlace, ElevenSquad, MOST_RANKED, PlaceFit, Raise, Ranked, Spare, SquadPlan,
     Unavailable, best_eleven, eleven_gain, place_fit, squad_plan,
 };
+pub use bonds::{Bond, BondKind, BondSet, BondTo, InternationalSet, MOST_STRENGTH};
 pub use calibrate::{ArrayRef, EntityArrays, calibrate};
 pub use clauses::{
     ClausePlan, ClauseSet, MOST_CLAUSE_AMOUNT, MOST_CLAUSE_CONDITION, RELEASE_CLAUSE, RELEASE_CLAUSES,
@@ -129,6 +134,7 @@ pub use game_pictures::GamePictures;
 pub use graphics::{GraphicsCounts, GraphicsIndex, Picture, logo_accent};
 pub use health::{Check, CheckResult, DateEvidence, DateFit, Health, Lock, STRUCTURE};
 pub use index::{Listed, SearchIndex};
+pub use languages::{Language, LanguageSet, MOST_LEVEL, Spoken};
 pub use loans::{LastClub, LoanDetails, LoanEnd, LoanTerms};
 pub use locate::{
     DatePlace, Found, Manager, NEAR_GUESS, Place, date_candidates, date_guesses, game_ui_guesses, holds_game_ui,
@@ -153,6 +159,7 @@ pub use payment::{
     TransferClauses,
 };
 pub use pending::{MoveChange, PendingChange, PendingChanged, PendingKind, PendingLoan, PendingMove};
+pub use people::{COACHING_LICENCE, JOB_INTERESTS, LOWEST_LICENCE, ManagerBond, PersonDetails};
 pub use players::{
     Nation, PLAYABLE_RATING, PlayerIndex, PlayerSummary, TieNames, fill_tie_names, is_woman, nations, read_players,
 };
@@ -165,6 +172,7 @@ pub use profile::{
     PluginFingerprint, ProfileNotes, SelectionLayout, StaffLayout, TacticLayout, TacticsLayout, built_in_profiles,
     layout_for, layout_lender, layout_of, profile_for, profile_text,
 };
+pub use promises::{Promise, PromiseEdit, PromiseSet, PromiseState};
 pub use recipes::{Recipe, recipe_template, recipes};
 pub use registration::{
     Eligibility, Eligible, LimitOnPlayer, ListKind, ListTeam, RegistrationPlan, RegistrationSet, SquadList, SquadLists,

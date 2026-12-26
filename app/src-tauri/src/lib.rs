@@ -3,6 +3,7 @@ mod bridge;
 mod careers;
 mod development;
 mod freezer;
+mod people;
 mod planner;
 mod registration;
 mod self_update;
@@ -38,6 +39,7 @@ use fmlibre_core::{
     competition_prizes, diagnostics_report, fill_tie_names, find_game, logo_accent, lower_is_better, nations,
     secondary_nation_names, sort_players_by, sort_staff_by, timeline_values, trained_names,
 };
+use fmlibre_core::{BondSet, InternationalSet, LanguageSet, PromiseSet};
 use fmlibre_core::{ColumnValue, player_extra, staff_extra};
 use fmlibre_core::{
     CompetitionSubstitutes, SUBSTITUTION_RULES, SubstitutionChange, SubstitutionError, SubstitutionRule, offered,
@@ -52,6 +54,7 @@ use crate::boost::{Boost, Seen, Settle};
 use crate::careers::{Career, Careers};
 use crate::development::{Pace, day_number};
 use crate::freezer::Rules;
+use crate::people::PersonNote;
 use crate::registration::{RegistrationNote, WindowNote};
 use crate::templates::{PendingMass, PendingTemplate, TEMPLATES_FILE};
 use crate::transfers::{Clauses, Revised};
@@ -731,6 +734,8 @@ struct StoredChange {
     registration: Option<RegistrationNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     window: Option<WindowNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    person: Option<PersonNote>,
 }
 
 impl StoredChange {
@@ -762,6 +767,7 @@ impl StoredChange {
             rule: logged.rule.clone(),
             registration: logged.registration.clone(),
             window: logged.window.clone(),
+            person: logged.person.clone(),
         }
     }
 
@@ -791,6 +797,7 @@ impl StoredChange {
             rule: self.rule,
             registration: self.registration,
             window: self.window,
+            person: self.person,
             substitutes,
             note: None,
             redoable: false,
@@ -2634,6 +2641,7 @@ impl Connection {
             rule: None,
             registration: None,
             window: None,
+            person: None,
             substitutes: None,
             note: None,
             redoable: false,
@@ -3579,6 +3587,10 @@ impl Connection {
             Some(Undo::Registration(done)) => self.undo_registration(&done)?,
             Some(Undo::Window(done)) => self.session.undo_window_change(&done)?,
             Some(Undo::Permit(done)) => self.session.undo_permit(&done)?,
+            Some(Undo::Bond(done)) => self.session.undo_bond(&done)?,
+            Some(Undo::Language(done)) => self.session.undo_language(&done)?,
+            Some(Undo::International(done)) => self.session.undo_international_retirement(&done)?,
+            Some(Undo::Promise(done)) => self.session.undo_promise(&done)?,
             None => {
                 let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
                 // A squad number a team-mate has been given since is refused, naming him.
@@ -4041,6 +4053,10 @@ struct LoggedChange {
     /// opened to the day it opens: the window and its days.
     #[serde(skip_serializing_if = "Option::is_none")]
     window: Option<WindowNote>,
+    /// For a change to what someone likes, speaks or was promised, logged as a change of his field `bond.club`,
+    /// `bond.person`, `language`, `promise.until`, `promise.kept` or `promise.held`: what it is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    person: Option<PersonNote>,
     #[serde(skip_serializing_if = "Option::is_none")]
     substitutes: Option<SubstitutionNote>,
     /// What the user wrote about the change: a name for it, or why it was made.
@@ -4178,6 +4194,13 @@ enum Undo {
     Window(WindowChange),
     /// A work permit given to a player, which the undo takes away again.
     Permit(PermitSet),
+    /// How someone feels about a club or a person, how well he speaks a language, and whether he plays for his country:
+    /// set back as a new change would be.
+    Bond(BondSet),
+    Language(LanguageSet),
+    International(InternationalSet),
+    /// A promise given another day or outcome, or taken away.
+    Promise(PromiseSet),
 }
 
 /// A member of staff's move, new job or signing as the log keeps it: the writes to undo, and what his list row said
@@ -6382,6 +6405,7 @@ async fn player_details(app: tauri::AppHandle, uid: u32) -> Result<PlayerDetails
         let player = connection.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
         let mut details = connection.session.player_details(player)?.ok_or_else(data_changed)?;
         details.permit = connection.permit_state(player);
+        connection.name_managers(uid, details.person.as_mut());
         // The teammates his reasons to be unhappy are about, by name.
         if let Some(contract) = details.contract.as_mut().filter(|contract| !contract.concerns.is_empty()) {
             let everyone = || connection.people();
@@ -6470,7 +6494,9 @@ async fn staff_details(app: tauri::AppHandle, uid: u32) -> Result<StaffDetails, 
         let guard = state.lock()?;
         let connection = guard.as_ref().ok_or_else(not_connected)?;
         let member = connection.staff.get(uid).ok_or_else(|| not_found(Entity::Staff, uid))?;
-        connection.session.staff_details(member)?.ok_or_else(data_changed)
+        let mut details = connection.session.staff_details(member)?.ok_or_else(data_changed)?;
+        connection.name_managers(uid, details.person.as_mut());
+        Ok(details)
     })
     .await?
 }
@@ -8719,6 +8745,11 @@ pub fn run() {
             registration::set_transfer_window,
             registration::give_work_permit,
             registration::player_eligibility,
+            people::list_languages,
+            people::set_bond,
+            people::set_language,
+            people::set_international_retirement,
+            people::change_promise,
             national_status,
             search_national_teams,
             national_squad,
@@ -9221,6 +9252,7 @@ mod tests {
             rule: None,
             registration: None,
             window: None,
+            person: None,
             substitutes: None,
             note: None,
             redoable: false,

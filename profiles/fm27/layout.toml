@@ -709,6 +709,41 @@ row = 0x08                # u32
 [database]
 table_records = 0x80      # pointer to the list (begin, end, capacity) of pointers to the records, by their rows
 
+# What the game keeps of every person, from the start of his person block, at the same place for players ([player]
+# person_block) and staff ([staff] person_block), each with its shift: docs/recon/fm27-people.md. Read on Steam 27314995
+# in July 2027, against the game's Personal page.
+[person]
+native_language = 0x8C      # u8, the row of the language he grew up with; 255 for that of the nation he is from
+languages = 0xF0            # (begin, end, capacity) of pointers to the others: language pointer, then u8 1..10 at +0x08
+language_name = 0x18        # in a language: FM string pointer
+job_interest = 0xD0         # pointer to how much he would like each job: u8 1..20 each, null for most under 29
+# i8: 1 Continental Pro, 2 to 4 Continental A to C, 5 to 7 National A to C, 0 and 8 no qualifications; below 0 while he
+# studies for it.
+coaching_licence = 0x13C
+promises = 0xD8             # pointer to the list (begin, end, capacity) of pointers to the promises he gave or was given
+
+# Of someone who has left football the game keeps a record of 0x30 bytes in his place once the save is loaded again, 29,731
+# of the 116,097 people on the Steam save of 26 July 2027: his UID where the others have it and two names.
+left_first_name = 0x20      # db::RETIRED_PERSON_NAME_POINTERS: name-table entries; ..._NAME_STRINGS: FM strings
+left_last_name = 0x28
+
+# A promise people made one another (crates/fmlibre-core/src/promises.rs, docs/recon/fm27-people.md), and the game's list
+# of all of them: 1,068 on the Steam save of 19 July 2027. Read against the game's Promises page, whose word for one
+# whose result is 1 is "Succeeded", and "Failed" for 2 and 3.
+[promise]
+manager_class = "INTERACTION_MANAGER"
+manager_list = 0xF8         # (begin, end, capacity) of pointers to every promise
+size = 0x60
+holders = 0x00              # u32: the lists that hold it, his, theirs and the game's own (3 for each of the 1,068)
+giver = 0x18                # person blocks: a manager for most
+receiver = 0x20
+first = 0x38                # dates
+last = 0x3C
+value = 0x44                # i32: a competition's row, the level of the facilities that day, a squad number, ...
+kind = 0x4E                 # u16: 206 "Promised to improve the club's training facilities"
+settled = 0x53              # u8
+result = 0x56               # u8
+
 # The prize money a competition's stages pay (#123: found by RootTourist on the Windows Steam build, checked by
 # Reckbeg on the Mac against the game's Competition Stages screens). A stage played as a league (a league, a league
 # phase, a group) points at its competition and at its settings, which hold the amounts in pounds: a list by final

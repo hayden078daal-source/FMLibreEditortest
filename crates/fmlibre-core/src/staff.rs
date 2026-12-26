@@ -366,6 +366,9 @@ pub struct StaffDetails {
     /// to retire on: none when it plans none (see `Session::planned_staff_retirement`).
     pub retirement_known: bool,
     pub retires: Option<FmDate>,
+    /// Whom he likes, what he speaks and which jobs he would like (see [`crate::Session::person_details`]): none where
+    /// the layout does not place it.
+    pub person: Option<crate::PersonDetails>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -446,6 +449,7 @@ pub fn read_staff_details(
         unsackable,
         retirement_known: false,
         retires: None,
+        person: None,
     }))
 }
 

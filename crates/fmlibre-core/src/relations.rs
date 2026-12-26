@@ -145,6 +145,13 @@ pub(crate) struct ListChange {
     grow: Option<Growth>,
 }
 
+impl ListChange {
+    /// A change of entries the list holds, which `patches` write.
+    pub(crate) fn of(patches: Patches) -> Self {
+        Self { patches: patches.0, grow: None }
+    }
+}
+
 /// A change to a player's ties, worked out from the game as it is now and ready to be written.
 #[derive(Debug, Clone)]
 pub struct RelationPlan {
@@ -168,7 +175,7 @@ pub struct RelationSet {
     patches: Vec<Patch>,
 }
 
-/// A player's list of relations, as read.
+/// A person's list of relations, as read.
 pub(crate) struct RelationList {
     header: u64,
     begin: u64,
@@ -176,6 +183,13 @@ pub(crate) struct RelationList {
     capacity: u64,
     /// The bytes of each entry.
     pub(crate) entries: Vec<Vec<u8>>,
+}
+
+impl RelationList {
+    /// Where its first entry is.
+    pub(crate) fn begin(&self) -> u64 {
+        self.begin
+    }
 }
 
 impl Session {
@@ -397,11 +411,17 @@ impl Session {
 
     /// The list of relations of `player`, or `None` for a player without a record of them.
     pub(crate) fn relation_list(&self, player: &PlayerSummary) -> Result<Option<RelationList>, MoveError> {
-        let (p, size) = (&self.layout.player, self.layout.relation.size);
+        let p = &self.layout.player;
         if self.process.read_u32(player.address + p.at(p.uid, player.shift))? != player.uid {
             return Err(MoveError::Moved { uid: player.uid });
         }
-        let header = self.process.read_u64(player.address + p.at(p.relations, player.shift))?;
+        self.relation_list_at(player.address + p.at(p.relations, player.shift))
+    }
+
+    /// The list of relations a person's pointer at `field` leads to, or `None` for one without a record of them.
+    pub(crate) fn relation_list_at(&self, field: u64) -> Result<Option<RelationList>, MoveError> {
+        let size = self.layout.relation.size;
+        let header = self.process.read_u64(field)?;
         if !is_user_pointer(header) {
             return Ok(None);
         }

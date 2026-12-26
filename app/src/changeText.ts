@@ -13,12 +13,15 @@ import {
   leaguePrizesText,
   fieldLabel,
   jobLabel,
+  peopleText,
   profileText,
   swapNote,
   substitutionRuleText,
   teamLabel,
   wageWithPeriod,
 } from "./labels";
+import { bondText, languageText } from "./PeopleGroup";
+import { promiseText } from "./PromiseList";
 import { limitWord } from "./squadRules";
 import { ruleLabel } from "./TiesGroup";
 import { clauseLines } from "./transferClauses";
@@ -125,6 +128,35 @@ function notesOf(change: LoggedChange): string[] {
   return [...notes, ...captaincyNotes(change)];
 }
 
+/** The two sides of a change to what someone likes, speaks or was promised, by the field it is logged as a change of. */
+function personSides(
+  { field, old, new: now }: LoggedChange,
+  { reason }: NonNullable<LoggedChange["person"]>,
+): { from: string; to: string } {
+  const { promises } = peopleText;
+  switch (field) {
+    case "bond.club":
+    case "bond.person": {
+      const kind = field === "bond.club" ? "club" : "person";
+      return { from: bondText(kind, old, undefined), to: bondText(kind, now, reason) };
+    }
+    case "language":
+      return { from: languageText(old), to: languageText(now) };
+    case "promise.until":
+      return { from: formatDate(dateFromNumber(old)), to: formatDate(dateFromNumber(now)) };
+    case "promise.kept":
+      return { from: promises.open, to: promises.kept };
+    default:
+      // A promise taken away.
+      return { from: promises.open, to: profileText.none };
+  }
+}
+
+/** What such a change is about: the club, the person or the language, or what the promise is about. */
+function personNotes({ name, about }: NonNullable<LoggedChange["person"]>): string[] {
+  return about !== undefined ? [promiseText(about, name)] : name !== null ? [name] : [];
+}
+
 /**
  * The words of `change`; `field` is its entry in the field table, to turn stored values into shown ones and to tell a
  * date or an amount of money from a plain number (none when the table lacks it, or has not been read yet).
@@ -211,6 +243,9 @@ export function changeWords(change: LoggedChange, field: EditField | undefined):
     ].filter((part) => part !== null);
     return { ...sides(days(from), days(to)), notes: [...notes, about.join(" · ")] };
   }
+  if (change.person) {
+    return { ...personSides(change, change.person), notes: [...notes, ...personNotes(change.person)], summary: null };
+  }
   if (change.objects) {
     return sides(change.objects.from ?? unknownObject, change.objects.to ?? unknownObject);
   }
@@ -228,6 +263,10 @@ export function changeWords(change: LoggedChange, field: EditField | undefined):
     }
     case "contract.job":
       return sides(jobLabel(change.old), jobLabel(change.new));
+    case "international.retired": {
+      const word = (value: number) => (value === 1 ? editText.yes : editText.no);
+      return sides(word(change.old), word(change.new));
+    }
     default:
       return sides(valueText(field, shown(change.old)), valueText(field, shown(change.new)));
   }

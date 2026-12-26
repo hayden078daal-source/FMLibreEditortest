@@ -5,6 +5,15 @@ import { dateFromNumber, numberFromDate, plusYears, youthStaffJob } from "../edi
 import { GOALKEEPING, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
 import { fold } from "../format";
 import {
+  changeBond,
+  changeInternational,
+  changeLanguage,
+  changePromise,
+  listLanguages,
+  type PersonChange,
+  personOf,
+} from "./mockPeople";
+import {
   type GrowthFixtures,
   placePlan,
   playerFuture,
@@ -599,6 +608,7 @@ function details(player: PlayerSummary): PlayerDetails {
     retires: retiresOf(player.uid),
     loan: loanOf(player),
     permit: permitOf(player),
+    person: personOf("player", player, { players, staff, clubs }, GAME_DATE),
     lastClub: null,
     saleShares: mockSaleShares().filter((share) => share.playerUid === player.uid),
     // Drawn last, so that the values above come out as before.
@@ -843,6 +853,63 @@ function addTie(uid: number, kind: TieKind, target: number, rule?: number): Logg
   // As on Windows: a list without room is grown.
   const after = newTie(player, Math.max(0, ...ties.map((t) => t.index)) + 1, kind, target, rule);
   return logTie(player, null, after, [...ties, after]);
+}
+
+/** The profile of a fixture player or member of staff, with what the game keeps of the person. */
+function personAt(entity: "player" | "staff", uid: number) {
+  const row = (entity === "player" ? players : staff).find((one) => one.uid === uid);
+  if (!row) {
+    throw notFound(entity, uid);
+  }
+  return { row, person: personOf(entity, row, { players, staff, clubs }, GAME_DATE) };
+}
+
+/** Logs a change to a fixture person, or refuses one that changes nothing. */
+function logPerson(entity: "player" | "staff", uid: number, done: PersonChange | null): LoggedChange {
+  if (done === null) {
+    throw failure("relation.same", "nothing would change");
+  }
+  const { back, ...rest } = done;
+  const change: LoggedChange = {
+    id: changes.length + 1,
+    at: Date.now(),
+    name: personAt(entity, uid).row.name,
+    entity,
+    uid,
+    ...rest,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+  };
+  changes.push(change);
+  ruleUndo.set(change.id, back);
+  return change;
+}
+
+/** `set_bond`: how a fixture person feels about a club or a person. */
+function setBond(
+  entity: "player" | "staff",
+  uid: number,
+  to: { club?: number; player?: number; staff?: number; held?: number },
+  strength: number,
+  reason: number,
+): LoggedChange {
+  const { person } = personAt(entity, uid);
+  const held = person.bonds.find((bond) => bond.id === to.held);
+  const club = clubs.find((c) => c.uid === to.club);
+  const other = players.find((p) => p.uid === to.player) ?? staff.find((s) => s.uid === to.staff);
+  const end = held
+    ? { kind: held.kind, id: held.id, uid: held.uid, name: held.name ?? "" }
+    : club
+      ? { kind: "club" as const, id: club.uid * 10 + 1, uid: club.uid, name: club.name }
+      : other
+        ? { kind: "person" as const, id: other.uid * 10 + 2, uid: other.uid, name: other.name }
+        : null;
+  if (end === null) {
+    throw failure("relation.gone", "the tie is no longer in the game");
+  }
+  return logPerson(entity, uid, changeBond(entity, uid, person, end, strength, reason));
 }
 
 /** `give_work_permit`: gives a fixture player the work permit he lacks. */
@@ -1423,6 +1490,7 @@ function staffDetails(member: StaffSummary): StaffDetails {
     unsackable: member.isHuman ? false : null,
     retirementKnown: true,
     retires: staffRetiresOf(member.uid),
+    person: personOf("staff", member, { players, staff, clubs }, GAME_DATE),
   });
 }
 
@@ -1508,6 +1576,10 @@ function fieldTable(entity: EditEntity): EditField[] {
       ...["attendance", "min_attendance", "max_attendance"].map((key) => field(key, "u32", 0, 1_000_000)),
     ];
   }
+  const plans: EditField[] = [
+    { ...field("coaching_licence", "i8", 0, 7), choices: [1, 2, 3, 4, 5, 6, 7, 0], mass: false },
+    ...INTEREST_KEYS.map((key) => ({ ...field(`job_interest.${key}`, "u8", 1, 20), mass: false })),
+  ];
   if (entity === "player") {
     return [
       ...common,
@@ -1541,6 +1613,7 @@ function fieldTable(entity: EditEntity): EditField[] {
         goalkeeperChoices: GOALKEEPER_STATUSES,
         mass: false,
       },
+      ...plans,
     ];
   }
   return [
@@ -1557,8 +1630,16 @@ function fieldTable(entity: EditEntity): EditField[] {
     ...contract,
     // The human manager's No Sacking: a flag only he has, one manager at a time.
     { ...field("unsackable", "flag", 0, 1), mass: false },
+    ...plans,
   ];
 }
+
+/** The jobs in football the game keeps someone's interest in, in the order it stores them. */
+const INTEREST_KEYS = [
+  "manager", "assistant", "coach", "physio", "scout", "goalkeeping_coach", "fitness_coach", "set_piece_coach",
+  "chairperson", "director_of_football", "youth_development", "loan_manager", "analyst", "sports_scientist",
+  "technical_director",
+];
 
 /** The club facilities the editor changes, in the order of the real field table. */
 const CLUB_FACILITIES = ["training", "youth_facilities", "youth_coaching", "youth_recruitment", "corporate"];
@@ -2006,6 +2087,12 @@ function withWritten<D extends PlayerDetails | StaffDetails>(entity: Entity, d: 
       case "personality":
         d.personality[name] = value;
         break;
+      case "coaching_licence":
+        d.person = d.person && { ...d.person, coachingLicence: value };
+        break;
+      case "job_interest":
+        d.person = d.person && { ...d.person, jobInterests: { ...d.person.jobInterests, [name]: value } };
+        break;
       case "reputation":
         d.reputation[name as "home" | "current" | "world"] = value;
         break;
@@ -2210,6 +2297,10 @@ function currentValues(entity: EditEntity, uid: number): FieldValues {
         return person.positionRatings[name];
       case "personality":
         return person.personality[name];
+      case "coaching_licence":
+        return person.person?.coachingLicence;
+      case "job_interest":
+        return person.person?.jobInterests?.[name];
       case "contract": {
         const contract = (person as PlayerDetails).contract;
         switch (name) {
@@ -6978,6 +7069,34 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     }
     case "give_work_permit":
       return giveWorkPermit(Number(args?.uid)) as T;
+    case "list_languages":
+      return listLanguages() as T;
+    case "set_bond":
+      return setBond(
+        args?.entity as "player" | "staff",
+        Number(args?.uid),
+        args?.to as Parameters<typeof setBond>[2],
+        Number(args?.strength),
+        Number(args?.reason),
+      ) as T;
+    case "set_language": {
+      const [entity, uid] = [args?.entity as "player" | "staff", Number(args?.uid)];
+      const { person } = personAt(entity, uid);
+      const level = args?.level as number | null;
+      return logPerson(entity, uid, changeLanguage(entity, uid, person, Number(args?.language), level)) as T;
+    }
+    case "set_international_retirement": {
+      const uid = Number(args?.uid);
+      const { person } = personAt("player", uid);
+      return logPerson("player", uid, changeInternational(uid, person, Boolean(args?.retired))) as T;
+    }
+    case "change_promise": {
+      const [entity, uid, id] = [args?.entity as "player" | "staff", Number(args?.uid), Number(args?.id)];
+      const { person } = personAt(entity, uid);
+      const edit = args?.edit as { until: number } | "keep" | "remove";
+      const done = changePromise(entity, uid, person, id, edit, numberFromDate, dateFromNumber);
+      return logPerson(entity, uid, done) as T;
+    }
     case "transfer_windows":
       return mockWindows() as T;
     case "set_transfer_window":

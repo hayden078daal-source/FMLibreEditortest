@@ -32,6 +32,7 @@ import type {
   FmDate,
   FreezeKind,
   FreezeRow,
+  Language,
   RuleHold,
   RuleRow,
   Unfreeze,
@@ -135,6 +136,38 @@ export const playerEligibility = (uid: number, competition: number) =>
 
 /** Gives the player the work permit he lacks to play for his club, as the game does with a transfer. */
 export const giveWorkPermit = (uid: number) => call<LoggedChange>("give_work_permit", { uid });
+
+/** The languages people speak, by name, in the game's own language. */
+export const listLanguages = () => call<Language[]>("list_languages");
+
+/** A club or a person to like or dislike: by UID, or one there is a tie to already, by its `id` (see `Bond`). */
+export type BondEnd = { club: number } | { player: number } | { staff: number } | { held: number };
+
+/**
+ * Sets how the player or member of staff `uid` feels about a club or a person: `strength` 1 to 100 for one he likes,
+ * with why (`reason`, by the game's code), below 0 for one he does not, and 0 for neither, which takes the tie away.
+ */
+export const setBond = (entity: "player" | "staff", uid: number, to: BondEnd, strength: number, reason: number) =>
+  call<LoggedChange>("set_bond", { entity, uid, to, strength, reason });
+
+/** Has the player or member of staff `uid` speak `language` (by its id) as well as `level` says, or not at all (null). */
+export const setLanguage = (entity: "player" | "staff", uid: number, language: number, level: number | null) =>
+  call<LoggedChange>("set_language", { entity, uid, language, level });
+
+/** Has the player `uid` retire from international football, or play for his country again. */
+export const setInternationalRetirement = (uid: number, retired: boolean) =>
+  call<LoggedChange>("set_international_retirement", { uid, retired });
+
+/**
+ * Gives the promise `id` the player or member of staff `uid` gave or was given another last day (a number as 20280630),
+ * has it count as kept, or takes it away.
+ */
+export const changePromise = (
+  entity: "player" | "staff",
+  uid: number,
+  id: number,
+  edit: { until: number } | "keep" | "remove",
+) => call<LoggedChange>("change_promise", { entity, uid, id, edit });
 
 /** The days the clubs of the division `competition` trade on. Only reads. */
 export const transferWindows = (competition: number) => call<WindowsRead>("transfer_windows", { competition });
