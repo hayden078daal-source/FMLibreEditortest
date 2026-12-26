@@ -13,13 +13,15 @@
 //! bits in one of the game's regions of heap. It is zeroed before it is used. A block is given back with the runtime's
 //! `free`, run the same way. No code is written into the game.
 //!
-//! The Mac game brings its own allocator for blocks up to 4,096 bytes, in chunks it takes from `malloc`, and hands a
-//! larger one to the system's `free()`, which stops the game for a block `malloc` never gave out: the transfer
-//! manager's list of offers, for one. The editor takes its blocks there the same way, from the system's `strdup`
-//! (libsystem_c) run in the game on a thread of its own, which gives back the whole address, and gives them back with
-//! the system's `free`. A block of up to 4,096 bytes is taken as large as the game's allocator would give it (see
-//! [`crate::profile::HeapLayout::grown_block`]): the game lets such a block go into its own lists of free blocks, and
-//! hands it out again for anything of its class. Only on Apple silicon (see `fmlibre_mem`'s `call.rs`).
+//! The game brings its own allocator for blocks up to 4,096 bytes, and gives only a larger one back to `free()`. A
+//! buffer it lets go of, it puts on the list of free blocks of the size class its capacity falls in, without looking
+//! where the block is from, and hands it out again for anything of that class. So a block of up to 4,096 bytes is taken
+//! as large as the class (see [`crate::profile::HeapLayout::grown_block`]), not as large as what goes into it: one of
+//! 24 bytes the game would later fill with 32, and stop, now or a week later, at the damage behind it.
+//!
+//! On the Mac the editor takes its blocks the same way, from the system's `strdup` (libsystem_c) run in the game on a
+//! thread of its own, which gives back the whole address, and gives them back with the system's `free`, which stops the
+//! game for a block `malloc` never gave out. Only on Apple silicon (see `fmlibre_mem`'s `call.rs`).
 
 use crate::session::Session;
 use crate::transfer::MoveError;
@@ -33,7 +35,14 @@ const RUNTIME: &str = "ucrtbase.dll";
 pub(crate) struct Runtime {
     strdup: u64,
     free: u64,
+    /// The one that looks the whole heap over (`_heapchk`), on Windows.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    check: Option<u64>,
 }
+
+/// What `_heapchk` gives back for a heap it finds whole (`_HEAPOK`, -2).
+#[cfg(windows)]
+const HEAP_WHOLE: u32 = 0xFFFF_FFFE;
 
 impl Session {
     /// A block of at least `size` bytes (2 or more) of the game's heap, zeroed: taken by the game's C runtime (see the
@@ -59,21 +68,24 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the game's heap is whole, as the C runtime's `_heapchk` finds it, which looks at every block of it: not
+    /// once something was written past the end of one. None where the editor cannot ask.
+    pub fn heap_is_whole(&self) -> Result<Option<bool>, MoveError> {
+        #[cfg(windows)]
+        if let Some(check) = self.runtime().and_then(|runtime| runtime.check) {
+            return Ok(Some(self.process.call(check, 0)? == HEAP_WHOLE));
+        }
+        Ok(None)
+    }
+
     /// Whether the editor can take blocks of the game's heap: the game's C runtime is loaded, and the editor may run
     /// its functions.
     pub fn takes_heap_blocks(&self) -> bool {
         self.runtime().is_some()
     }
 
-    /// How large a block taken for `size` bytes is: as large as asked on Windows.
-    #[cfg(windows)]
-    fn heap_block_size(&self, size: usize) -> usize {
-        size
-    }
-
-    /// How large a block taken for `size` bytes is: on the Mac, up to 4,096 bytes, as large as the game's own allocator
-    /// would give it (see the module's notes).
-    #[cfg(target_os = "macos")]
+    /// How large a block taken for `size` bytes is: up to 4,096 bytes, as large as the game's own allocator would give
+    /// it (see the module's notes).
     fn heap_block_size(&self, size: usize) -> usize {
         self.layout.heap.grown_block(size as u64).map_or(size, |block| block as usize)
     }
@@ -111,7 +123,7 @@ impl Session {
         let image = fmlibre_mem::PeImage::read(&self.process, module.base).ok()?;
         let exports = image.exports(&self.process).ok()?;
         let at = |name: &str| exports.iter().find(|export| export.name == name).map(|e| module.base + u64::from(e.rva));
-        Some(Runtime { strdup: at("_strdup")?, free: at("free")? })
+        Some(Runtime { strdup: at("_strdup")?, free: at("free")?, check: at("_heapchk") })
     }
 
     /// The system's `strdup` and `free` where the game has them, the same library as the editor's, and the editor can
@@ -126,6 +138,7 @@ impl Session {
         Some(Runtime {
             strdup: found("libsystem_c.dylib", c"strdup")?,
             free: found("libsystem_malloc.dylib", c"free")?,
+            check: None,
         })
     }
 

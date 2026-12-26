@@ -154,6 +154,9 @@ enum Command {
     Info,
     /// Run the checks the editor makes before it writes, and show what each found.
     Health,
+    /// Have the game's own C runtime look over every block of the game's heap, to see whether something was written past
+    /// the end of one: damage there stops the game only later, wherever it next takes or lets go of the block.
+    HeapCheck,
     /// Print the report the app's Copy diagnostics copies for a bug report: the game and its build, where its data was
     /// found, and what the checks found. It holds no names or paths.
     Diagnostics,
@@ -1626,6 +1629,7 @@ fn run(cli: Cli) -> Result<()> {
                 | Command::TieRemove { .. }
                 | Command::TieAdd { .. }
                 | Command::Captain { .. }
+                | Command::HeapCheck
                 | Command::Cohesion { set: Some(_), .. }
                 | Command::Familiarity { set: Some(_), .. }
                 | Command::TrainingHistory { max: true, .. }
@@ -1650,6 +1654,15 @@ fn run(cli: Cli) -> Result<()> {
             info(&process, &game, &modules, elevated, json)
         }
         Command::Health => health(&connect(process, ArraySource::ProfileFirst)?),
+        Command::HeapCheck => {
+            let started = Instant::now();
+            match connect(process, ArraySource::ProfileFirst)?.heap_is_whole()? {
+                Some(true) => println!("The game's heap is whole (looked over in {:.0?})", started.elapsed()),
+                Some(false) => bail!("the game's heap is damaged: something was written past the end of a block"),
+                None => bail!("the editor cannot look the game's heap over here"),
+            }
+            Ok(())
+        }
         Command::Diagnostics => {
             print!("{}", diagnostics_report(&connect(process, ArraySource::ProfileFirst)?, env!("CARGO_PKG_VERSION")));
             Ok(())
