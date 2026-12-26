@@ -1,72 +1,97 @@
-# FM27: registering players for a competition at any date
+# FM27: registering players for a competition on any day
 
-Notes for #312, which asks for a way to register a player in a competition's squad outside the registration period (a
-player signed after the deadline who cannot play until the next window). Read on the Windows Game Pass build
-0.9.2562.0 (FM 27.1.1) with the probe; nothing here is in the editor yet.
+Notes for #312, which asks for a way to register a player in a competition's squad outside the registration period: one
+signed after the deadline cannot play until the next. Read and tried on Steam build 27314995 (Windows), on saves of
+June 2027 (West Ham) and of October and November 2033 (Slovan Bratislava), with the probe (`registrations`).
 
-## What the game has
+## In short
 
-The game itself has an action that allows a team container (a club, or a nation's container of national teams) to
-register its squad at any time, beside one for squad numbers and one for licensed kits. Their classes, as `fmlibre-probe
-types ANYTIME` and `types TEAM_CONTAINER_ALLOW` list them:
+A player's registration is an entry of his own list of relations (`fm27-nationality.md` has the list): a team, the
+relation 25, and the kind of list. The game looks for that entry when it asks whether he may play, so the editor
+registers him by adding one, and takes him off by removing it, on any day (`crates/fmlibre-core/src/registration.rs`).
 
-| Class | |
+## The entry
+
+16 bytes, as every relation:
+
+| Offset | Holds |
 | --- | --- |
-| `TEAM_CONTAINER_ALLOW_SQUAD_REGISTRATION_ANYTIME_ACTION` | vtable `game_plugin.dll+0x4a4bce8` on this build |
-| `TEAM_CONTAINER_ALLOW_SQUAD_NUMBERS_ANYTIME_ACTION` | |
-| `TEAM_CONTAINER_ALLOW_LICENSED_KITS_ACTION` | |
-| `game_plugin::action_ui_handler_helper::…_ACTION_UI_HANDLER` (and `_SERVER`) | the screens' side of each |
+| `+0x00` | pointer to the team (`db::TEAM`), not the club |
+| `+0x08` | `u16`, 0 |
+| `+0x0A` | `u8`, 4: the target is a team |
+| `+0x0B` | `u8`, 25: registered |
+| `+0x0C` | `u8`, the kind of list |
+| `+0x0D` | 0, 0, and `0xFF` at `+0x0F` |
 
-They look like the game's editing actions: a function the registration action shares with others
-(`game_plugin.dll+0xfd5630`) tests bit 0 of the byte at `+0x3FD` of an object it is given, perhaps the human manager's
-block, where the editor finds No Sacking at `+0x3FC` (`unsackable` in `[staff]`). The switch itself most likely sits in
-the club's (or container's) object as a flag that the game reads when a squad is registered. Where, is not
-known: the action's code was not followed, as there is no disassembler in the toolchain here.
+A player has an entry for each kind of list he is on. The list is grown in memory of the editor's own when it is full, as
+for a nationality.
 
-Related classes: `db::REGISTERED_PLAYERS_LIST_INFO`, `db::PLAYERS_ALLOWED_TO_BE_REGISTERED_INFO`,
-`db::PLAYERS_NOT_ALLOWED_TO_BE_REREGISTERED_INFO`, `game_plugin::SQUAD_REGISTRATION_EDIT_SESSION_UI_HANDLER` (the
-Registration screen), `PLAYER_IS_REGISTERED_TO_PLAY`, `PLAYER_REQUIRES_SQUAD_REGISTRATION`. The days UEFA's competitions
-register squads by, and how many players by each, are in their set of fixture rules (`fm27-league-rules.md`,
-"Competitions of no nation").
+## The kinds of list
 
-The action's type is 0x576D5235 (its vtable's second function returns it); the game's factories of actions and of
-their screens test for it among other types at `+0x1ca82b`, `+0x1ccd42` and `+0x1d08e2` (read with `dumpbin` from the
-running game's memory, as in `fm27-transfer-windows.md`). Its own functions at `+0x37e4520` and `+0x37e4760` build
-what its screen shows (a text by key 0x9F8F2 and two values); the write it makes was not found in them.
+A competition's set of fixture rules (`fm27-league-rules.md`) says whether clubs register a squad for it: the kind of
+list is a byte at `+0xF1`, the most players a byte at `+0xF0` (99 for no limit). Competitions of one kind share a list:
+the Champions, Europa and Conference League have one, a nation's league another.
 
-Looked at again on 8 June 2032: the action's virtual functions are its destructor, its type (0x576D5235), `+0x37e4520`,
-which only makes the confirmation text (key 0x9F8F2, with the two objects it names each written by their virtual
-function at `+0xB0`), `+0x37e4760`, which returns an empty list kept in a static, and stubs that return 0 or -1. The
-factory at `+0x1d2048` makes the action's `..._UI_HANDLER_SERVER` (vtable `+0x488d7e8`), whose functions are the
-generic ones every action's handler shares. So the action does not write the flag itself: something generic runs it,
-by its type, against the club or the national team's container. The rule `PLAYER_REQUIRES_SQUAD_REGISTRATION` (its
-test at `+0x3a247a0`) reaches the competition through dynamic casts and virtual functions, not a field of the club, so
-it does not show the flag's place either.
+| Kind | Competitions | Most players |
+| --- | --- | --- |
+| 0 | UEFA's three club competitions | 25 |
+| 2 | Copa Libertadores, Copa Sudamericana | 50 |
+| 3 | AFC Champions League Elite | 35 |
+| 4 | Major League Soccer | 30 |
+| 8 | national leagues, 118 competitions | 25 in England, Spain and Italy, 28 in Türkiye, 99 in France and Germany |
+| 13 | A-League | |
+| 22, 28 | Brazil's state championships; its cup | |
+| 23 | North American Champions Cup | 35 |
+| 27 | Club World Cup | |
+| 43 | UEFA Women's Champions League | |
+| 11, 255 | none: the squads of national teams, and no list at all | |
 
-## Status: blocked (#312, 8 December 2026)
+9, 10, 15, 18, 21, 44 to 49 and 51 are others by continent. Entries of kind 19 belong to friendlies and of 21 to teams
+under 20: the editor leaves what it finds no competition for out of its lists.
 
-Registering players for a competition on any day is not built, and is blocked until the flag the game's own action
-sets is found. What was tried: the action's code (its functions only make its confirmation text; the handler
-that runs it is generic), the rule `PLAYER_REQUIRES_SQUAD_REGISTRATION` (it reaches the competition through dynamic
-casts, not a field of the club) and `db::REGISTERED_PLAYERS_LIST_INFO` (18 objects, whose lists hold small internal
-numbers, not players' UIDs). What would unblock it: a save where the game's in-game editor (the paid one, on Steam) set "allow squad
-registration anytime" for a club, compared with the same save without it.
+Which lists a team has is worked out from the competitions it has matches in, the club's league, and what its players
+are registered for. Checked with the game's registration page for West Ham, and by the numbers for Slovan, Real Madrid,
+Manchester City, LAFC (its league's list 26 of 30, the Champions Cup's 21 of 35) and Malmö.
 
-## How the flag could be found
+## Tried in the game
 
-- With a game in which the action can be used (it seems to need the game's own editing switched on for the manager): use
-  it on one club, and compare that club's object, and the record it points at as a team container (`+0xB0`, see
-  `fm27-club-details.md`), before and after (`fmlibre-probe dump <address> --len 0x200 --out before.bin`, the same
-  after, and compare). A byte that changes there and nowhere else for another club is the flag.
-- Or follow the action's code from its vtable to the write it makes into the container.
+On the save of Slovan Bratislava in November 2033, with the Champions League's registration closed:
 
-## What a feature would take
+- Jon Balda, registered by the editor, was shown as registered on the game's page after a day, could be picked, and
+  played the match at Newcastle on 22 November.
+- A 26th player, Dávid Balog, was registered over the limit of 25 the same way: the game showed him as registered and
+  did nothing else about the number.
+- Both were kept by a save and a load.
 
-Once the flag is known: a switch in the club's profile (Allow registration at any time), written for the club only, as
-the game's own action does, held by the app if the game does not keep it in the save. Tests in the game: a player signed
-after the deadline registered on the club's Registration screen, and playing a match of that competition; a save and a
-load. The squad numbers switch would come the same way.
+A page of the game keeps what it was built with during the day: a change shows there once a day has passed.
 
-The other route, writing a player into a competition's list of registered players directly, was not looked into: it
-needs the lists found, and the game's checks on the day of a match would likely undo or refuse a player it did not
-register itself.
+## Who needs no registering
+
+The game's page says who may play without: "Players of the age of 20 or younger on 1/1/2033 who have been at the club
+for 2 years do not have to be registered. Unregistered goalkeepers are allowed to play if two registered goalkeepers
+are injured." In the Premier League it is an age alone. The game works this out for each player in one long function
+(`+0x1cba3b0`), which was not decoded: the editor shows who is on a list and says that young players may not need one.
+
+## The days a competition takes squads
+
+UEFA's set has a table of entries of 0x40 bytes at `+0x18`, one for each day squads are registered by
+(`fm27-league-rules.md`, "Competitions of no nation"). In one, the competition's UID is at `+0x14`, the day at `+0x08`,
+counted from 1 January of the season's year (188, 202, 216, 230, and 408 for 12 February), and the most players at
+`+0x26`; the last has 3 at `+0x27` and `+0x28`, for the three newcomers of February. The editor does not change them.
+
+## Work permits
+
+In eleven nations a player may be registered and still not play for want of a work permit: `fm27-nationality.md` has
+where the game keeps it. The registration dialog says so beside him.
+
+## What the game has of its own
+
+The game has an action that lets a club register its squad at any time
+(`TEAM_CONTAINER_ALLOW_SQUAD_REGISTRATION_ANYTIME_ACTION`), with bit 0 of the human manager's `+0x3FD`. It belongs to the
+in-game editor sold with the game, and the editor neither switches it on nor needs it.
+
+## Not known yet
+
+- How the function that says who needs no registering counts a player's years at the club.
+- What the game's own clubs do with a player the editor registered for them when they next register a squad.
+- Whether the most players of a set should follow a changed rule on the squad's size (`max_squad_size`).

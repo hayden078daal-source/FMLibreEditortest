@@ -113,6 +113,9 @@ export interface ConnectionInfo {
   arrangesProfitShare: boolean;
   /** Whether it can include the rest of what clubs agree: instalments, bonuses, a buy-back price, a part of his wage. */
   arrangesClauses: boolean;
+  /** Whether the editor can register a club's players for its competitions, and give transfer windows other days. */
+  registersSquads: boolean;
+  changesWindows: boolean;
   /** What the checks the editor makes before it writes found on this game. */
   health: Health;
   /** Only from `connect`: what it froze again of what was frozen in this save before, when there was any. */
@@ -730,6 +733,94 @@ export interface RuleInput {
   value: number;
 }
 
+/** What clubs may do in a transfer window: trade, or only take players without a club. */
+export type WindowKind = "transfers" | "freeAgents";
+
+/** A transfer window of a division, as `transfer_windows` lists it. */
+export interface TransferWindow {
+  /** Its place in the nation's list, which names it. */
+  index: number;
+  kind: WindowKind;
+  /** The highest and the lowest level of the divisions it is for, 0 for the top one; null for any. */
+  highestLevel: number | null;
+  lowestLevel: number | null;
+  /** Its days this season; null where the game counts them another way. */
+  opens: FmDate | null;
+  closes: FmDate | null;
+  /** Its days in the season after this one. */
+  nextOpens: FmDate | null;
+  nextCloses: FmDate | null;
+  /** Whether it is open on the game's day. */
+  open: boolean;
+  /** False for one the game made itself: the nation's rules do not hold it, so the editor leaves it alone. */
+  changeable: boolean;
+  /** The first and the last day its own may be. */
+  first: FmDate;
+  last: FmDate;
+}
+
+/** A division's transfer windows, or why this version of the game shows none (`transfer_windows`). */
+export interface WindowsRead {
+  unavailable: RuleUnavailable | null;
+  windows: TransferWindow[];
+}
+
+/** A team of a club, by its place in the club's list of teams, and what names it. */
+export interface ListTeam {
+  index: number;
+  kind: number;
+  ageLimit: number | null;
+}
+
+/** A list a team registers its squad on, and the competitions it is for. */
+export interface SquadList {
+  team: number;
+  /** The game's number for the kind of list. */
+  kind: number;
+  /** The most players it takes; null where the competition sets no limit. */
+  most: number | null;
+  /** The ones the team plays, the one whose limits these are first. */
+  competitions: { uid: number; name: string; shortName: string | null; nationUid: number | null; nation: string | null }[];
+  /** The UIDs of the club's players on it. */
+  registered: number[];
+  /** What a squad has to keep, each with the players of the club it counts, on the list or not. */
+  limits: LimitCount[];
+}
+
+/** A player who can be registered. */
+export interface RegistrablePlayer extends PlayerSummary {
+  /** The team he plays for. */
+  team: number;
+  onLoan: boolean;
+  /** Whether he may not play for want of a work permit. */
+  lacksPermit: boolean;
+}
+
+/** Whether a player needs a work permit to play in a nation, and has one: one who `lacks` it may not play there. */
+export type PermitState = "notNeeded" | "has" | "lacks";
+
+/** A club's squad lists, or why this version of the game shows none (`squad_lists`). */
+export interface SquadListsRead {
+  unavailable: RuleUnavailable | null;
+  club: string;
+  teams: ListTeam[];
+  players: RegistrablePlayer[];
+  lists: SquadList[];
+}
+
+/** How a player would count in a competition (`player_eligibility`). */
+export interface Eligibility {
+  competition: { uid: number; name: string; nationUid: number | null; nation: string | null };
+  /** Whether he is foreign to the competition's nation; null for a continent's. */
+  foreign: boolean | null;
+  /** Whether he counts as a European there; null for a continent's, and where the leagues make no such difference. */
+  european: boolean | null;
+  /** His work permit in the competition's nation; null for a continent's, and where the editor cannot tell. */
+  permit: PermitState | null;
+  /** Its limits on a squad, a match squad and an eleven that the editor counts, and whether each counts him. */
+  limits: (Omit<LimitCount, "members"> & { counts: boolean })[];
+}
+
 /** The changes `set_competition_rules` logged, and the competitions' rules now. */
 export interface CompetitionRulesSet {
   changes: LoggedChange[];
@@ -1274,6 +1365,8 @@ export interface PlayerDetails extends PlayerSummary {
   clauseRoom: number;
   /** Where he is on loan, from his loan contract; null when he is not on loan (or the editor cannot tell). */
   loan: LoanDetails | null;
+  /** His work permit where he plays; null when he has no club, or the editor cannot tell. */
+  permit: PermitState | null;
   /** The club he left when he last moved, and the day; null where the editor does not read it. */
   lastClub: { uid: number; name: string | null; left: FmDate | null } | null;
   /**
@@ -1536,6 +1629,23 @@ export interface LoggedChange {
     /** How many other competitions are played under the same lists. */
     shared: number;
   };
+  /**
+   * For a player put on a squad list or taken off it, logged as a change of his `registration` from 0 to 1 or back: his
+   * club, and the names of the list's competitions.
+   */
+  registration?: { club: string; competitions: string[] };
+  /**
+   * For a transfer window given other days, logged as a change of the competition's `window` from the day it opened to
+   * the day it opens (numbers as 20280701): its days before and after, null where the game counted them another way.
+   */
+  window?: {
+    freeAgents: boolean;
+    from: { opens: number | null; closes: number | null };
+    to: { opens: number; closes: number };
+    /** Whether the seasons after have the days too. */
+    later: boolean;
+    nation: string | null;
+  };
   // Healing (`heal_player`) is logged as a change of the player's field "injuries" from how many he had to 0, and
   // lifting his bans (`lift_bans`) as a change of his field "bans", and keeping him from retiring (`keep_playing`) as
   // a change of his field "retirement" from the date he was to retire on (a number like 20270630; 0 for none) to 0.
@@ -1556,6 +1666,8 @@ export interface LoggedChange {
      * player released.
      */
     released?: string;
+    /** Those the move gave a work permit, for the nation of the club they joined. */
+    permits?: string[];
     /** The fee the buying club paid the selling one, in pounds, if any. */
     fee?: number;
     /**
@@ -2537,6 +2649,12 @@ export interface LimitCount {
   /** Whether `value` is the most it allows, rather than the least it asks for. */
   atMost: boolean;
   value: number;
+  /**
+   * For one that goes by age: the day it takes a player's age on, null where that is today, and whether last season's
+   * players may be a year older.
+   */
+  agesOn: FmDate | null;
+  yearOlder: boolean;
   members: number[];
 }
 

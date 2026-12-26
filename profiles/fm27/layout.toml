@@ -30,7 +30,7 @@ person_block_shifts = [0x0, 0xF8]
 # no women's football: the flag was set for none of its 59,284 players, while the byte's other flags
 # read as on the Mac (0x02 for about half the players, 0x40 and 0x80 for a few hundred).
 gender = 0x2A1
-# u8 of flags, the byte before the gender's: 0x04 is his work permit in the United Kingdom
+# u8 of flags, the byte before the gender's: 0x04 says that he has a work permit, whose record is in [transfers.permits]
 # (docs/recon/fm27-nationality.md), and 0x08 is set for a player the game made, as at a youth intake (see
 # crates/fmlibre-core/src/youth_intake.rs). On the Game Pass save of 16 January 2028 it was set for 1,783 players, 16.2
 # years old on average, and they were exactly the players with a UID from 2,002,068,314 up, the ones the game numbered
@@ -657,6 +657,30 @@ periods = [0x278, 0x390, 0x4A8, 0x5C0]
 uid = 0x0C                # u32 (Argentina: 1649, as graphics packs map its flag)
 name = 0x18               # FM string pointer
 
+# Whom a nation's leagues take for a player of their own, and whom for a European, where a squad rule counts foreigners or
+# those from outside the European Union (see crates/fmlibre-core/src/nation_terms.rs and docs/recon/fm27-nationality.md).
+# Read on Steam build 27314995, with the code that asks them: Spain has 18 terms for Europeans (EFTA, OACPS, the EU,
+# Morocco, Georgia and so on) and none for its own; England has the British Isles and its overseas territories for its
+# own. An agreement is a db::AGREEMENT: 1 the EU, 2 the EEA, 3 OACPS, 4 the overseas territories, 5 the Turkic states, 6 EFTA.
+[nation.terms]
+own = 0x90                # in a nation: (begin, end, capacity) of pointers to the terms for its own
+european = 0xA8           # the same for Europeans
+agreements = 0xC0         # (begin, end, capacity) of the agreements it is in, an entry each
+continent = 0xF0          # pointer to its continent, as in [national.details]
+region = 0xF8             # pointer to its region: the British Isles for England, Ireland, Scotland...
+agreement_size = 0x10     # an entry: the pointer to the agreement, then the days (u16 day of the year, u16 year)
+agreement_from = 0x08     # day 1 of 1900 for none
+agreement_until = 0x0C
+agreement_uid = 0x0C      # in the agreement: u32
+term_nation = 0x00        # in a term: pointers, of which one is set: Morocco's, among Spain's
+term_continent = 0x08     # France: Oceania's
+term_except = 0x10        # the nation it leaves out: France's Egypt
+term_region = 0x18
+term_agreement = 0x20
+term_from = 0x28          # days as above: Ukraine's in the EU's leagues ended on 30 June 2025
+term_until = 0x2C
+term_size = 0x30          # how much of a term is read
+
 # A city (db::CITY): 0x58 bytes, laid out like a nation up to the name, then the nation it is in. The Game Pass save
 # holds 58,475 of them; Istanbul is 1,301,222, in Türkiye.
 [city]
@@ -852,6 +876,18 @@ competition_bonuses = 0x90 # 32 bytes, as a contract's: u8 what for at +0x10, u3
 award_bonuses = 0xA8       # 16 bytes: pointer to the award, u32 pounds
 wage_contribution = 0xC0   # u32 pounds a week of his wage the selling club goes on paying ("Wage Contribution")
 
+# The players' work permits (crates/fmlibre-core/src/work_permit.rs and docs/recon/fm27-nationality.md): a list of the
+# manager's, looked up by the player's row, and a flag of his (0x04 of the byte [player] made_by_game places). Read on
+# Steam 27314995, on a save of July 2027: 1,026 permits, one for each player with the flag, 730 of them for England.
+[transfers.permits]
+list = 0x718               # in the manager: (begin, end, capacity) of pointers to the permits, sorted by row
+size = 0x18
+nation = 0x00              # pointer to the nation it is for
+row = 0x08                 # u32, the player's row; then u16 matches played (+0x0C) and missed (+0x0E) while he has it
+year = 0x10                # u16, the year it was given in
+given = 0x12               # date it was given on where it holds for a year (47 for England, u8 1 at +0x16), else unset
+player_row = 0x290         # u32 in the player's person block, before his UID: his row in the game's table of people
+
 # A loan agreed for a later day, kept as a transfer is: an offer of its own class in the manager's list, whose first
 # 0x90 bytes are a transfer offer's (kind 1; its fee is the monthly fee, and +0xA8 is not a pointer here), the loan
 # contract the player is to have held by an entry of kind 1, and the move due on that day. Read on Game Pass
@@ -905,6 +941,10 @@ competition_class = "sicomps::ACTUAL_COMP"
 competition_db = 0x120        # pointer to its db::COMP
 competition_record = 0x38     # its own rules: a record, (begin, end, capacity) of entries
 competition_group = 0x370     # pointer to its rule group
+# Two dates (u16 day of the year + u16 year, 1 January 1900 for none) its rules count ages by, see
+# docs/recon/fm27-league-rules.md: the Süper Lig's of 2027/28 are 1 January 2028 and 15 August 2027.
+competition_ages = 0xB8       # the day after the one a player's age is taken on
+competition_first_day = 0x7D4 # the season's first match
 db_competition = 0xB0         # in a db::COMP: pointer back to that object
 group_nation_rules = 0x1E0    # in a rule group: pointer to its nation's rules
 nation_fixture_rules = 0x60   # in those: (begin, end, capacity) of pointers to fixture rules, Türkiye's 10
@@ -918,6 +958,12 @@ registration_size = 0x40
 registration_competition = 0x14  # u32 UID of the entry's competition
 registration_key = 0x18       # u32 key 'SqSl', which marks an entry
 registration_most = 0x26      # u8: the most players a squad may register by that day
+# Whether squads are registered for the set's competitions at all, and in what kind of list: 255 for none, 0 for UEFA's
+# three, 8 for the national leagues that do (118 of them, the Premier League and Türkiye's top division among them), 4 for
+# Major League Soccer, and others by continent. A player's list of relations has an entry for each kind he is registered
+# in (see docs/recon/fm27-squad-registration.md).
+fixture_squad_most = 0xF0     # u8: the most players a squad may register, 25 in the Premier League; 99 for no limit
+fixture_squad_list = 0xF1     # u8: the kind of list
 rule_size = 0x20
 rule_condition = 0x00         # u32 key of its condition: '1yol', 'Tk24', 'tfrd' (teams from a division), 0 for none
 rule_competition = 0x04       # u32 UID of the competition a 'tfrd' condition names
@@ -927,6 +973,28 @@ rule_compare = 0x1E           # i8: -1 at most, 1 at least
 container_rules = 0x570       # in a men's container: the record its rule files make together
 container_files = 0x588       # the list of the records of the files themselves: (begin, end, capacity)
 kind_anchor = "all_foreign_players_in_squad"
+
+# The transfer windows of a nation, as its rules are played (see docs/recon/fm27-transfer-windows.md). Read and written on
+# Steam build 27314995: Italy's first day moved to 18 June opened its window at once. A window's days for this season come
+# from the record the nation's files make together, the other seasons' from the file itself, as squad rules do.
+[windows]
+nation_windows = 0x78         # in a nation's rules as played: pointer to its windows
+list = 0x90                   # in those: (begin, end, capacity) of pointers to the windows
+season = 0x1C8                # u16: the year this season began in
+days = 0x20                   # in a window: its eight days, 6 bytes each
+day_size = 0x06
+day_count_from = 0x00         # u16: days to count from another day, used where the day of the month is 0
+day_of_month = 0x02           # u8
+day_month = 0x04              # u8
+day_year = 0x05               # u8: 0 the season's first year, 1 its second
+competition = 0x70            # i32: the UID of the one competition it is for, -1 for any
+first_year = 0x7A             # u16: the first season it is good for, and the last; 1900 for any
+last_year = 0x7C
+number = 0x80                 # u8: its place in the nation's list ('trwi'); 255 for one the game made itself
+kind = 0x82                   # u8: 1 for transfers, 9 for players without a club; 7 and 17 are others of the game's
+highest_level = 0x83          # i8: the highest division it is for, 0 for the top one, -1 for any
+lowest_level = 0x84           # i8: the lowest
+size = 0x86
 
 # The game's matches (see docs/recon/fm27-fixtures.md), as on the Mac (Steam build 26797085): read on Game Pass
 # 0.9.2562.0, 17,477 of them, national teams' first in memory. The app checks that the first matches it reads point at

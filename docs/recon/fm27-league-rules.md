@@ -153,7 +153,29 @@ entry that points at `all_foreign_players_in_squad` and reads it both ways. Amon
 | 368 | `foreign_over_24_players_in_squad` |
 
 Most are counts of players. Some are money (`yearly_wage`, a salary cap), which the same lists hold as large values.
-Who counts as foreign is not a rule but code (the binary names `is_foreign_for_squad_selection_rule`).
+Who counts as foreign, and who as a European, is not in the rules: the code goes by lists of the nation whose league it
+is (see `fm27-nationality.md`).
+
+### Whom a kind counts
+
+One long function has a branch for each kind (`+0x1cad8c0` on Steam 27314995) and says whether a player is one of those
+it counts. The branches read on 26 December 2026:
+
+- `over_N` is N or older and `under_N` younger than N, whatever stands around them (`foreign_over_24_players`,
+  `under_23_national_players`, `over_23_players`): `+0x250aeb0` gives a kind's two ages.
+- The age is not today's but the one on **the day before the competition's day for ages**, a date (`u16` day of the year,
+  `u16` year) at `+0xB8` of the competition as it is played (`sicomps::ACTUAL_COMP`). For the season of 2027/28 that is
+  1 January 2028 in the Süper Lig, LaLiga and the Bundesliga, 1 January 2027 in England and Serie A, 20 June 2027 in
+  France and 31 December 2027 in Major League Soccer; most cups have none.
+- The condition `1yol` adds a year to a rule's ages for last season's players: those who joined their club at least 91
+  days before the season's first match (the date at `+0x7D4` of the same object, 15 August 2027 for the Süper Lig). The day
+  a player joined his club is the one kept beside his last club (`left_last_club` in the layout).
+- `same_nation_players` are those who are not foreign, `domestic_goalkeepers` those of them rated 15 or more for goal,
+  `goalkeepers` all who are, `outfield_players` all who are not.
+
+Counted this way, the squads the Süper Lig's 18 clubs had registered on 12 July 2027 stand right at its limits: 7 have
+exactly the 4 domestic players under 23 it asks for, 8 exactly the 2 domestic goalkeepers, and the two clubs with more
+foreigners than a squad may have registered 20 of them, the most allowed.
 
 ## On the Mac
 
@@ -262,7 +284,8 @@ to an entry of 0x40 bytes for a day squads are registered by, six for each of th
 its competition's UID (`+0x14`), the key `SqSl` (`+0x18`) and at `+0x26` the most players a squad may register by that
 day. The competition's page reads its line "Maximum of 25 players to be registered on Friday 2nd July 2027" from
 there, not from the list's rule of the squad's size, and its lines on goalkeepers and on players trained at the club
-or in the nation from the list.
+or in the nation from the list. The day is at `+0x08`, counted from 1 January of the season's year
+(`fm27-squad-registration.md` has more on the lists themselves).
 
 Tried on the same save: the list's rule on players trained in the nation written from 8 to 6 and the Champions
 League's six entries from 25 to 30 showed on its page after a day ("Minimum of 6 players...", "Maximum of 30

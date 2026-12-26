@@ -81,6 +81,12 @@ impl Fixtures {
         self.matches.iter().filter(of).filter_map(|found| found.competition).collect()
     }
 
+    /// The competitions the team at `team` plays a match of on `first` or after it, each once.
+    pub fn competitions_since(&self, team: u64, first: FmDate) -> BTreeSet<u64> {
+        let of = |found: &&Match| found.day >= first && (found.home == team || found.away == team);
+        self.matches.iter().filter(of).filter_map(|found| found.competition).collect()
+    }
+
     /// The days the team at `team` plays a match on, in order.
     pub fn days_of(&self, team: u64) -> impl Iterator<Item = FmDate> + '_ {
         self.days.get(&team).into_iter().flatten().copied()

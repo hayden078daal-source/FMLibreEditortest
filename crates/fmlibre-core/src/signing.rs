@@ -153,6 +153,7 @@ impl Session {
             // He goes back to having no team and no contract, and wore no number at one.
             numbers: Vec::new(),
             contract: Some(made),
+            permits: self.permit_for(player, club.address).into_iter().collect(),
         })
     }
 

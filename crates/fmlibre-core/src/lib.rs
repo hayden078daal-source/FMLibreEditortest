@@ -36,6 +36,7 @@ mod locate;
 mod mass;
 mod medical;
 mod names;
+mod nation_terms;
 mod national;
 mod next_sale;
 mod object_pool;
@@ -48,6 +49,7 @@ mod prize_money;
 mod profile;
 mod recipes;
 mod records;
+mod registration;
 mod relations;
 mod retirement;
 pub mod rtti;
@@ -78,7 +80,9 @@ mod tree;
 mod typical;
 mod unity;
 mod watch;
+mod windows;
 mod wonderkids;
+mod work_permit;
 mod youth_intake;
 
 pub use arranged::{Arranged, ArrangedPlan, LoanDeal, TransferDeal, season_loan_end};
@@ -162,6 +166,9 @@ pub use profile::{
     layout_for, layout_lender, layout_of, profile_for, profile_text,
 };
 pub use recipes::{Recipe, recipe_template, recipes};
+pub use registration::{
+    Eligibility, Eligible, LimitOnPlayer, ListKind, ListTeam, RegistrationPlan, RegistrationSet, SquadList, SquadLists,
+};
 pub use relations::{
     HOMEGROWN_RULES, Relation, RelationPlan, RelationSet, Tie, TieTarget, secondary_nation_names, trained_names,
 };
@@ -220,8 +227,10 @@ pub use watch::{
     Keeps, MOST_LISTS, MOST_NOTICES, MOST_WATCHED, Notice, NoticeKind, OwnClub, Told, Watch, WatchList, Watched,
     WatchedRow, World,
 };
+pub use windows::{TransferWindow, WindowChange, WindowKind};
 pub use wonderkids::{
     Gained, SALE_YEARS, Talent, Wonderkid, WonderkidOrder, WonderkidRequest, Wonderkids, YouthClub, YouthNation,
     YouthQuality,
 };
+pub use work_permit::{PermitSet, PermitState};
 pub use youth_intake::{City, INTAKE_AGE, Intake, IntakePlayer, IntakeTeam, MADE_BY_GAME, YouthIntakes};

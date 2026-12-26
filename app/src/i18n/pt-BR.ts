@@ -190,6 +190,10 @@ const errors: ErrorTexts = {
     `O preço de recompra deve valer a partir de ${dayText(p.earliest)}, no mínimo, e até um dia posterior.`,
   "arrange.competition": (p) => `O jogo não tem competição com o UID ${p.uid}.`,
   "move.tooMany": (p) => `No máximo ${p.most} jogadores podem ser transferidos de uma vez.`,
+  "registration.tooMany": (p) => `No máximo ${p.most} jogadores podem ser inscritos de uma vez.`,
+  "registration.notHere": () => "Este jogador não joga mais neste clube.",
+  "window.days": (p) => `A janela deve abrir e fechar entre ${dayText(p.first)} e ${dayText(p.last)}.`,
+  "window.fixed": () => "O próprio jogo define esta janela, então ela não pode ser alterada.",
   "loan.noModel": () =>
     "O jogo não tem nenhum empréstimo em andamento para servir de modelo a este. Tente de novo depois que um dia passar no jogo.",
   "names.unknown": () =>
@@ -635,6 +639,9 @@ export const ptBR: Strings = {
     "loan.squad_status": "Tempo de jogo combinado (empréstimo)",
     // A member of staff's job, which the change log keeps as a change of its code.
     "contract.job": "Função",
+    registration: "Inscrição do elenco",
+    permit: "Permissão de trabalho",
+    window: "Janela de transferências",
     // A player's ties, which the change log keeps as changes of the nation or club (see `ties`).
     "tie.nationality": "Segunda nacionalidade",
     "tie.trainedInNation": "Formado no país",
@@ -1821,6 +1828,9 @@ export const ptBR: Strings = {
       homegrownUnder: (age: number, fromAge: number, toAge: number) =>
         `Sub-${format(age)} formados no país (formados entre ${format(fromAge)} e ${format(toAge)} anos)`,
     },
+    ageFrom: (age: number, day: string | null) => `${format(age)} anos ou mais${day === null ? "" : ` em ${day}`}`,
+    ageBelow: (age: number, day: string | null) => `Menos de ${format(age)} anos${day === null ? "" : ` em ${day}`}`,
+    ageYearMore: "um ano a mais para os jogadores da temporada passada",
     /** A rule of a kind the game gives no name. */
     unnamedKind: (kind: number) => `Regra do tipo ${format(kind)}`,
     /** The hover text of a rule's name: the game's own key for the kind. */
@@ -1886,6 +1896,28 @@ export const ptBR: Strings = {
     /** In the Changes view, under a change of a rule: how many other competitions it is for too. */
     alsoFor: (count: number) =>
       count === 1 ? "Vale também para outra competição com as mesmas regras" : `Vale também para outras ${format(count)} competições com as mesmas regras`,
+    windows: {
+      title: "Janelas de transferências",
+      info:
+        "Os clubes negociam nos novos dias na hora. O último dia da janela e as notícias dele acompanham depois que " +
+        "o save for carregado de novo. As janelas valem para todas as divisões do país nesses níveis.",
+      reading: "Lendo as janelas de transferências…",
+      none: "O jogo não dá janelas próprias aos clubes desta competição.",
+      columns: { window: "Janela", current: "Esta temporada", next: "Próxima temporada" },
+      kinds: { transfers: "Transferências", freeAgents: "Só jogadores sem clube" },
+      open: "Aberta",
+      unknown: "Definida pelo jogo",
+      fixedTitle: "O próprio jogo define esta janela: ela não pode ser alterada",
+      change: "Alterar",
+      changeOf: (window: string) => `Alterar a janela ${window}`,
+      opens: "Abre",
+      closes: "Fecha",
+      later: "As temporadas seguintes também",
+      save: "Salvar",
+      saving: "Salvando…",
+      cancel: "Cancelar",
+      invalid: (first: string, last: string) => `Dois dias entre ${first} e ${last}, o primeiro antes do segundo.`,
+    },
   },
 
   /** The app around the lists: the sidebar, the status line and the connect panel. */
@@ -2243,6 +2275,7 @@ export const ptBR: Strings = {
     swappedWith: (name: string) => `Trocado com ${name}`,
     /** Under a move that released a player of the new club to make room: that player. */
     released: (name: string) => `${name} dispensado`,
+    workPermit: (name: string) => `Permissão de trabalho dada a ${name}`,
     /** Under a transfer that had a fee: the amount, written out. */
     fee: (amount: string) => `Valor: ${amount}`,
     /** Under a transfer arranged for the game to make: the day it moves him (and pays the fee). */
@@ -2253,6 +2286,8 @@ export const ptBR: Strings = {
     changedMove: (date: string) => `Transferência combinada para ${date} alterada`,
     revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
     revisedTerms: { day: "Data", fee: "Valor", wage: "Salário", expires: "Até", clauses: "Cláusulas alteradas" },
+    registered: "Inscrito",
+    notRegistered: "Não inscrito",
     /** Under a recall from loan that took the loan's option to buy away, which its undo writes back. */
     optionRemoved: (amount: string) => `Opção de compra (${amount}) removida`,
     /** What a heal changed, in the place of its values: `count` is how many injuries the player had. */
@@ -3008,6 +3043,11 @@ export const ptBR: Strings = {
     trainedInNation: "Formado no país",
     trainedAtClub: "Formado no clube",
     workPermit: "Sem necessidade de permissão de trabalho em",
+    permit: "Permissão de trabalho",
+    permitHas: "Sim",
+    permitLacks: "Não: ele não pode jogar",
+    givePermit: "Dar permissão de trabalho",
+    givePermitTitle: "Como a que o jogo dá com uma transferência. O jogo mostra um dia depois.",
     none: "Nenhuma",
     rules: {
       1: "Formado no país 15-21",
@@ -3050,6 +3090,56 @@ export const ptBR: Strings = {
     cancel: "Cancelar",
     working: "Gravando no jogo…",
     close: "Fechar",
+  },
+
+  registration: {
+    title: "Inscrição do elenco",
+    openTitle: "Inscreve jogadores na liga e nas copas europeias, em qualquer dia",
+    reading: "Lendo as regras das competições e o calendário… Leva alguns segundos.",
+    none: "Nenhuma competição deste clube pede um elenco inscrito.",
+    infoLabel: "Como funciona a inscrição?",
+    info:
+      "Funciona também depois do prazo do jogo. A página do próprio jogo mostra a mudança um dia depois. Jogadores " +
+      "jovens o bastante para não precisar de inscrição podem jogar sem ela.",
+    lists: "Listas",
+    registered: "Inscritos",
+    columns: {
+      registered: "Na lista",
+      player: "Jogador",
+      position: "Pos",
+      age: "Idade",
+      ability: "HA",
+      counts: "Conta como",
+    },
+    pick: (name: string) => `Inscrever ${name}`,
+    onLoan: "Por empréstimo",
+    noPermit: "Falta a permissão de trabalho",
+    full: "A lista está cheia",
+    limitFull: (who: string) => `${who}: sem vaga`,
+    placesFor: (who: string) => `As vagas que restam são para: ${who}`,
+    broken: "Acima dos limites da competição; dá para inscrever mesmo assim.",
+    save: "Inscrever",
+    saveCount: (count: number) => (count === 1 ? "Salvar 1 alteração" : `Salvar ${format(count)} alterações`),
+    saving: "Gravando no jogo…",
+    undo: "Desfazer",
+    saved: (added: number, removed: number) =>
+      [added > 0 && `${format(added)} ${added === 1 ? "inscrito" : "inscritos"}`, removed > 0 && `${format(removed)} fora da lista`]
+        .filter(Boolean)
+        .join(" · "),
+    check: "Verificar uma competição…",
+    checkTitle: "Como ele conta em uma competição: estrangeiro ou não, e em quais limites",
+    eligibility: "Elegibilidade",
+    competition: "Competição",
+    pickCompetition: "Escolha uma competição",
+    foreign: (nation: string) => `${nation}: estrangeiro`,
+    notForeign: (nation: string) => `${nation}: não é estrangeiro`,
+    european: "Conta como jogador da UE",
+    notEuropean: "Conta como jogador de fora da UE",
+    needsPermit: (nation: string) => `${nation}: precisa de permissão de trabalho`,
+    hasPermit: (nation: string) => `${nation}: tem permissão de trabalho`,
+    noLimits: "Esta competição não tem limites assim.",
+    counts: "Conta",
+    doesNotCount: "Não conta",
   },
 
   /** Changing a contract's bonuses and clauses: the button under them in the profile, and the dialog it opens. */

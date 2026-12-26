@@ -5,7 +5,8 @@
 // squad rule (Scotland's and Slovakia's top divisions, most cups): they are listed too, so that a search finds them,
 // and their panel says the game gives them none. The editor finds the rules in one pass over the game's memory, which
 // takes a few seconds, the first time the tab is shown; after that it keeps them, with its own changes. Competitions
-// played under the same lists (a division and its groups) share their rules, and say so.
+// played under the same lists (a division and its groups) share their rules, and say so. Under a division's rules stand
+// the days its clubs may trade on (see TransferWindows.tsx).
 
 import { memo, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { competitionRules, competitionSubstitutes, setCompetitionRules, setCompetitionSubstitutes } from "./editing";
@@ -19,6 +20,7 @@ import { NationFlag, PICTURE_SIZE, WithPicture } from "./Picture";
 import { GroupTitle, ProfileFrame } from "./ProfileParts";
 import { isRecord, restored, useSnapshot } from "./restore";
 import { limitWord, MOST_RULE_VALUE, ruleEditable, ruleName } from "./squadRules";
+import { TransferWindows } from "./TransferWindows";
 import type { CompetitionRules, CompetitionRulesRead, HeldRule, RuleInput, RuleSeason, SquadRule, SubstitutesRead } from "./types";
 import { EditorContext } from "./useProfileEditing";
 
@@ -278,6 +280,7 @@ function CompetitionBrowserView({ version, active }: CompetitionBrowserProps) {
         <CompetitionPanel
           key={picked.uid}
           competition={picked}
+          version={version}
           substitutes={substitutes}
           names={names}
           held={view?.held ?? []}
@@ -295,6 +298,8 @@ export const CompetitionBrowser = memo(CompetitionBrowserView);
 
 interface CompetitionPanelProps {
   competition: CompetitionRules;
+  /** Changes when the game's data was read again, or something was written: the transfer windows are read again. */
+  version: number;
   substitutes: SubstitutesRead | null;
   /** The names of the competitions read, by UID: for the ones that share these rules, and for a rule's division. */
   names: ReadonlyMap<number, string>;
@@ -329,7 +334,8 @@ function dayOfYear(month: number, day: number): string {
  * The squad rules of one competition: an area for this season and one for the next, each with its rules and their
  * counts. With Change rules, while the game can be written to, the counts become inputs; Save writes the ones changed.
  */
-function CompetitionPanel({ competition, substitutes, names, held, onSaved, onFailed, onClose }: CompetitionPanelProps) {
+function CompetitionPanel(props: CompetitionPanelProps) {
+  const { competition, version, substitutes, names, held, onSaved, onFailed, onClose } = props;
   const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
   // What was typed, by season and place ("next:0"); null while the counts are only shown.
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -528,6 +534,10 @@ function CompetitionPanel({ competition, substitutes, names, held, onSaved, onFa
           </p>
         )}
       </section>
+      {/* A continent's competitions are played by clubs that trade under their own nations' windows. */}
+      {competition.nationUid !== null && competition.level !== null && (
+        <TransferWindows competition={competition.uid} version={version} />
+      )}
     </ProfileFrame>
   );
 }

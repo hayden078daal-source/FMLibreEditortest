@@ -552,6 +552,8 @@ function App() {
   const arrangesSellOn = connection?.arrangesSellOn ?? false;
   const arrangesProfitShare = connection?.arrangesProfitShare ?? false;
   const arrangesClauses = connection?.arrangesClauses ?? false;
+  const registersSquads = connection?.registersSquads ?? false;
+  const changesWindows = connection?.changesWindows ?? false;
   const gameDate = connection?.gameDate ?? null;
   const editor = useMemo(
     () => ({
@@ -562,6 +564,8 @@ function App() {
       arrangesSellOn,
       arrangesProfitShare,
       arrangesClauses,
+      registersSquads,
+      changesWindows,
       gameDate,
       onEdited: edited,
       openFreezes,
@@ -575,6 +579,8 @@ function App() {
       arrangesSellOn,
       arrangesProfitShare,
       arrangesClauses,
+      registersSquads,
+      changesWindows,
       gameDate,
       edited,
       openFreezes,

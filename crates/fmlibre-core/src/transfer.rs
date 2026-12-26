@@ -26,6 +26,8 @@
 //! as the game's own free agents have. His contract is left as it was: nothing else in the
 //! game points at it.
 //!
+//! One who needs a work permit at his new club is given it with the move, as the game gives it (see `work_permit.rs`).
+//!
 //! Every write is a [`Patch`] holding the bytes it expects and the bytes it leaves, so a
 //! move only lands on the memory it was planned from, and is only undone while the game
 //! still holds what it wrote.
@@ -47,6 +49,7 @@ use crate::selection::Leaver;
 use crate::session::Session;
 use crate::signing::NewContract;
 use crate::staff::job_name;
+use crate::work_permit::{PermitPlan, PermitSet};
 
 /// The job code of a player's contract.
 pub(crate) const PLAYER_JOB: u8 = 1;
@@ -103,6 +106,9 @@ pub struct MovePlan {
     pub(crate) numbers: Vec<ReturnedNumber>,
     /// For a free agent, the contract the editor makes for him (see `signing.rs`).
     pub contract: Option<NewContract>,
+    /// The work permits those who join a club need there and have not, given once the move is written (see
+    /// `work_permit.rs`).
+    pub(crate) permits: Vec<PermitPlan>,
 }
 
 impl MovePlan {
@@ -140,6 +146,8 @@ pub struct ClubMove {
     selections: Vec<Patch>,
     /// The squad numbers its undo gives back (see [`MovePlan::numbers`]).
     numbers: Vec<ReturnedNumber>,
+    /// The work permits it gave.
+    permits: Vec<PermitSet>,
 }
 
 /// A squad number the undo of a move gives back: the player at `object`, out of the list of `team` while the move
@@ -155,6 +163,11 @@ impl ClubMove {
     /// How many selections of a club a human manager runs the move took a player out of.
     pub fn selections(&self) -> usize {
         self.selections.len()
+    }
+
+    /// The UIDs of those the move gave a work permit.
+    pub fn permits(&self) -> impl Iterator<Item = u32> {
+        self.permits.iter().map(PermitSet::player)
     }
 }
 
@@ -928,6 +941,7 @@ impl Session {
             grow: grow.into_iter().collect(),
             numbers: returned_numbers(&self.layout.contract, &[&leaving]),
             contract: None,
+            permits: self.permit_for(player, club.address).into_iter().collect(),
         })
     }
 
@@ -1005,6 +1019,7 @@ impl Session {
             grow: Vec::new(),
             numbers: returned_numbers(&self.layout.contract, &[&leaving, &released]),
             contract: None,
+            permits: self.permit_for(player, club.address).into_iter().collect(),
         })
     }
 
@@ -1061,6 +1076,7 @@ impl Session {
             grow: Vec::new(),
             numbers: returned_numbers(&self.layout.contract, &[&leaving]),
             contract: None,
+            permits: Vec::new(),
         })
     }
 
@@ -1227,6 +1243,7 @@ impl Session {
             // for another, so the number of his own contract goes back beside nobody's.
             numbers: Vec::new(),
             contract: None,
+            permits: self.permit_for(player, new_club).into_iter().collect(),
         })
     }
 
@@ -1287,6 +1304,10 @@ impl Session {
             grow,
             numbers: returned_numbers(&self.layout.contract, &[&first, &second]),
             contract: None,
+            permits: [(player, second.club), (other, first.club)]
+                .into_iter()
+                .filter_map(|(joiner, club)| self.permit_for(joiner, club))
+                .collect(),
         })
     }
 
@@ -1517,7 +1538,8 @@ impl Session {
 
     /// Writes a planned move. Every write lands only on the bytes the plan found, and is
     /// read back; when one fails, the ones before it are put back. A player leaving a club a
-    /// human manager runs leaves its selections first, which are found now.
+    /// human manager runs leaves its selections first, which are found now. Those who need a work permit where they go
+    /// are given one after it; the move stands where one cannot be given, and the player lacks it then.
     pub fn apply_club_move(&self, plan: &MovePlan) -> Result<ClubMove, MoveError> {
         let mut selections = Vec::new();
         for leaver in &plan.leavers {
@@ -1534,7 +1556,8 @@ impl Session {
         let MovePlan { player, from_club, to_club, other, released, .. } = *plan;
         let numbers = plan.numbers.clone();
         let grew = plan.grow.len();
-        Ok(ClubMove { player, from_club, to_club, other, released, grew, patches, selections, numbers })
+        let permits = plan.permits.iter().filter_map(|permit| self.grant(permit).ok()).collect();
+        Ok(ClubMove { player, from_club, to_club, other, released, grew, patches, selections, numbers, permits })
     }
 
     /// Moves the player back as he was, provided memory still holds everything the move
@@ -1554,6 +1577,10 @@ impl Session {
         }
         self.undo_patches(&done.patches)?;
         self.restore_selections(&done.selections);
+        // A permit left with him does no harm.
+        for permit in done.permits.iter().rev() {
+            let _ = self.undo_permit(permit);
+        }
         Ok(())
     }
 
@@ -1881,6 +1908,7 @@ mod tests {
             ],
             selections: Vec::new(),
             numbers: vec![ReturnedNumber { object: mover, team: old, number: 7 }],
+            permits: Vec::new(),
         };
         let plays_for = || session.process.read_u64(mover + p.team).expect("his team");
         let wears = || session.process.read_bytes(number, 1).expect("his number")[0];

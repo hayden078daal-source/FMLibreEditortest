@@ -2,8 +2,9 @@
 // whom it counts ("Foreign players") and where ("Match squad"). The game names some 450 kinds; the editor words the
 // commonest, by pattern where a kind carries ages, and shows the game's key, spaced out, for the rest.
 
+import { formatDate } from "./format";
 import { strings } from "./i18n";
-import type { RuleSeason, SquadRule } from "./types";
+import type { LimitCount, RuleSeason, SquadRule } from "./types";
 
 const text = strings.competitions;
 
@@ -71,8 +72,13 @@ const PATTERNS: readonly (readonly [RegExp, (found: RegExpExecArray) => string])
   [/^over_(\d+)_(?:keepers|goalkeepers)$/, (m) => text.who.goalkeepersOver(Number(m[1]))],
   [/^over_(\d+)_outfield_players$/, (m) => text.who.outfieldOver(Number(m[1]))],
   [
-    /^homegrown_players_(\d+)_(\d+)_from_(club|nation|club_or_nation)$/,
+    /^homegrown_players_(\d+)_(\d+)(?:_ignore_loans)?_from_(club|nation|club_or_nation)$/,
     (m) => text.who.homegrown(FROM[m[3] as keyof typeof FROM], Number(m[1]), Number(m[2])),
+  ],
+  // One that names no ages: the same words without them.
+  [
+    /^homegrown_players_from_(club|nation|club_or_nation)$/,
+    (m) => shortWho(text.who.homegrown(FROM[m[1] as keyof typeof FROM], 0, 21)),
   ],
   [
     /^u(\d+)_homegrown_players_(\d+)_(\d+)_from_nation$/,
@@ -116,6 +122,23 @@ export function ruleTitle(name: string | null, kind: number): string {
 
 /** "At most" or "At least", as a rule's value limits. */
 export const limitWord = (compare: number) => (compare < 0 ? text.atMost : text.atLeast);
+
+/** Whom a rule counts, without the ages a name gives after it in brackets: for a tag, "Home-grown in the nation". */
+export const shortWho = (who: string) => who.replace(/\s*[(（][^()（）]*[)）]$/u, "");
+
+/**
+ * How a limit that goes by age counts one, for a hover text: "24 or older on 31 Dec 2027". Undefined for the others.
+ * To the game "over 24" is 24 or older, on a day of the competition's own.
+ */
+export function agesNote({ name, agesOn, yearOlder }: Omit<LimitCount, "members">): string | undefined {
+  const age = /(?:^|_)(over|under)_(\d+)(?:_national)?_players/.exec(name);
+  if (age === null) {
+    return undefined;
+  }
+  const day = agesOn && formatDate(agesOn);
+  const counted = (age[1] === "over" ? text.ageFrom : text.ageBelow)(Number(age[2]), day);
+  return yearOlder ? `${counted} · ${text.ageYearMore}` : counted;
+}
 
 /**
  * Whether the editor changes the rule: a count of players, with its rule in the nation's rules a save keeps, or of a

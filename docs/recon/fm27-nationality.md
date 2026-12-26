@@ -38,17 +38,10 @@ Relation 109 is how the game lets players of the European Union who were in the 
 before Brexit play there without a work permit. On the Game Pass save of July 2027, 72 players
 had it for England and 2 for Scotland (Youri Tielemans, Timothy Castagne, Daniel Bachmann;
 Kristoffer Ajer for Scotland), all with a count of 514 or 515, which goes down by one a day: it
-read 835 and 836 on the save of September 2026. Players with an ordinary work permit, such as
-Lisandro Martínez at Manchester United, have nothing of the kind in their list; the game names a
-class `db::WORK_PERMIT_EXEMPTION_INFO`, of which the save had no object. Their permit is a flag of
-the player's own: `0x04` of the byte at `+0x2A0` on Windows. On a Steam save of July 2026 (27314995)
-it was set for 590 of the 613 foreigners without the relation at clubs in England, 113 of 115 in
-Scotland, 19 of 20 in Wales and 3 of 5 in Northern Ireland, for none of the 114 players with the
-relation, and for one of about 6,080 British and Irish players. On the Mac it is the same bit at
-`+0x3A0`: the game set it there as it moved ten foreigners to clubs in England and Scotland (see
-[the notes on transfers](fm27-transfers.md)). The editor gives the
-relation as the game does (value 0, level 255), with the count of the first player of the save
-who has one, so that it ends with theirs, or ten years where no one has it.
+read 835 and 836 on the save of September 2026. The editor gives the relation as the game does (value
+0, level 255), with the count of the first player of the save who has one, so that it ends with
+theirs, or ten years where no one has it. Players with an ordinary work permit, such as Lisandro
+Martínez at Manchester United, have nothing of the kind in their list: see "Work permits" below.
 
 On the Mac (Steam build 26340721, the Arsenal save of 5 July 2027) it is the same: 117 players
 have it for England (Daniel Bachmann, Thomas Kaminski, Timothy Castagne) and 4 for Scotland
@@ -114,6 +107,93 @@ count 5, value 60), and Konsa's holds Saka with the same values. Such an entry p
 person's object, not at its start: a player's at `+0x288` (plus his person block's shift:
 `+0x380` for a player who is also staff), a member of staff's at `+0x100` (Saka's other one is
 Mikel Arteta's).
+
+## Who is foreign, and who counts as a European
+
+A squad rule on foreign players, or on those from outside the European Union (`non_eec_players_in_squad`), goes by two
+lists of the nation whose league it is, read from the game's code and data on Steam build 27314995 (`nation_terms.rs`):
+
+| Offset in a `db::NATION` | Holds |
+| --- | --- |
+| `+0x90` | (begin, end, capacity) of pointers to the terms on which its leagues take a player for their own |
+| `+0xA8` | the same for the players they take for Europeans |
+| `+0xC0` | (begin, end, capacity) of the agreements the nation is in, entries of 16 bytes: the agreement, the day it joined at `+0x08` and the day it leaves at `+0x0C` |
+| `+0xF0`, `+0xF8` | pointers to its continent and its region |
+
+A term has one of five pointers set: a nation (`+0x00`), a continent (`+0x08`), a nation left out of the rest
+(`+0x10`), a region (`+0x18`) or an agreement (`+0x20`), whose members it covers. Its first and last day are at
+`+0x28` and `+0x2C`, day 1 of 1900 for none. The agreements are the six objects of `db::AGREEMENT`: 1 the European
+Union, 2 the European Economic Area, 3 the Organisation of African, Caribbean and Pacific States (known by the town of
+Cotonou), 4 the overseas territories, 5 the Organization of Turkic States, 6 the European Free Trade Association.
+
+| Nation | Counts as a European there |
+| --- | --- |
+| Italy, Austria, Belgium, the Netherlands, Switzerland and most others | EU and EFTA |
+| Spain | those, the Cotonou nations, the Turkic states, Morocco, Algeria, Tunisia, Russia, Ukraine, Serbia, Bosnia, Montenegro, Albania, North Macedonia, Moldova, Georgia, Armenia, Andorra |
+| France | much the same, and Oceania but Australia and New Zealand |
+| Denmark, Hungary, Romania | EU, EFTA and the Cotonou nations (in Denmark the Faroe Islands too) |
+| Finland | all of Europe, the Cotonou nations, Morocco, Algeria, Tunisia |
+| Greece, Czechia | EU, EFTA and some neighbours, Türkiye among them |
+| Germany | EU, EFTA, Australia, Canada, Israel, Japan, South Korea, New Zealand, the United States |
+| Portugal | EU, EFTA, Brazil |
+| Türkiye, and any other with no terms outside the EU and EFTA | nobody: its rules do not ask |
+
+A nation's own by such terms: England, Scotland, Wales, Northern Ireland and Ireland take each other's (a region), the
+first four the overseas territories'; Bosnia its neighbours; Japan seven nations of Southeast Asia; Russia four. A nation
+outside the EU and EFTA takes those it counts as Europeans for its own as well.
+
+The game asks this of a player's first nationality and of his relations 9, 109 and 101 (`+0xffe9b0` for Europeans,
+`+0xffbcb0` for foreigners). The kinds of rule with an age in them (`non_eec_players_except_u23_in_squad`,
+`non_eec_over_20_…`, `u23_eec_…`) leave the Cotonou agreement out, the plain ones do not. In Türkiye a player with a
+senior cap for another nation is foreign whatever his second nationality.
+
+Counted so in July 2027, the squads the game had registered in LaLiga (at most 3) and Ligue 1 (at most 4) were within
+their limits at all 38 clubs. By the EEA's nations and Switzerland alone, Real Madrid had 6, and 14 clubs of Ligue 1 were
+over.
+
+## Work permits
+
+A player who needs a permit to play where he is and has none is marked "Wp" in the game and cannot be
+picked. He has one when two things say so (Steam build 27314995, a save of July 2027):
+
+- the flag `0x04` of the byte at `+0x2A0` in the player;
+- a record in the transfer manager's list at `+0x718` (begin, end, capacity: pointers to blocks of 0x18
+  bytes, sorted by the player's row in the game's table of people).
+
+| Offset | The record holds |
+| --- | --- |
+| `+0x00` | pointer to the nation the permit is for |
+| `+0x08` | `u32`, the player's row (`+0x290` in the player) |
+| `+0x0C`, `+0x0E` | `u16`, the matches he has played and missed with it |
+| `+0x10` | `u16`, the year it was given in |
+| `+0x12` | the day it was given on, where it holds for a year; day 1 of 1900 for one without an end |
+| `+0x16` | `u8`, 1 for one that holds for a year |
+
+The save had 1,031 records for its players with the flag, 45 of them with a day (England's "ESC" places, such as Edvin
+Austbø's), which a second list at `+0x778` holds as well. The flag alone is not enough: with it and no record the
+game went on marking the player.
+
+Who needs one follows from the game's own permits and the players who lack one. The nations that ask for permits are the
+four of the United Kingdom, Ireland, Austria, Denmark, Norway, Switzerland, Australia and South Africa (New Zealand has a
+few whose rule did not come out):
+
+| Nation of the club | Who needs none |
+| --- | --- |
+| England, Scotland, Wales, Northern Ireland | those not foreign there (British, Irish, of the overseas territories), and those with relation 109 |
+| Ireland | the British, and those who count as Europeans |
+| Austria, Denmark, Norway, Switzerland | those who count as Europeans, without the Cotonou agreement |
+| Australia, South Africa | their own players only |
+
+A second nationality counts. The permit is for the club's own nation (`+0xE8` in the club), also for the Welsh clubs that
+play in England. By this rule 895 players at such clubs had what they need and 8 did not.
+
+The game gives a permit as it makes a transfer. A player the editor moves at once gets the same: the flag and a record
+without an end, in a block of the game's own heap. Two players moved to West Ham without one (Merino and Endrick), given
+one with the probe, were no longer marked on the game's page the next day.
+
+On the Mac the flag is the same bit at `+0x3A0`: the game set it as it moved ten foreigners to clubs in England and
+Scotland (see [the notes on transfers](fm27-transfers.md)). The list was not looked for there, so the editor gives no
+permit on macOS.
 
 ## Checked in the game
 

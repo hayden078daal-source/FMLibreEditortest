@@ -4,6 +4,7 @@ mod careers;
 mod development;
 mod freezer;
 mod planner;
+mod registration;
 mod self_update;
 mod shaping;
 mod templates;
@@ -27,15 +28,15 @@ use fmlibre_core::{
     GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted,
     Listed, Loan, Lock, MANAGER, MoveError, MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex,
     NationalSide, NationalTeamSummary, NationalUnavailable, NewContract, NewStaffContract, Operation, Paid,
-    PendingChanged, People, PersonNames, Picture, Planned, PlayerDetails, PlayerIndex, PlayerListFilter, PlayerOrder,
-    PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable, Progress, ROLES,
-    RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS,
-    SENIOR_KIND, SaveFile, ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session,
-    SessionError, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember, SquadReport, SquadRule,
-    StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder, StaffPlan,
-    StaffSummary, TacticsSet, Target, TemplateError, Tie, TieTarget, Timeline, competition_prizes, diagnostics_report,
-    fill_tie_names, find_game, logo_accent, lower_is_better, nations, secondary_nation_names, sort_players_by,
-    sort_staff_by, timeline_values, trained_names,
+    PendingChanged, People, PermitSet, PersonNames, Picture, Planned, PlayerDetails, PlayerIndex, PlayerListFilter,
+    PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable,
+    Progress, ROLES, RegistrationSet, RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError,
+    RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, SaveFile, ScoutError, ScoutPosition, ScoutRequest, Scouted,
+    SearchIndex, Season, Session, SessionError, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember,
+    SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder,
+    StaffPlan, StaffSummary, TacticsSet, Target, TemplateError, Tie, TieTarget, Timeline, WindowChange,
+    competition_prizes, diagnostics_report, fill_tie_names, find_game, logo_accent, lower_is_better, nations,
+    secondary_nation_names, sort_players_by, sort_staff_by, timeline_values, trained_names,
 };
 use fmlibre_core::{ColumnValue, player_extra, staff_extra};
 use fmlibre_core::{
@@ -51,6 +52,7 @@ use crate::boost::{Boost, Seen, Settle};
 use crate::careers::{Career, Careers};
 use crate::development::{Pace, day_number};
 use crate::freezer::Rules;
+use crate::registration::{RegistrationNote, WindowNote};
 use crate::templates::{PendingMass, PendingTemplate, TEMPLATES_FILE};
 use crate::transfers::{Clauses, Revised};
 use crate::watching::{WATCH_FOLDER, WatchFile, watch_file_name};
@@ -725,6 +727,10 @@ struct StoredChange {
     prize: Option<PrizeNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rule: Option<RuleNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registration: Option<RegistrationNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    window: Option<WindowNote>,
 }
 
 impl StoredChange {
@@ -754,6 +760,8 @@ impl StoredChange {
             objects: logged.objects.clone(),
             prize: logged.prize.clone(),
             rule: logged.rule.clone(),
+            registration: logged.registration.clone(),
+            window: logged.window.clone(),
         }
     }
 
@@ -781,6 +789,8 @@ impl StoredChange {
             objects: self.objects,
             prize: self.prize,
             rule: self.rule,
+            registration: self.registration,
+            window: self.window,
             substitutes,
             note: None,
             redoable: false,
@@ -2485,6 +2495,8 @@ impl Connection {
             arranges_sell_on: self.session.arranges_sell_on(),
             arranges_profit_share: self.session.arranges_profit_share(),
             arranges_clauses: self.session.arranges_clauses(),
+            registers_squads: self.session.registers_squads(),
+            changes_windows: self.session.changes_windows(),
             health: Health::clone(&self.session.health()),
             refrozen: None,
         }
@@ -2620,6 +2632,8 @@ impl Connection {
             objects: None,
             prize: None,
             rule: None,
+            registration: None,
+            window: None,
             substitutes: None,
             note: None,
             redoable: false,
@@ -3392,6 +3406,7 @@ impl Connection {
             });
             self.player_name(leaver)
         });
+        let permits = done.permits().map(|uid| self.player_name(uid)).collect();
         let before = LoggedMove { done: done.clone(), rows, paid };
         let change = Change {
             entity: Entity::Player,
@@ -3402,7 +3417,7 @@ impl Connection {
         };
         let entry = self.entry(change, name, batch);
         self.push_log(LoggedChange {
-            moved: Some(MovedClubs { from, to: Some(to), with, released, fee, ..MovedClubs::default() }),
+            moved: Some(MovedClubs { from, to: Some(to), with, released, permits, fee, ..MovedClubs::default() }),
             undo: Some(Undo::Move(before)),
             ..entry
         })
@@ -3561,6 +3576,9 @@ impl Connection {
                 (Err(err), Some(key)) => self.undo_held_rule(key, &done).map_err(|_| Failure::from(err))?,
                 (Err(err), None) => return Err(err.into()),
             },
+            Some(Undo::Registration(done)) => self.undo_registration(&done)?,
+            Some(Undo::Window(done)) => self.session.undo_window_change(&done)?,
+            Some(Undo::Permit(done)) => self.session.undo_permit(&done)?,
             None => {
                 let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
                 // A squad number a team-mate has been given since is refused, naming him.
@@ -4015,6 +4033,14 @@ struct LoggedChange {
     /// `rule.next.N` (see `rule_field`) from one count of players to the other: the rule.
     #[serde(skip_serializing_if = "Option::is_none")]
     rule: Option<RuleNote>,
+    /// For a player registered on one of his club's squad lists or taken off it, logged as a change of his field
+    /// `registration` from 0 to 1 or back: the list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    registration: Option<RegistrationNote>,
+    /// For a transfer window given other days, logged as a change of the competition's field `window` from the day it
+    /// opened to the day it opens: the window and its days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    window: Option<WindowNote>,
     #[serde(skip_serializing_if = "Option::is_none")]
     substitutes: Option<SubstitutionNote>,
     /// What the user wrote about the change: a name for it, or why it was made.
@@ -4146,6 +4172,12 @@ enum Undo {
     /// A squad rule of a competition: what it wrote to the season's list and to the nation's rules, which the undo
     /// writes back; and, for a rule the editor holds from then on (see `Frozen::rules`), which rule that is.
     Rule(RuleChange, Option<RuleKey>),
+    /// A player registered on a squad list, or taken off it: undone the other way round.
+    Registration(RegistrationSet),
+    /// A transfer window's days: what it wrote, which the undo writes back.
+    Window(WindowChange),
+    /// A work permit given to a player, which the undo takes away again.
+    Permit(PermitSet),
 }
 
 /// A member of staff's move, new job or signing as the log keeps it: the writes to undo, and what his list row said
@@ -4351,6 +4383,9 @@ struct MovedClubs {
     /// The player of the new club released to make room for him, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     released: Option<String>,
+    /// Those given a work permit with it, for the nation of the club they joined.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    permits: Vec<String>,
     /// The fee the buying club paid the selling one, in pounds, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fee: Option<i64>,
@@ -4739,6 +4774,9 @@ struct ConnectionInfo {
     /// Whether an arranged transfer can hold what else clubs agree: instalments, bonuses, a buy-back price and a
     /// contribution to his wage.
     arranges_clauses: bool,
+    /// Whether the editor can register a club's players for its competitions, and give transfer windows other days.
+    registers_squads: bool,
+    changes_windows: bool,
     /// What the checks the editor makes before it writes found on this game.
     health: Health,
     /// Only from `connect`: what it froze again of what was frozen in this save before, when there was any.
@@ -6343,6 +6381,7 @@ async fn player_details(app: tauri::AppHandle, uid: u32) -> Result<PlayerDetails
         let connection = guard.as_ref().ok_or_else(not_connected)?;
         let player = connection.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
         let mut details = connection.session.player_details(player)?.ok_or_else(data_changed)?;
+        details.permit = connection.permit_state(player);
         // The teammates his reasons to be unhappy are about, by name.
         if let Some(contract) = details.contract.as_mut().filter(|contract| !contract.concerns.is_empty()) {
             let everyone = || connection.people();
@@ -8674,6 +8713,12 @@ pub fn run() {
             set_competition_substitutes,
             competition_rules,
             set_competition_rules,
+            registration::squad_lists,
+            registration::register_players,
+            registration::transfer_windows,
+            registration::set_transfer_window,
+            registration::give_work_permit,
+            registration::player_eligibility,
             national_status,
             search_national_teams,
             national_squad,
@@ -9174,6 +9219,8 @@ mod tests {
             objects: None,
             prize: None,
             rule: None,
+            registration: None,
+            window: None,
             substitutes: None,
             note: None,
             redoable: false,

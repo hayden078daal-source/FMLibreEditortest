@@ -3,32 +3,32 @@
 //!
 //! The game has the counting in its code, not in the rules: a kind of rule is only a name (`foreign_over_24_players_
 //! in_squad`). The editor counts the kinds it can tell a player's side of from what the game keeps of him: his
-//! nationalities, the nations and clubs he was trained in, his age. A rule of another kind, or one under a condition
-//! the editor does not know, is left out rather than guessed at.
+//! nationalities, the nations and clubs he was trained in, his age, whether he keeps goal. A rule of another kind, or
+//! one under a condition the editor does not know, is left out rather than guessed at.
 //!
 //! Everything here only reads memory.
 
 use serde::Serialize;
 
+use crate::date::FmDate;
+use crate::nation_terms::LeagueTerms;
 use crate::players::PlayerSummary;
-use crate::relations::Tie;
+use crate::relations::{Relation, Tie};
 use crate::rules::{CompetitionRules, SquadRule};
 use crate::session::Session;
-
-/// Whose nationality counts as a European one where a rule limits the others: the nations of the European Union and of
-/// the European Economic Area, and Switzerland, by the game's UIDs. The agreements some leagues make with other nations
-/// are not among a player's data.
-const EUROPEAN: [u32; 31] = [
-    755, 757, 760, 761, 762, 763, 764, 766, 768, 769, 771, 772, 773, 774, 776, 777, 778, 779, 780, 782, 784, 786, 787,
-    788, 789, 790, 794, 795, 796, 797, 798,
-];
 
 /// Türkiye, where a senior cap for another nation makes a player foreign whatever his second nationality.
 const TURKIYE: u32 = 799;
 
-/// The conditions of a rule that leave it in force for every club of its division: last season's players may be a year
-/// older, and players of Turkic nations who joined in 2023/24 count as domestic.
-const HARMLESS: [&str; 2] = ["1yol", "Tk24"];
+/// The condition of a rule under which last season's players may be a year older.
+const YEAR_OLDER: &str = "1yol";
+
+/// The conditions of a rule that leave it in force for every club of its division: that one, and the one by which
+/// players of Turkic nations who joined in 2023/24 count as domestic.
+const HARMLESS: [&str; 2] = [YEAR_OLDER, "Tk24"];
+
+/// How many days before a season's first match a player must have joined his club to be last season's.
+const SETTLED: i64 = 91;
 
 /// Where a limit counts players.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -42,14 +42,19 @@ pub enum LimitScope {
     Eleven,
 }
 
-/// Whom a limit counts.
+/// Whom a limit counts. To the game "over 24" is 24 or older and "under 23" younger than 23, on the day the
+/// competition takes ages on (see [`AgeDays`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Whom {
     Foreign,
-    /// Foreign and older than this.
     ForeignOver(u16),
+    /// Not foreign.
+    Domestic,
+    DomesticUnder(u16),
+    Over(u16),
+    Under(u16),
     NonEuropean,
-    /// Not European, but for the players under this age.
+    /// Not European, but for the players under this age. The game counts those of the Cotonou agreement's nations here.
     NonEuropeanFrom(u16),
     /// Trained in the league's nation, or at the club, between the ages the rule names: from 15, or at any before 21.
     Homegrown {
@@ -60,7 +65,57 @@ enum Whom {
         club: bool,
         from_fifteen: bool,
     },
+    /// Trained in the league's nation or at the club, between any ages the game keeps.
+    HomegrownEither,
+    /// Rated for goal, or not.
+    Goalkeeper,
+    DomesticGoalkeeper,
+    Outfield,
 }
+
+impl Whom {
+    /// Whether it asks how old a player is.
+    fn by_age(self) -> bool {
+        matches!(
+            self,
+            Whom::ForeignOver(_) | Whom::DomesticUnder(_) | Whom::Over(_) | Whom::Under(_) | Whom::NonEuropeanFrom(_)
+        )
+    }
+
+    /// Whether it goes by a player's place on the pitch: told where a squad is registered, but no signing is planned
+    /// against it.
+    fn by_place(self) -> bool {
+        matches!(self, Whom::Goalkeeper | Whom::DomesticGoalkeeper | Whom::Outfield)
+    }
+
+    /// Whether it goes by where a player is from or was trained: a signing is planned against those on a match squad
+    /// and an eleven too, against the others only where they count the squad.
+    fn by_origin(self) -> bool {
+        !self.by_place() && !matches!(self, Whom::Domestic | Whom::DomesticUnder(_) | Whom::Over(_) | Whom::Under(_))
+    }
+}
+
+/// The days a competition's rules go by where they ask how old a player is, this season's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct AgeDays {
+    /// The day a player's age is taken on; none where the game gives none, and it is his age today.
+    pub on: Option<FmDate>,
+    /// Who joined his club by this day is last season's player to [`YEAR_OLDER`]; none where that is not known, and
+    /// everyone is.
+    pub settled_by: Option<FmDate>,
+}
+
+impl AgeDays {
+    /// The days for a competition whose rules take ages before the day `ages`, and whose season's first match is on
+    /// `first`. The game takes a player's age on the day before the one it keeps: 31 December for the Süper Lig's 1
+    /// January.
+    pub fn new(ages: Option<FmDate>, first: Option<FmDate>) -> Self {
+        Self { on: ages.map(|day| day.plus_days(-1)), settled_by: first.map(|day| day.plus_days(-SETTLED)) }
+    }
+}
+
+/// The rating for goal from which a player is a goalkeeper to the editor.
+const GOALKEEPER_FROM: u8 = 15;
 
 /// A limit of a league that the editor can count a squad against.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,6 +128,12 @@ pub struct SquadLimit {
     /// Whether the value is the most it allows, rather than the least it asks for.
     pub at_most: bool,
     pub value: i32,
+    /// For one that goes by age: the day it takes a player's age on, where that is not today, and whether last season's
+    /// players may be a year older.
+    pub ages_on: Option<FmDate>,
+    pub year_older: bool,
+    #[serde(skip)]
+    settled_by: Option<FmDate>,
     #[serde(skip)]
     whom: Whom,
 }
@@ -90,10 +151,26 @@ pub struct SquadLimits {
 pub struct Passport {
     pub foreign: bool,
     pub european: bool,
+    /// The same without the nations of the Cotonou agreement (see `nation_terms.rs`).
+    european_but_cotonou: bool,
     /// The homegrown rules he meets for the league's nation, and for the club (see `HOMEGROWN_RULES`).
     nation_rules: Vec<u8>,
     club_rules: Vec<u8>,
+    /// How old he is today, the day he was born and the day he joined his club.
     age: Option<u16>,
+    born: Option<FmDate>,
+    joined: Option<FmDate>,
+    goalkeeper: bool,
+}
+
+impl Passport {
+    /// How old he is on `day`; today, where none is given.
+    fn age_on(&self, day: Option<FmDate>) -> Option<u16> {
+        match self.born.zip(day) {
+            Some((born, day)) => Some(born.age_on(day).unwrap_or(0)),
+            None => self.age,
+        }
+    }
 }
 
 /// A limit counted for a squad.
@@ -107,9 +184,17 @@ pub struct LimitCount {
 }
 
 impl SquadLimit {
-    /// The limit the rule `rule` sets, if the editor can count players against it.
-    fn of(rule: &SquadRule) -> Option<Self> {
-        Self::read(rule.kind, rule.name.as_deref()?, rule.at_most(), rule.value, rule.condition.as_deref())
+    /// The limit the rule `rule` sets, if the editor can count players against it; `ages` are the days its competition
+    /// goes by.
+    fn of(rule: &SquadRule, ages: AgeDays) -> Option<Self> {
+        let condition = rule.condition.as_deref();
+        let limit = Self::read(rule.kind, rule.name.as_deref()?, rule.at_most(), rule.value, condition)?;
+        Some(limit.on(ages))
+    }
+
+    /// The limit with the days it goes by, for one that asks how old a player is.
+    fn on(self, ages: AgeDays) -> Self {
+        if self.whom.by_age() { Self { ages_on: ages.on, settled_by: ages.settled_by, ..self } } else { self }
     }
 
     fn read(kind: u16, name: &str, at_most: bool, value: i32, condition: Option<&str>) -> Option<Self> {
@@ -117,7 +202,9 @@ impl SquadLimit {
             return None;
         }
         let (whom, scope) = whom_and_scope(name)?;
-        Some(SquadLimit { kind, name: name.to_owned(), scope, at_most, value, whom })
+        let year_older = whom.by_age() && condition == Some(YEAR_OLDER);
+        let name = name.to_owned();
+        Some(SquadLimit { kind, name, scope, at_most, value, ages_on: None, year_older, settled_by: None, whom })
     }
 
     /// Whether the limit counts the player.
@@ -127,13 +214,26 @@ impl SquadLimit {
             // 1 and 5 are "15-21", 5 without his loans; 2 is "0-21", which the first two meet as well.
             rules.iter().any(|rule| matches!(rule, 1 | 5) || (*rule == 2 && !from_fifteen))
         };
+        let settled = self.settled_by.is_none_or(|by| passport.joined.is_none_or(|joined| joined <= by));
+        let years = u16::from(self.year_older && settled);
+        let age = passport.age_on(self.ages_on);
+        let over = |limit: u16| age.is_none_or(|his| his >= limit + years);
+        let under = |limit: u16| age.is_some_and(|his| his < limit + years);
         match self.whom {
             Whom::Foreign => passport.foreign,
-            Whom::ForeignOver(age) => passport.foreign && passport.age.is_none_or(|his| his > age),
+            Whom::ForeignOver(limit) => passport.foreign && over(limit),
+            Whom::Domestic => !passport.foreign,
+            Whom::DomesticUnder(limit) => !passport.foreign && under(limit),
+            Whom::Over(limit) => over(limit),
+            Whom::Under(limit) => under(limit),
             Whom::NonEuropean => !passport.european,
-            Whom::NonEuropeanFrom(age) => !passport.european && passport.age.is_none_or(|his| his >= age),
+            Whom::NonEuropeanFrom(limit) => !passport.european_but_cotonou && over(limit),
             Whom::Homegrown { club, from_fifteen } => homegrown(club, from_fifteen),
             Whom::NotHomegrown { club, from_fifteen } => !homegrown(club, from_fifteen),
+            Whom::HomegrownEither => homegrown(true, false) || homegrown(false, false),
+            Whom::Goalkeeper => passport.goalkeeper,
+            Whom::DomesticGoalkeeper => passport.goalkeeper && !passport.foreign,
+            Whom::Outfield => !passport.goalkeeper,
         }
     }
 }
@@ -155,9 +255,21 @@ fn whom_and_scope(name: &str) -> Option<(Whom, LimitScope)> {
         "all_foreign_players" | "international_players" => Whom::Foreign,
         "non_eec_players" => Whom::NonEuropean,
         "non_eec_players_except_u23" => Whom::NonEuropeanFrom(23),
+        "same_nation_players" => Whom::Domestic,
+        "homegrown_players_from_club_or_nation" => Whom::HomegrownEither,
+        "goalkeepers" => Whom::Goalkeeper,
+        "domestic_goalkeepers" => Whom::DomesticGoalkeeper,
+        "outfield_players" => Whom::Outfield,
         _ => {
-            if let Some(age) = base.strip_prefix("foreign_over_").and_then(|rest| rest.strip_suffix("_players")) {
-                Whom::ForeignOver(age.parse().ok()?)
+            let aged = |before: &str, after: &str| base.strip_prefix(before)?.strip_suffix(after)?.parse::<u16>().ok();
+            if let Some(age) = aged("foreign_over_", "_players") {
+                Whom::ForeignOver(age)
+            } else if let Some(age) = aged("under_", "_national_players") {
+                Whom::DomesticUnder(age)
+            } else if let Some(age) = aged("over_", "_players") {
+                Whom::Over(age)
+            } else if let Some(age) = aged("under_", "_players") {
+                Whom::Under(age)
             } else if let Some((from_fifteen, club)) = base.strip_prefix("homegrown_players_").and_then(trained) {
                 Whom::Homegrown { club, from_fifteen }
             } else {
@@ -186,9 +298,25 @@ fn trained(rest: &str) -> Option<(bool, bool)> {
 }
 
 impl SquadLimits {
-    /// The limits of the league whose rules these are, this season's.
+    /// The limits of the league whose rules these are that a signing is planned against, this season's.
     pub fn of(rules: &CompetitionRules) -> Self {
-        let limits = in_order(rules.current.iter().filter_map(SquadLimit::of));
+        let all = Self::all_of(rules);
+        let planned =
+            |limit: &SquadLimit| limit.whom.by_origin() || (limit.scope == LimitScope::Squad && !limit.whom.by_place());
+        SquadLimits { limits: all.limits.into_iter().filter(planned).collect(), ..all }
+    }
+
+    /// What the competition whose rules these are asks of a squad as it is registered, this season's: its limits on the
+    /// squad.
+    pub fn of_list(rules: &CompetitionRules) -> Self {
+        let all = Self::all_of(rules);
+        let limits = all.limits.into_iter().filter(|limit| limit.scope == LimitScope::Squad).collect();
+        SquadLimits { limits, ..all }
+    }
+
+    /// Its limits on a squad, a match squad and an eleven.
+    pub(crate) fn all_of(rules: &CompetitionRules) -> Self {
+        let limits = in_order(rules.current.iter().filter_map(|rule| SquadLimit::of(rule, rules.ages)));
         SquadLimits { nation_uid: rules.competition.nation_uid, limits }
     }
 
@@ -232,12 +360,17 @@ fn in_order(read: impl Iterator<Item = SquadLimit>) -> Vec<SquadLimit> {
 
 impl Session {
     /// What squad rules count of `player` in a league of the nation `nation` for the club `club`: his nationalities,
-    /// the second ones among them, and his trainings, read from his relations. In Türkiye a second nationality does
-    /// not count for one with a senior cap: he is tied to the nation he plays for.
+    /// the second ones among them, by what the nation's leagues take them for (see [`Session::league_terms`]), and his
+    /// trainings, read from his relations. A nation he needs no permit in counts as a nationality does. In Türkiye the
+    /// others do not count for one with a senior cap: he is tied to the nation he plays for.
     pub fn passport(&self, player: &PlayerSummary, nation: Option<u32>, club: u32) -> Passport {
         let relations = self.relations(player).unwrap_or_default();
-        let seconds: Vec<u32> =
-            relations.iter().filter(|tie| tie.tie == Tie::Nationality).map(|tie| tie.target_uid).collect();
+        let tied = nation == Some(TURKIYE) && player.nation_uid != nation && self.senior_caps(player) > 0;
+        let his = nations_counted(player.nation_uid, &relations, tied);
+        let terms = nation.map(|nation| self.league_terms(nation));
+        let any = |is: &dyn Fn(&LeagueTerms, u32) -> bool| {
+            terms.as_deref().is_some_and(|terms| his.iter().any(|&uid| is(terms, uid)))
+        };
         let rules = |tie: Tie, target: Option<u32>| -> Vec<u8> {
             relations
                 .iter()
@@ -245,14 +378,24 @@ impl Session {
                 .filter_map(|relation| relation.rule)
                 .collect()
         };
-        let capped = nation == Some(TURKIYE) && player.nation_uid != nation && self.senior_caps(player) > 0;
         Passport {
-            foreign: foreign(player.nation_uid, &seconds, nation, capped),
-            european: player.nation_uid.iter().chain(&seconds).any(|uid| EUROPEAN.contains(uid)),
+            // Nobody is foreign to a competition of no nation.
+            foreign: terms.is_some() && !any(&LeagueTerms::is_own),
+            european: any(&|terms, uid| terms.is_european(uid, true)),
+            european_but_cotonou: any(&|terms, uid| terms.is_european(uid, false)),
             nation_rules: rules(Tie::TrainedInNation, nation),
             club_rules: rules(Tie::TrainedAtClub, Some(club)),
             age: player.age,
+            born: player.date_of_birth,
+            joined: self.joined_club(player),
+            goalkeeper: player.position_ratings[0] >= GOALKEEPER_FROM,
         }
+    }
+
+    /// The day the player joined his club, the one he left his last club on; none where that cannot be read.
+    fn joined_club(&self, player: &PlayerSummary) -> Option<FmDate> {
+        let p = &self.layout.player;
+        self.date_at(player.address + p.at(p.left_last_club?, player.shift))
     }
 
     /// How often the player played for a nation's senior team; 0 where that cannot be read.
@@ -263,13 +406,11 @@ impl Session {
     }
 }
 
-/// Whether a player of the nation `first`, with the second nationalities `seconds`, is foreign in a league of
-/// `nation`; `capped` when his senior caps leave only the first to count.
-fn foreign(first: Option<u32>, seconds: &[u32], nation: Option<u32>, capped: bool) -> bool {
-    let Some(nation) = nation else {
-        return false;
-    };
-    first != Some(nation) && (capped || !seconds.contains(&nation))
+/// The nations a rule may count a player for: the first of his nationalities, `first`, the others among his
+/// `relations` and those he needs no permit in; the first alone when senior caps leave him `tied` to it.
+fn nations_counted(first: Option<u32>, relations: &[Relation], tied: bool) -> Vec<u32> {
+    let others = relations.iter().filter(|held| !tied && matches!(held.tie, Tie::Nationality | Tie::WorkPermit));
+    first.into_iter().chain(others.map(|held| held.target_uid)).collect()
 }
 
 #[cfg(test)]
@@ -277,12 +418,15 @@ mod tests {
     use super::*;
 
     fn limit(name: &str, at_most: bool, value: i32) -> SquadLimit {
-        let (whom, scope) = whom_and_scope(name).expect(name);
-        SquadLimit { kind: 1, name: name.to_owned(), scope, at_most, value, whom }
+        SquadLimit::read(1, name, at_most, value, None).expect(name)
+    }
+
+    fn day(number: i64) -> Option<FmDate> {
+        Some(FmDate::from_number(number).expect("a real day"))
     }
 
     fn passport(foreign: bool, european: bool, age: u16) -> Passport {
-        Passport { foreign, european, age: Some(age), ..Passport::default() }
+        Passport { foreign, european, european_but_cotonou: european, age: Some(age), ..Passport::default() }
     }
 
     #[test]
@@ -306,9 +450,14 @@ mod tests {
             read("non_homegrown_players_0_21_from_nation_in_match_squad"),
             Some((Whom::NotHomegrown { club: false, from_fifteen: false }, LimitScope::MatchSquad))
         );
+        assert_eq!(read("under_23_national_players_in_squad"), Some((Whom::DomesticUnder(23), LimitScope::Squad)));
+        assert_eq!(read("over_19_players_in_match_squad"), Some((Whom::Over(19), LimitScope::MatchSquad)));
+        assert_eq!(read("under_21_players_in_11"), Some((Whom::Under(21), LimitScope::Eleven)));
+        assert_eq!(read("domestic_goalkeepers_in_squad"), Some((Whom::DomesticGoalkeeper, LimitScope::Squad)));
+        assert_eq!(read("homegrown_players_from_club_or_nation"), Some((Whom::HomegrownEither, LimitScope::Squad)));
         for other in [
             "max_squad_size",
-            "goalkeepers_in_squad",
+            "over_21_outfield_players_in_match_squad",
             "all_foreign_players_on_bench",
             "all_foreign_players_except_asian_in_squad",
             "u23_homegrown_players_0_19_for_1_year_from_nation_in_match_squad",
@@ -319,16 +468,66 @@ mod tests {
     }
 
     #[test]
-    fn who_is_foreign() {
+    fn the_nations_a_player_counts_for() {
         const GERMANY: u32 = 771;
-        const ITALY: u32 = 776;
-        assert!(!foreign(Some(TURKIYE), &[], Some(TURKIYE), false));
-        assert!(foreign(Some(ITALY), &[], Some(TURKIYE), false));
-        // A second nationality counts, until senior caps tie him to the first.
-        assert!(!foreign(Some(GERMANY), &[TURKIYE], Some(TURKIYE), false));
-        assert!(foreign(Some(ITALY), &[TURKIYE], Some(TURKIYE), true));
-        // Nobody is foreign to a league of no nation.
-        assert!(!foreign(Some(ITALY), &[], None, false));
+        const ENGLAND: u32 = 765;
+        let held = |tie: Tie, target_uid: u32| Relation {
+            index: 0,
+            tie,
+            target: 0,
+            target_uid,
+            name: None,
+            rule: None,
+            days: None,
+        };
+        let relations =
+            [held(Tie::TrainedInNation, GERMANY), held(Tie::Nationality, TURKIYE), held(Tie::WorkPermit, ENGLAND)];
+        assert_eq!(nations_counted(Some(GERMANY), &relations, false), [GERMANY, TURKIYE, ENGLAND]);
+        // A second nationality counts until senior caps tie him to the first.
+        assert_eq!(nations_counted(Some(GERMANY), &relations, true), [GERMANY]);
+        assert_eq!(nations_counted(None, &[], false), [0; 0]);
+    }
+
+    #[test]
+    fn a_rule_with_an_age_counts_the_cotonou_nations() {
+        let all = limit("non_eec_players_in_squad", true, 8);
+        let but_the_young = limit("non_eec_players_except_u23_in_squad", true, 6);
+        let nigerian = |age: u16| Passport { european_but_cotonou: false, ..passport(true, true, age) };
+        assert!(!all.counts(&nigerian(25)) && but_the_young.counts(&nigerian(25)));
+        assert!(!but_the_young.counts(&nigerian(22)));
+        // One of the union counts in neither, one from elsewhere in both.
+        assert!(!all.counts(&passport(true, true, 25)) && !but_the_young.counts(&passport(true, true, 25)));
+        assert!(all.counts(&passport(true, false, 25)) && but_the_young.counts(&passport(true, false, 25)));
+    }
+
+    #[test]
+    fn ages_are_taken_on_the_leagues_own_day() {
+        // The Süper Lig of 2027/28: its rules' day is 1 January 2028, its first match on 15 August 2027.
+        let ages = AgeDays::new(day(20280101), day(20270815));
+        assert_eq!((ages.on, ages.settled_by), (day(20271231), day(20270516)));
+        let read =
+            |name: &str, condition: Option<&str>| SquadLimit::read(1, name, true, 6, condition).expect(name).on(ages);
+        let born = |born: i64, joined: i64| Passport {
+            foreign: true,
+            born: day(born),
+            joined: day(joined),
+            age: Some(23),
+            ..Passport::default()
+        };
+        // Over 24 is 24 or older on that day, whatever his age today.
+        let over = read("foreign_over_24_players_in_squad", None);
+        assert!(over.counts(&born(20031231, 20270701)) && !over.counts(&born(20040101, 20270701)));
+        // Under the condition, last season's players only from 25.
+        let kept = read("foreign_over_24_players_in_squad", Some("1yol"));
+        assert!(kept.year_older && kept.counts(&born(20031231, 20270701)));
+        assert!(!kept.counts(&born(20031231, 20270516)) && kept.counts(&born(20021231, 20270516)));
+        // Under 23 is not 23 yet, and only who is not foreign.
+        let young = read("under_23_national_players_in_squad", None);
+        let domestic = |at: i64| Passport { foreign: false, ..born(at, 20270701) };
+        assert!(young.counts(&domestic(20050101)) && !young.counts(&domestic(20041231)));
+        assert!(!young.counts(&born(20050101, 20270701)));
+        // One that asks for no age keeps no day.
+        assert_eq!(read("all_foreign_players_in_squad", None).ages_on, None);
     }
 
     #[test]
@@ -348,6 +547,36 @@ mod tests {
             assert_eq!(from_fifteen.counts(&trained(rules)), fifteen, "{rules:?}");
             assert_eq!(from_birth.counts(&trained(rules)), birth, "{rules:?}");
         }
+        let either = limit("homegrown_players_from_club_or_nation", false, 8);
+        assert!(either.counts(&trained(&[2])) && !either.counts(&trained(&[])));
+        assert!(either.counts(&Passport { club_rules: vec![1], ..Passport::default() }));
+    }
+
+    #[test]
+    fn goalkeepers_and_the_nations_own_players() {
+        let keeper = |foreign: bool| Passport { goalkeeper: true, ..passport(foreign, true, 25) };
+        let counts = |name: &str, passport: &Passport| limit(name, false, 2).counts(passport);
+        assert!(counts("goalkeepers_in_squad", &keeper(true)) && !counts("outfield_players_in_squad", &keeper(true)));
+        assert!(!counts("domestic_goalkeepers_in_squad", &keeper(true)));
+        assert!(counts("domestic_goalkeepers_in_squad", &keeper(false)));
+        assert!(!counts("domestic_goalkeepers_in_squad", &passport(false, true, 25)));
+        assert!(counts("same_nation_players_in_squad", &passport(false, true, 25)));
+        assert!(!counts("same_nation_players_in_squad", &passport(true, true, 25)));
+    }
+
+    #[test]
+    fn a_signing_is_planned_against_what_it_can_break() {
+        let mut rules = CompetitionRules::test(1, "League");
+        rules.current = vec![
+            SquadRule::test(1, "goalkeepers_in_squad", 5),
+            SquadRule::test(2, "over_19_players_in_match_squad", 5),
+            SquadRule::test(3, "over_23_players_in_squad", 5),
+            SquadRule::test(4, "all_foreign_players_in_match_squad", 5),
+        ];
+        let names = |limits: SquadLimits| limits.limits.into_iter().map(|limit| limit.name).collect::<Vec<_>>();
+        assert_eq!(names(SquadLimits::of(&rules)), ["over_23_players_in_squad", "all_foreign_players_in_match_squad"]);
+        assert_eq!(names(SquadLimits::of_list(&rules)), ["goalkeepers_in_squad", "over_23_players_in_squad"]);
+        assert_eq!(SquadLimits::all_of(&rules).limits.len(), 4);
     }
 
     #[test]

@@ -16,6 +16,15 @@ import {
   youthQuality,
 } from "./mockPlanner";
 import {
+  eligibility,
+  mockWindows,
+  permitOf,
+  permitsGiven,
+  setRegistered,
+  setWindow,
+  squadLists,
+} from "./mockRegistration";
+import {
   humanClub as managedClub,
   scoutingOpportunities,
   scoutingOverview,
@@ -589,6 +598,7 @@ function details(player: PlayerSummary): PlayerDetails {
     madeByGame: player.uid % 3 === 0,
     retires: retiresOf(player.uid),
     loan: loanOf(player),
+    permit: permitOf(player),
     lastClub: null,
     saleShares: mockSaleShares().filter((share) => share.playerUid === player.uid),
     // Drawn last, so that the values above come out as before.
@@ -833,6 +843,33 @@ function addTie(uid: number, kind: TieKind, target: number, rule?: number): Logg
   // As on Windows: a list without room is grown.
   const after = newTie(player, Math.max(0, ...ties.map((t) => t.index)) + 1, kind, target, rule);
   return logTie(player, null, after, [...ties, after]);
+}
+
+/** `give_work_permit`: gives a fixture player the work permit he lacks. */
+function giveWorkPermit(uid: number): LoggedChange {
+  const player = players.find((p) => p.uid === uid);
+  if (!player || permitOf(player) !== "lacks") {
+    throw notFound("player", uid);
+  }
+  permitsGiven.add(uid);
+  const change: LoggedChange = {
+    id: changes.length + 1,
+    at: Date.now(),
+    name: player.name,
+    entity: "player",
+    uid,
+    field: "permit",
+    old: 0,
+    new: 765,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+    tie: { from: null, to: { name: "England", rule: null } },
+  };
+  changes.push(change);
+  ruleUndo.set(change.id, () => void permitsGiven.delete(uid));
+  return change;
 }
 
 /** The fixture players whose bans were lifted through the editor, by UID, while the lifting is not undone. */
@@ -2758,7 +2795,7 @@ function undoChange(id: number): LoggedChange {
   }
   const ruleBack = ruleUndo.get(entry.id);
   if (ruleBack) {
-    // The real Undo writes the count back to the season's list and to the nation's rules.
+    // The real Undo writes the count (or the days) back to the season's list and to the nation's rules.
     ruleBack();
     entry.undoneAt = Date.now();
     return { ...entry };
@@ -5646,8 +5683,74 @@ const ruledCompetitions: CompetitionRules[] = [
   ruledCompetition(2000321669, "FIFA Intercontinental Cup", null, 0, [squadRule(165, "min_squad_size", 1, 23)], null),
 ];
 
-/** What puts a squad rule's count back, by the id of the change that set it. */
+/** What puts a squad rule's count, a registration or a window's days back, by the id of the change that set it. */
 const ruleUndo = new Map<number, () => void>();
+
+/** `register_players`: puts players on a list or takes them off it, as one batch. */
+function registerPlayers(club: number, kind: number, asked: { uid: number; registered: boolean }[]): MassReport {
+  const report: MassReport = { batch: 900 + changes.length, applied: 0, failed: [] };
+  for (const { uid, registered: wanted } of asked) {
+    const player = players.find((p) => p.uid === uid);
+    const competitions = setRegistered(players, club, kind, uid, wanted);
+    if (player === undefined || competitions === null) {
+      continue;
+    }
+    const change: LoggedChange = {
+      id: changes.length + 1,
+      at: Date.now(),
+      name: player.name,
+      entity: "player",
+      uid,
+      field: "registration",
+      old: Number(!wanted),
+      new: Number(wanted),
+      undoneAt: null,
+      earlier: false,
+      undoable: true,
+      batch: report.batch,
+      registration: { club: clubs.find((c) => c.uid === club)?.name ?? "", competitions },
+    };
+    changes.push(change);
+    ruleUndo.set(change.id, () => void setRegistered(players, club, kind, uid, !wanted));
+    report.applied++;
+  }
+  return report;
+}
+
+/** `set_transfer_window`: gives a window other days, for the season or for those after it too. */
+function setTransferWindow(uid: number, index: number, opens: number, closes: number, later: boolean) {
+  const [from, to] = [dateFromNumber(opens), dateFromNumber(closes)];
+  const set = from && to && setWindow(index, from, to, later, GAME_DATE);
+  if (!set) {
+    throw failure("window.days", "outside the season", { first: "2026-06-20", last: "2027-06-19" });
+  }
+  const competition = ruledCompetitions.find((c) => c.uid === uid);
+  const number = (date: FmDate | null) => date && numberFromDate(date);
+  const change: LoggedChange = {
+    id: changes.length + 1,
+    at: Date.now(),
+    name: competition?.name ?? "",
+    entity: "competition",
+    uid,
+    field: "window",
+    old: number(set.before.opens) ?? 0,
+    new: opens,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+    window: {
+      freeAgents: set.before.kind === "freeAgents",
+      from: { opens: number(set.before.opens), closes: number(set.before.closes) },
+      to: { opens, closes },
+      later,
+      nation: competition?.nation ?? null,
+    },
+  };
+  changes.push(change);
+  ruleUndo.set(change.id, set.back);
+  return { change, windows: mockWindows().windows };
+}
 
 /** The rules the mock's editor holds: of the competitions whose rules no record keeps. */
 let heldRules: HeldRule[] = [];
@@ -6623,6 +6726,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         arrangesSellOn: true,
         arrangesProfitShare: true,
         arrangesClauses: true,
+        registersSquads: true,
+        changesWindows: true,
         health: mockHealth(),
       };
       mockConnection = info;
@@ -6848,6 +6953,41 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return mockCompetitionSubstitutes() as T;
     case "set_competition_substitutes":
       return setMockCompetitionSubstitutes(Number(args?.uid), Number(args?.rule)) as T;
+    case "squad_lists": {
+      // The first time the editor reads the rules and the fixtures, which takes a few seconds.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const club = clubs.find((c) => c.uid === Number(args?.club));
+      if (club === undefined) {
+        throw failure("app.notFound", "no such club");
+      }
+      return (recordsAsked.has("nolists") ? { ...squadLists(players, club), lists: [] } : squadLists(players, club)) as T;
+    }
+    case "register_players":
+      return registerPlayers(
+        Number(args?.club),
+        Number(args?.kind),
+        args?.changes as { uid: number; registered: boolean }[],
+      ) as T;
+    case "player_eligibility": {
+      const player = players.find((p) => p.uid === Number(args?.uid));
+      const rules = ruledCompetitions.find((c) => c.uid === Number(args?.competition));
+      if (player === undefined || rules === undefined) {
+        throw failure("rule.notRead", "not read");
+      }
+      return eligibility(player, rules) as T;
+    }
+    case "give_work_permit":
+      return giveWorkPermit(Number(args?.uid)) as T;
+    case "transfer_windows":
+      return mockWindows() as T;
+    case "set_transfer_window":
+      return setTransferWindow(
+        Number(args?.competition),
+        Number(args?.index),
+        Number(args?.opens),
+        Number(args?.closes),
+        Boolean(args?.later),
+      ) as T;
     case "competition_rules":
       return (await mockCompetitionRules(Boolean(args?.again))) as T;
     case "set_competition_rules":

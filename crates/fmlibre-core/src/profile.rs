@@ -95,6 +95,8 @@ pub struct Layout {
     /// checked in.
     #[serde(default)]
     pub rules: Option<RulesLayout>,
+    /// The transfer windows; `None` in a layout they were not found for.
+    pub windows: Option<WindowsLayout>,
     /// The game's matches (see `fixtures.rs`); only in the layouts they have been checked in.
     #[serde(default)]
     pub fixture: Option<FixtureLayout>,
@@ -173,6 +175,10 @@ pub struct RulesLayout {
     pub competition_db: u64,
     pub competition_record: u64,
     pub competition_group: u64,
+    /// In it too, as dates: the day after the one its rules take a player's age on, and its season's first match. `None`
+    /// in a layout they were not found for.
+    pub competition_ages: Option<u64>,
+    pub competition_first_day: Option<u64>,
     /// In a `db::COMP`: the pointer back to that object.
     pub db_competition: u64,
     /// In a rule group: the pointer to its nation's rules as the game plays by them; and in those, the `(begin, end,
@@ -191,6 +197,11 @@ pub struct RulesLayout {
     pub registration_competition: u64,
     pub registration_key: u64,
     pub registration_most: u64,
+    /// In a set of fixture rules: the `u8` of the most players a squad may register for its competitions (99 for no
+    /// limit), and the `u8` of the game's number for the kind of registration, 255 for none (see `registration.rs`).
+    /// `None` in a layout they were not found for.
+    pub fixture_squad_most: Option<u64>,
+    pub fixture_squad_list: Option<u64>,
     /// A squad rule: its size, and in it the `u32` key of its condition (0 for none), the `u32` UID of the competition
     /// the condition names, the `i32` value, the `u16` kind and the `i8` that says which way it limits (-1 at most, 1
     /// at least).
@@ -206,6 +217,41 @@ pub struct RulesLayout {
     pub container_files: u64,
     /// The name of one kind of squad rule, by which the game's table of all of them is found in the plugin.
     pub kind_anchor: String,
+}
+
+/// How the game keeps the transfer windows a nation's clubs trade in (see `windows.rs` and
+/// docs/recon/fm27-transfer-windows.md): its rules as played point at them, and each window holds the days it opens and
+/// closes on.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindowsLayout {
+    /// In a nation's rules as the game plays by them: the pointer to its windows; and in what that leads to, the `(begin,
+    /// end, capacity)` of pointers to them, and the `u16` year this season began in.
+    pub nation_windows: u64,
+    pub list: u64,
+    pub season: u64,
+    /// In a window: its eight days, one after another, each of `day_size` bytes: a `u16` of days to count from another
+    /// day by (used where the day is 0), and the `u8` day of the month, the `u8` month and the `u8` that is 0 for the
+    /// season's first year and 1 for its second. The first and the fourth are the days this season's window opens and
+    /// closes on, the others those of the seasons to come.
+    pub days: u64,
+    pub day_size: u64,
+    pub day_count_from: u64,
+    pub day_of_month: u64,
+    pub day_month: u64,
+    pub day_year: u64,
+    /// The `i32` UID of the one competition it is for, -1 for any; its place in the nation's list of windows, a `u8` that
+    /// is 255 for one the game made itself; the `u8` kind (1 for transfers, 9 for players without a club); the `i8`
+    /// highest and lowest level of the divisions it is for, -1 for any.
+    pub competition: u64,
+    pub number: u64,
+    pub kind: u64,
+    pub highest_level: u64,
+    pub lowest_level: u64,
+    /// The `u16` first and last year of the seasons it is good for, 1900 for any.
+    pub first_year: u64,
+    pub last_year: u64,
+    pub size: u64,
 }
 
 /// How the game keeps its transfers and a move agreed for a later day (see `arranged.rs` and
@@ -281,6 +327,26 @@ pub struct TransfersLayout {
     /// How the game keeps a loan agreed for a later day; none where it has not been read.
     #[serde(default)]
     pub loan: Option<LoanOfferLayout>,
+    /// How the manager keeps the players' work permits; none where it has not been read.
+    #[serde(default)]
+    pub permits: Option<PermitLayout>,
+}
+
+/// The transfer manager's list of work permits, and a permit in it (see `work_permit.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PermitLayout {
+    /// In the manager: `(begin, end, capacity)` of pointers to the permits, in the order of their rows.
+    pub list: u64,
+    /// A permit's size, and in it: a pointer to the nation it is for, and the `u32` row of the player.
+    pub size: u64,
+    pub nation: u64,
+    pub row: u64,
+    /// The `u16` year it was given in, and the day where it holds for a year only (day 1 of 1900 for the others).
+    pub year: u64,
+    pub given: u64,
+    /// `u32`, in the player's person block: his row among the game's people, which a permit names him by.
+    pub player_row: u64,
 }
 
 /// What the record of how a transfer is paid holds besides its fee (see `payment.rs`): lists, each (begin, end,
@@ -1409,6 +1475,37 @@ impl ClubFinanceLayout {
 pub struct NationLayout {
     pub uid: u64,
     pub name: u64,
+    /// Whom its leagues take for their own and for Europeans. `None` in a layout those lists were not found for.
+    pub terms: Option<NationTermsLayout>,
+}
+
+/// Whom a nation's leagues take for a player of their own, and whom for a European (see `nation_terms.rs`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NationTermsLayout {
+    /// In a nation: the lists `(begin, end, capacity)` of pointers to the terms on which it takes someone for its own,
+    /// and for a European; the one of the agreements it is in; and the pointers to its continent and its region.
+    pub own: u64,
+    pub european: u64,
+    pub agreements: u64,
+    pub continent: u64,
+    pub region: u64,
+    /// An entry of a nation's list of agreements, which begins with the pointer to the agreement: its size, and the days
+    /// the nation is in it from and until. In the agreement: its `u32` UID.
+    pub agreement_size: u64,
+    pub agreement_from: u64,
+    pub agreement_until: u64,
+    pub agreement_uid: u64,
+    /// In a term, of which one is set: the pointer to a nation, to a continent, to the nation it leaves out, to a region
+    /// or to an agreement; then the days it holds from and until, and how much of it is read.
+    pub term_nation: u64,
+    pub term_continent: u64,
+    pub term_except: u64,
+    pub term_region: u64,
+    pub term_agreement: u64,
+    pub term_from: u64,
+    pub term_until: u64,
+    pub term_size: u64,
 }
 
 /// A city (`db::CITY`): its UID and name where a nation keeps them, and the nation it is in.
@@ -2002,8 +2099,9 @@ mod tests {
             payment_size: None,
             payment_next_sale: None,
             payment_profit: None,
-            // The Mac's lists have not been read yet.
+            // The Mac's lists have not been read yet, nor its work permits.
             payment: None,
+            permits: None,
             ..t.clone()
         };
         assert_eq!(shared(m), shared(w));

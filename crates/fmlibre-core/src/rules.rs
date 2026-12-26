@@ -35,8 +35,10 @@ use crate::date::FmDate;
 use crate::prize_money::Competition;
 use crate::profile::RulesLayout;
 use crate::records::{Records, Traits, Typed, key, key_text};
+use crate::registration::ListKind;
 use crate::rtti;
 use crate::session::Session;
+use crate::squad_limits::AgeDays;
 use crate::transfer::{MoveError, Patches};
 
 /// The most the editor writes as a rule's value, and the most a value may be for the editor to change it: the game's
@@ -222,6 +224,12 @@ pub struct CompetitionRules {
     /// The days its squads are registered by this season, where the game keeps such days for it (UEFA's): how many,
     /// and the most players a squad may register by each, where they all say the same.
     pub registration: Option<Registration>,
+    /// The kind of list its squads are registered in, and the most players one may have; none for a competition that
+    /// registers no squads, or where the layout does not tell.
+    pub squad_list: Option<ListKind>,
+    /// The days its rules go by where they ask how old a player is, this season's.
+    #[serde(skip)]
+    pub(crate) ages: AgeDays,
     /// Where that set of fixture rules is, and the one of the next season it points at.
     #[serde(skip)]
     set: u64,
@@ -230,6 +238,9 @@ pub struct CompetitionRules {
     /// Where the competition is as it is played, its object in the database and its rule group.
     #[serde(skip)]
     played: [u64; 3],
+    /// The container of the nation's teams whose records hold its rules, where one was found.
+    #[serde(skip)]
+    container: Option<u64>,
 }
 
 /// Where a competition's rules are in the game's memory: the competition as it is played, its object in the database,
@@ -243,7 +254,56 @@ pub struct RulePlaces {
     pub next_set: Option<u64>,
 }
 
+#[cfg(test)]
+impl SquadRule {
+    /// A rule for tests: one that allows at most `value`, nowhere in memory.
+    pub(crate) fn test(kind: u16, name: &str, value: i32) -> Self {
+        Self {
+            kind,
+            name: Some(name.to_owned()),
+            compare: -1,
+            value,
+            condition: None,
+            condition_competition: None,
+            source: None,
+            unsaved: false,
+            place: RulePlace { slot: 0, rule: 0, condition: 0, source: None },
+        }
+    }
+}
+
+#[cfg(test)]
 impl CompetitionRules {
+    /// A competition for tests: `uid` and `name` as given, with no rules and nowhere in memory.
+    pub(crate) fn test(uid: u32, name: &str) -> Self {
+        let name = name.to_owned();
+        Self {
+            competition: Competition { uid, name, short_name: None, nation_uid: None, nation: None },
+            level: None,
+            fixture_rules: 0,
+            season: None,
+            season_turn: None,
+            current: Vec::new(),
+            next: None,
+            shared_with: Vec::new(),
+            unsaved: false,
+            registration: None,
+            squad_list: None,
+            ages: AgeDays::default(),
+            set: 0,
+            next_set: None,
+            played: [0; 3],
+            container: None,
+        }
+    }
+}
+
+impl CompetitionRules {
+    /// The container of the nation's teams whose records hold the competition's rules, where one was found.
+    pub(crate) fn container(&self) -> Option<u64> {
+        self.container
+    }
+
     /// Where the competition's rules are in the game's memory: for the probe's `rules --where`.
     pub fn places(&self) -> RulePlaces {
         let [competition, db, group] = self.played;
@@ -409,6 +469,13 @@ pub enum RuleError {
     Gone {
         rule: u64,
     },
+    /// The days given a transfer window: it closes before it opens, or they are not between `first` and `last`.
+    WindowDays {
+        first: FmDate,
+        last: FmDate,
+    },
+    /// The nation's rules do not hold the transfer window where a change of its days has to be written.
+    WindowFixed,
     /// A write did not land, or memory no longer holds what was read.
     Write(MoveError),
     Memory(fmlibre_mem::Error),
@@ -433,6 +500,15 @@ impl fmt::Display for RuleError {
                 write!(f, "{value} is not between 0 and the {MOST_RULE_VALUE} the editor writes")
             }
             RuleError::Gone { rule } => write!(f, "the rule at {rule:#x} is not what it was"),
+            RuleError::WindowDays { first, last } => write!(
+                f,
+                "a transfer window opens before it closes, between {} and {}",
+                first.to_number(),
+                last.to_number()
+            ),
+            RuleError::WindowFixed => {
+                f.write_str("the nation's rules as a save keeps them do not hold this transfer window")
+            }
             RuleError::Write(err) => err.fmt(f),
             RuleError::Memory(err) => err.fmt(f),
         }
@@ -452,6 +528,8 @@ impl Coded for RuleError {
             RuleError::NotACount { .. } => "rule.notACount",
             RuleError::OutOfRange { .. } => "rule.outOfRange",
             RuleError::Gone { .. } => "rule.gone",
+            RuleError::WindowDays { .. } => "window.days",
+            RuleError::WindowFixed => "window.fixed",
             RuleError::Write(err) => err.code(),
             RuleError::Memory(err) => err.code(),
         }
@@ -469,7 +547,10 @@ impl Coded for RuleError {
             RuleError::Gone { rule } => vec![("address", format!("{rule:#x}"))],
             RuleError::Write(err) => err.params(),
             RuleError::Memory(err) => err.params(),
-            RuleError::NotInLayout | RuleError::NoSeason => Vec::new(),
+            RuleError::WindowDays { first, last } => {
+                vec![("first", first.to_number().to_string()), ("last", last.to_number().to_string())]
+            }
+            RuleError::NotInLayout | RuleError::NoSeason | RuleError::WindowFixed => Vec::new(),
         }
     }
 }
@@ -623,6 +704,7 @@ fn share_sets(found: &mut [CompetitionRules]) {
 /// and the record of each set of fixture rules, in the record the files make together and in each rule file's own.
 #[derive(Debug, Clone, Default)]
 struct NationRecords {
+    container: u64,
     competitions: Vec<u32>,
     turn: Option<(u8, u8)>,
     together: Vec<u64>,
@@ -776,9 +858,13 @@ impl Session {
                 days: days.len(),
                 most: days.iter().all(|day| day.most == first.most).then_some(first.most),
             });
+            let date = |at: Option<u64>| self.date_at(object + at?);
             found.push(CompetitionRules {
                 unsaved,
                 registration,
+                squad_list: self.list_kind(layout, set),
+                ages: AgeDays::new(date(layout.competition_ages), date(layout.competition_first_day)),
+                container: nation.as_ref().map(|nation| nation.container),
                 level: records.number(own, LEVEL).and_then(|level| i32::try_from(level).ok()),
                 fixture_rules: index,
                 season,
@@ -798,12 +884,17 @@ impl Session {
         Ok(found)
     }
 
+    /// Whether somebody has checked the squad rules on this build of the game (see `BuildProfile::squad_rules`).
+    pub(crate) fn squad_rules_checked(&self) -> bool {
+        self.profile.as_ref().is_some_and(|profile| profile.squad_rules)
+    }
+
     /// The competitions' squad rules, as [`Session::squad_rules`] reads them, for the app: on the builds whose profile
     /// says the rules were checked there, and when what was found reads as the game's. One pass over the game's memory,
     /// which takes a few seconds.
     pub fn checked_squad_rules(&self) -> Result<Vec<CompetitionRules>, RuleReadError> {
         let unavailable = |reason| Err(RuleReadError::Unavailable(reason));
-        if !self.profile.as_ref().is_some_and(|profile| profile.squad_rules) {
+        if !self.squad_rules_checked() {
             return unavailable(RuleUnavailable::Build);
         }
         let found = match self.squad_rules() {
@@ -1087,7 +1178,7 @@ impl Session {
 
     /// The pointers of the list whose `(begin, end)` is at `header`, no more than `most`; empty for a list with no
     /// buffer, `None` for what is no list.
-    fn pointers_at(&self, header: u64, most: u64) -> Option<Vec<u64>> {
+    pub(crate) fn pointers_at(&self, header: u64, most: u64) -> Option<Vec<u64>> {
         let pair = self.process.read_bytes(header, 16).ok()?;
         let begin = u64::from_le_bytes(pair[..8].try_into().expect("8 bytes"));
         let end = u64::from_le_bytes(pair[8..].try_into().expect("8 bytes"));
@@ -1157,6 +1248,7 @@ fn nation_records(records: &Records, layout: &RulesLayout, container: u64, natio
     let competitions =
         listed.into_iter().filter_map(|listed| competition_uid(records, records.record(listed, COMPETITION)?));
     Some(NationRecords {
+        container,
         competitions: competitions.collect(),
         turn,
         together: sets(together)?,
@@ -1433,6 +1525,9 @@ mod tests {
             next: Some(vec![rule(set + 0x200, set + 0x2000)]),
             unsaved: false,
             registration: None,
+            squad_list: None,
+            ages: AgeDays::default(),
+            container: None,
             shared_with: Vec::new(),
             set,
             next_set: None,
@@ -1499,6 +1594,9 @@ mod tests {
             next: None,
             unsaved: false,
             registration: None,
+            squad_list: None,
+            ages: AgeDays::default(),
+            container: None,
             shared_with: Vec::new(),
             set: 0,
             next_set: None,
@@ -1559,6 +1657,9 @@ mod tests {
             next: None,
             unsaved: false,
             registration: None,
+            squad_list: None,
+            ages: AgeDays::default(),
+            container: None,
             shared_with: Vec::new(),
             set: 0,
             next_set: None,
@@ -1656,6 +1757,9 @@ mod tests {
             next: None,
             unsaved,
             registration: None,
+            squad_list: None,
+            ages: AgeDays::default(),
+            container: None,
             shared_with: vec![1_301_396],
             set,
             next_set: None,

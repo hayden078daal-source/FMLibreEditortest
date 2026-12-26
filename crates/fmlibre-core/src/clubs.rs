@@ -68,6 +68,28 @@ pub struct ClubSummary {
     pub address: u64,
 }
 
+#[cfg(test)]
+impl ClubSummary {
+    /// A summary for tests: `uid` and `name` as given, and nothing else known (see `PlayerSummary::test`).
+    pub(crate) fn test(uid: u32, name: &str) -> Self {
+        Self {
+            uid,
+            name: name.to_owned(),
+            short_name: None,
+            women: false,
+            reputation: None,
+            founded: None,
+            nation: None,
+            nation_uid: None,
+            league: None,
+            league_uid: None,
+            league_nation: None,
+            colours: None,
+            address: 0,
+        }
+    }
+}
+
 impl Listed for ClubSummary {
     fn uid(&self) -> u32 {
         self.uid

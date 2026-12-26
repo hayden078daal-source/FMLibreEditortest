@@ -198,6 +198,10 @@ const errors: ErrorTexts = {
   "arrange.buyBackDays": (p) => `回购价格最早从 ${dayText(p.earliest)} 开始生效，并在之后的某一天结束。`,
   "arrange.competition": (p) => `游戏中没有 UID 为 ${p.uid} 的赛事。`,
   "move.tooMany": (p) => `一次最多可转会 ${p.most} 名球员。`,
+  "registration.tooMany": (p) => `一次最多可注册 ${p.most} 名球员。`,
+  "registration.notHere": () => "该球员已不在这家俱乐部效力。",
+  "window.days": (p) => `转会窗口必须在 ${dayText(p.first)} 至 ${dayText(p.last)} 之间开启和关闭。`,
+  "window.fixed": () => "该窗口由游戏自行决定，无法更改。",
   "loan.noModel": () => "游戏当前没有进行中的自有租借可供参照。请在游戏中过一天后再试。",
   "move.sellOn": () => "请输入 1 到 50 之间的百分比。",
   "move.sellOnLayout": () => "此游戏版本不支持下次出售分成。",
@@ -744,6 +748,9 @@ export const zhCN: Strings = {
     "loan.squad_status": "承诺上场时间（租借）",
     // A member of staff's job, which the change log keeps as a change of its code.
     "contract.job": "职位",
+    registration: "球员注册",
+    permit: "工作许可",
+    window: "转会窗口",
     // A player's ties, which the change log keeps as changes of the nation or club (see `ties`).
     "tie.nationality": "第二国籍",
     "tie.trainedInNation": "在该国家受训",
@@ -1802,6 +1809,9 @@ export const zhCN: Strings = {
       homegrownUnder: (age: number, fromAge: number, toAge: number) =>
         `${format(age)} 岁以下的本国培养球员（${format(fromAge)}–${format(toAge)} 岁期间培养）`,
     },
+    ageFrom: (age: number, day: string | null) => `${day === null ? "" : `截至 ${day} `}年满 ${format(age)} 岁`,
+    ageBelow: (age: number, day: string | null) => `${day === null ? "" : `截至 ${day} `}未满 ${format(age)} 岁`,
+    ageYearMore: "上赛季已在队的球员可大一岁",
     unnamedKind: (kind: number) => `类型 ${format(kind)} 的规则`,
     gameKey: (key: string) => `游戏中此规则的名称：${key}`,
     teamsFrom: (competition: string) => `来自${competition}的球队`,
@@ -1840,6 +1850,27 @@ export const zhCN: Strings = {
     ruleField: (season: string, rule: string) => `阵容规则，${season}：${rule}`,
     alsoFor: (count: number) =>
       count === 1 ? "同样适用于另 1 项使用相同规则的赛事" : `同样适用于另 ${format(count)} 项使用相同规则的赛事`,
+    windows: {
+      title: "转会窗口",
+      info:
+        "俱乐部会立即按新日期进行转会。截止日及相关新闻在重新载入存档后更新。这些窗口适用于该国这些级别的所有联赛。",
+      reading: "正在读取转会窗口…",
+      none: "游戏没有为该赛事的俱乐部设置单独的转会窗口。",
+      columns: { window: "窗口", current: "本赛季", next: "下赛季" },
+      kinds: { transfers: "转会", freeAgents: "仅限自由球员" },
+      open: "已开启",
+      unknown: "由游戏决定",
+      fixedTitle: "该窗口由游戏自行决定：无法更改",
+      change: "更改",
+      changeOf: (window: string) => `更改窗口 ${window}`,
+      opens: "开启",
+      closes: "关闭",
+      later: "之后的赛季同样适用",
+      save: "保存",
+      saving: "正在保存…",
+      cancel: "取消",
+      invalid: (first: string, last: string) => `需为 ${first} 至 ${last} 之间的两个日期，且前者早于后者。`,
+    },
   },
   app: {
     /** The small line under the name in the sidebar. */
@@ -2174,6 +2205,7 @@ export const zhCN: Strings = {
     swappedWith: (name: string) => `与 ${name} 互换`,
     /** Under a move that released a player of the new club to make room: that player. */
     released: (name: string) => `${name} 已解约`,
+    workPermit: (name: string) => `已为 ${name} 办理工作许可`,
     /** Under a transfer that had a fee: the amount, written out. */
     fee: (amount: string) => `转会费 ${amount}`,
     arranged: (date: string) => `游戏会在 ${date} 办理调动`,
@@ -2182,6 +2214,8 @@ export const zhCN: Strings = {
     changedMove: (date: string) => `已更改约定于 ${date} 的转会`,
     revised: (term: string, from: string, to: string) => `${term}：${from} → ${to}`,
     revisedTerms: { day: "日期", fee: "转会费", wage: "薪资", expires: "合同到期", clauses: "条款已更改" },
+    registered: "已注册",
+    notRegistered: "未注册",
     /** Under a recall from loan that took the loan's option to buy away, which its undo writes back. */
     optionRemoved: (amount: string) => `已移除买断选项（${amount}）`,
     /** What a heal changed, in the place of its values: `count` is how many injuries the player had. */
@@ -2931,6 +2965,11 @@ export const zhCN: Strings = {
     trainedAtClub: "在该俱乐部受训",
     /** A nation he needs no work permit in, as the game lets players of the EU who were in the UK before Brexit. */
     workPermit: "在以下国家无需工作许可：",
+    permit: "工作许可",
+    permitHas: "有",
+    permitLacks: "无：无法出场",
+    givePermit: "办理工作许可",
+    givePermitTitle: "与游戏在转会时办理的相同。游戏会在一天后显示。",
     none: "无",
     /** The game's names of its homegrown rules, by code; `rule` names one it has no name for here. */
     rules: {
@@ -2978,6 +3017,47 @@ export const zhCN: Strings = {
     cancel: "取消",
     working: "正在写入游戏…",
     close: "关闭",
+  },
+
+  registration: {
+    title: "球员注册",
+    openTitle: "随时为联赛和欧战注册球员",
+    reading: "正在读取赛事规则和赛程…需要几秒钟。",
+    none: "该俱乐部参加的赛事都不要求注册球员名单。",
+    infoLabel: "注册如何运作？",
+    info: "在游戏截止日期之后同样有效。游戏自己的页面会在一天后显示改动。年龄足够小、无需注册的球员不注册也能出场。",
+    lists: "名单",
+    registered: "已注册",
+    columns: { registered: "在名单中", player: "球员", position: "位置", age: "年龄", ability: "CA", counts: "计入" },
+    pick: (name: string) => `注册 ${name}`,
+    onLoan: "租入",
+    noPermit: "无工作许可",
+    full: "名单已满",
+    limitFull: (who: string) => `${who}：没有名额`,
+    placesFor: (who: string) => `剩余名额仅限：${who}`,
+    broken: "超出赛事限制，但仍可注册。",
+    save: "注册",
+    saveCount: (count: number) => `保存 ${format(count)} 项改动`,
+    saving: "正在写入游戏…",
+    undo: "撤销",
+    saved: (added: number, removed: number) =>
+      [added > 0 && `已注册 ${format(added)} 人`, removed > 0 && `已移出名单 ${format(removed)} 人`]
+        .filter(Boolean)
+        .join(" · "),
+    check: "查看在某项赛事中的资格…",
+    checkTitle: "该球员在赛事中的身份：是否算外援，以及计入哪些限制",
+    eligibility: "参赛资格",
+    competition: "赛事",
+    pickCompetition: "选择赛事",
+    foreign: (nation: string) => `在${nation}算外籍球员`,
+    notForeign: (nation: string) => `在${nation}不算外籍球员`,
+    european: "算欧盟球员",
+    notEuropean: "算非欧盟球员",
+    needsPermit: (nation: string) => `在${nation}需要工作许可`,
+    hasPermit: (nation: string) => `在${nation}有工作许可`,
+    noLimits: "该赛事没有此类限制。",
+    counts: "计入",
+    doesNotCount: "不计入",
   },
 
   /** Changing a contract's bonuses and clauses: the button under them in the profile, and the dialog it opens. */
