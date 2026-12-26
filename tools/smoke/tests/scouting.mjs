@@ -40,7 +40,9 @@ export async function run({ app, report, connection }) {
   for (const [group, sections] of Object.entries(GROUPS)) {
     await openSection(app, sections[0]);
     const tabs = await app.js(`[...document.querySelectorAll(".scout-sections [role=tab]")].map((t) => t.dataset.tab)`);
-    const expected = sections.length > 1 ? sections : [];
+    // The moves agreed for a later day only where the build's layout places them.
+    const shown = sections.filter((section) => section !== "agreed" || connection.arrangesTransfers);
+    const expected = shown.length > 1 ? shown : [];
     report.check(`the ${group} group has its sections`, tabs.join() === expected.join(), tabs.join(", ") || "one alone");
   }
 

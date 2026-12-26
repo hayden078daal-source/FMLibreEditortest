@@ -674,10 +674,16 @@ short_name = 0x48         # FM string pointer
 # The nation whose competition it is: a nation pointer (England for the Premier League; the United States for Major
 # League Soccer, which Toronto FC plays in). Read on the Mac (Steam build 26577676), whose layout is the same.
 nation = 0x60
-# Its place in the game's array, by which a transfer's or a contract's bonus names it: 7 the Premier League (UID 11), 637
-# the Champions League (UID 1301394). Read on Steam 27314995: 8,331 competitions, 0x1B0 bytes apart.
+# Its row in the game's table of them, by which a transfer's or a contract's bonus names it: 7 the Premier League (UID
+# 11), 637 the Champions League (UID 1301394). Read on Steam 27314995: 8,331 competitions.
 row = 0x08                # u32
-size = 0x1B0
+
+# The tables of the game's database (see crates/fmlibre-core/src/tables.rs): for each kind of record an object of a class
+# named after it, db::DATABASE_TABLE<db::COMP>, that a static of the plugin points at. Read on Steam 27314995, where the
+# 24 statics lie side by side (0x58D95C8 to 0x58D9680): awards, cities, clubs, competitions, languages, nations and so
+# on. The competitions lie in the order of their rows only in the first save the game loads.
+[database]
+table_records = 0x80      # pointer to the list (begin, end, capacity) of pointers to the records, by their rows
 
 # The prize money a competition's stages pay (#123: found by RootTourist on the Windows Steam build, checked by
 # Reckbeg on the Mac against the game's Competition Stages screens). A stage played as a league (a league, a league

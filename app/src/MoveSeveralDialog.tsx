@@ -9,7 +9,7 @@ import { ClubSearch } from "./ClubSearch";
 import { toPounds } from "./currency";
 import { dateFromNumber, makeMoves, numberFromIso, planMoves, undoBatch } from "./editing";
 import { currencySymbol, describeError, formatAmount, formatDate, formatMoney } from "./format";
-import { massEditText, moveText, scoutingText } from "./labels";
+import { changesText, massEditText, moveText, scoutingText } from "./labels";
 import { Problems } from "./MassEditDialog";
 import { ClubLine } from "./MoveDialog";
 import { inputClass, judgeFee, MAX_FEE_SHOWN } from "./moveTerms";
@@ -336,7 +336,7 @@ export function MoveSeveralDialog({ players, onClose }: MoveSeveralDialogProps) 
           <span className="move-foot-note">{done || when === "now" ? "" : text.undoNote}</span>
           {report !== null && report.applied > 0 && undone === null && (
             <button type="button" className="several-undo" disabled={busy !== null} onClick={() => void undo()}>
-              {busy === "undo" ? massEditText.undoing : massEditText.undo}
+              {busy === "undo" ? massEditText.undoing : changesText.undo}
             </button>
           )}
           {!done && (

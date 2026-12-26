@@ -4,6 +4,7 @@
 // Everything is undone before the end, and the game is not moved on: what it does on the day is checked in the game (see
 // docs/recon/fm27-transfer-offers.md).
 import { sleep } from "../lib/app.mjs";
+import { openSection } from "../lib/scouting.mjs";
 import { clubPlayers, topClubs } from "../lib/witness.mjs";
 
 export const name = "pending";
@@ -130,9 +131,7 @@ export async function run({ app, report }) {
     report.check("the undo agrees the move again", same(await rowOf(), row));
 
     // The same in the window.
-    await app.openTab("Scouting");
-    await app.waitFor(`document.querySelector("[data-tab=agreed]")`, "the Future transfers tab", 60000);
-    await app.click(`document.querySelector("[data-tab=agreed]")`, "Future transfers");
+    await openSection(app, "agreed");
     const line = `document.querySelector('.scout-agreed tr[data-uid="${player.uid}"]')`;
     await app.waitFor(line, "his row", 30000);
     await app.click(`document.querySelector('.scout-agreed [data-filter="editor"]')`, "Arranged here");
@@ -153,7 +152,8 @@ export async function run({ app, report }) {
     await app.click(`${dialog}.querySelector(".change-move-save")`, "Save changes");
     await app.waitFor(`!${dialog}`, "the dialog to close", 30000);
     const saved = await rowOf();
-    const lastChange = async () => (await app.must("change_log")).filter((c) => c.uid === player.uid && c.undoneAt == null).at(-1);
+    // The log lists the newest change first.
+    const lastChange = async () => (await app.must("change_log")).find((c) => c.uid === player.uid && c.undoneAt == null);
     const byWindow = await lastChange();
     undo.push(byWindow.id);
     report.check(

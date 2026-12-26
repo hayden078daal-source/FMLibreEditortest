@@ -67,6 +67,7 @@ mod stadium_name;
 mod staff;
 mod staff_move;
 mod substitutes;
+mod tables;
 mod tactical_areas;
 mod templates;
 mod text;

@@ -23,6 +23,12 @@ function nextDay(date) {
   return next.getUTCFullYear() * 10000 + (next.getUTCMonth() + 1) * 100 + next.getUTCDate();
 }
 
+/** Which day of its year `number` (a date as a number like 20280629) is, from 1. */
+function dayOfYear(number) {
+  const [year, month, day] = [Math.floor(number / 10000), Math.floor(number / 100) % 100, number % 100];
+  return (Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / 864e5 + 1;
+}
+
 /** The day after `number` (a date as a number like 20280629), as such a number. */
 function dayAfter(number) {
   return nextDay({ year: Math.floor(number / 10000), month: Math.floor(number / 100) % 100, day: number % 100 });
@@ -119,8 +125,8 @@ export async function run({ app, report, probe }) {
   const ends = player.contractExpires;
   const ownEnd = ends ? ends.year * 10000 + ends.month * 100 + ends.day : 0;
   report.check(
-    "the default last day is 29 June, or his contract's end when that comes first",
-    loan.until > tomorrow && (loan.until % 10000 === 629 || loan.until === ownEnd),
+    "the default last day is day 181 of a year (30 June, 29 June of a leap year), or his contract's end before that",
+    loan.until > tomorrow && (dayOfYear(loan.until) === 181 || loan.until === ownEnd),
     `${loan.until}, his contract ends ${ownEnd}`,
   );
   report.check(

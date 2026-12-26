@@ -169,8 +169,8 @@ game's own offers, and named by what the game keeps of each after the move (`db:
 - **Instalments** are paid on top of the fee, one plan per offer: 36 months yearly, 24 yearly or half-yearly, 12
   half-yearly. RootTourist's case: 31,859,970 over 24 months, which the game shows as "£32,000,000 over 2 Instalments
   (12 monthly)" in the bid and as £15.93M a payment after the move.
-- **The competition's place** is its number in the game's array of competitions (`db::COMP` `+0x08`, 0x1B0 bytes
-  apart), not its UID: 7 for the Premier League, 637 for the Champions League.
+- **The competition's place** is its number in the game's table of competitions (`db::COMP` `+0x08`; see "The
+  database's tables" in `fm27-object-pools.md`), not its UID: 7 for the Premier League, 637 for the Champions League.
 - **The mark** is 0 or 1 on an open or accepted offer and `0x7F` on a finished one (states 2 and 20). The amounts
   of RootTourist's bid with `0x7F` did not match its screen, so a finished offer's amounts may not be what was
   offered.
@@ -207,7 +207,9 @@ the end of a contract (offer kind 8, with no fee).
 
 Each is undone by writing the old bytes back, until the day. Checked on Steam 27314995: moves the editor arranged and
 the game's own, with the day, the fee, the wage and the clauses changed, were made on the new day on the new terms, and
-Nico Williams, called off, stayed at his club.
+Nico Williams, called off, stayed at his club. Michael Olise's to Barcelona, agreed with one set of clauses and given
+another before its day, left Barcelona with the new ones: 20 % of his next sale (`db::NEXT_SALE_PERCENTAGE_INFO`),
+£1,000,000 after 50 league appearances and a buy-back price of £150,000,000.
 
 ## Sell-on clauses
 

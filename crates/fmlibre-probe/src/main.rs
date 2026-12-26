@@ -155,7 +155,8 @@ enum Command {
     /// Run the checks the editor makes before it writes, and show what each found.
     Health,
     /// Have the game's own C runtime look over every block of the game's heap, to see whether something was written past
-    /// the end of one: damage there stops the game only later, wherever it next takes or lets go of the block.
+    /// the end of one: damage there stops the game only later, wherever it next takes or lets go of the block. What runs
+    /// past a small block it does not see (see docs/recon/fm27-transfers.md).
     HeapCheck,
     /// Print the report the app's Copy diagnostics copies for a bug report: the game and its build, where its data was
     /// found, and what the checks found. It holds no names or paths.

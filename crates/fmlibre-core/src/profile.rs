@@ -68,6 +68,9 @@ pub struct Layout {
     /// Who a reason to be unhappy is about (see `concerns.rs`); only in the layouts it has been checked in.
     #[serde(default)]
     pub concern: Option<ConcernLayout>,
+    /// The tables of the game's database (see `tables.rs`); only in the layouts they have been checked in.
+    #[serde(default)]
+    pub database: Option<DatabaseLayout>,
     /// A competition; only in the layouts it has been checked in.
     #[serde(default)]
     pub competition: Option<CompetitionLayout>,
@@ -535,12 +538,18 @@ pub struct CompetitionLayout {
     /// not placed it.
     #[serde(default)]
     pub nation: Option<u64>,
-    /// `u32`: its place in the game's array of competitions, by which bonuses name it (see `competitions.rs`), and the
-    /// bytes from one competition to the next there; unset where the layout has not placed them.
+    /// `u32`: its row in the game's table of competitions, by which bonuses name it (see `competitions.rs`); unset where
+    /// the layout has not placed it.
     #[serde(default)]
     pub row: Option<u64>,
-    #[serde(default)]
-    pub size: Option<u64>,
+}
+
+/// The tables of the game's database (see `tables.rs`), each an object of a class named after its records.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatabaseLayout {
+    /// In a table: a pointer to its list (begin, end, capacity) of pointers to the records, by their rows.
+    pub table_records: u64,
 }
 
 /// The prize money a competition's stages pay, which their settings hold (see `prize_money.rs`).
@@ -1933,7 +1942,7 @@ mod tests {
         assert!(windows.prize_money.is_some());
         assert_eq!(mac.prize_money, windows.prize_money);
         let competition = windows.competition.clone().expect("competitions");
-        assert_eq!(mac.competition, Some(CompetitionLayout { row: None, size: None, ..competition }));
+        assert_eq!(mac.competition, Some(CompetitionLayout { row: None, ..competition }));
         assert_eq!(mac.player.identity() - mac.player.person_block, mac.staff.identity() - mac.staff.person_block);
 
         // A nation's containers of national teams read alike; the nation keeps its pointers to them 8 bytes later on

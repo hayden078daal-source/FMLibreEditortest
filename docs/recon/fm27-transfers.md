@@ -290,7 +290,9 @@ and hands it out again for anything of the class. Seen on a player's list of off
 (24 bytes): once the save was loaded again its block held the three pointers of another list. So a block has to be as
 large as the class (32 bytes there, see `[heap]` in `layout.toml`), not as the list. Up to 0.6.2 the editor's were no
 larger than the list on Windows: what the game later puts in one can run past its end, and the game stops for a damaged
-heap (0xC0000374), days after the move was arranged. Probe `heap-check` has the C runtime look the whole heap over.
+heap (0xC0000374), days after the move was arranged. Probe `heap-check` has the C runtime look the whole heap over. It
+does not see what runs past the end of a small block: 8 bytes written over the header behind a payment record of 0xD0
+bytes went unnoticed, and the same behind a list of 6,248 bytes was found (and stopped the game, which is then lost).
 
 **The model's kind.** The bytes from `+0x84` on go with the kind of transfer: the offer's `+0x86` is 2 for a transfer
 with a fee, 8 for a free move at the end of a contract and 1 for most loans, as its entry's kind (`+0x41`) is 2, 7 or 1.
