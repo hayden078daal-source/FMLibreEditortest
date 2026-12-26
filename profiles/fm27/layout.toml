@@ -295,6 +295,45 @@ sports_science = 0x3F
 working_with_youngsters = 0x1C
 authority = 0x14
 
+# How a member of staff works (docs/recon/fm27-staff.md), read on Steam 27314995. The game's own code names each of
+# these bytes (0x301b490 the fields, 0x18b2da0 reads them; 0x301aa20 the ratings, by their place from 0x10 on), and its
+# profile shows the formations, the set pieces and the tendencies.
+[staff.style]
+coaching_focus = 0xE9     # u8: 0 none, 1 general, 2 goalkeeping, 3 fitness, 4 attacking, 5 defending, 6 tactical, 7 technical, 8 possession, 9 set pieces
+preferred_job = 0xDE      # u8: a contract's job code; 0 for none
+second_job = 0xE7         # u8
+formations = 0xDF         # 8 u8: the first, second, defensive and attacking formation with the ball, then without it
+set_pieces = 0xEE         # 7 u8, 0 to 2 (3 for none): delivery, posts, target, marking, attackers, defenders, line
+manager_traits = 0x42D    # 7 u8, 0..100, in the human manager's own block as `unsackable`: finances, discipline, loyalty, consistency, domestic players, hands on, media
+tendencies = 0xA8         # pointer to a list (begin, end, capacity) of 2-byte entries: what (u8) and how much (u8, 1..20)
+knowledge = 0xB0          # pointer to a list (begin, end, capacity) of pointers to 0x28-byte records, in the order of the uids of the national teams they point at
+
+# u8 ratings stored as shown, 1..20; the game's hidden ones
+[staff.style.ratings]
+attacking = 0x10
+directness = 0x13
+tempo = 0x28
+width = 0x29
+depth = 0x23              # the lower, the higher the defensive line
+pressing = 0x1A
+marking = 0x17            # low is zonal, high is man marking
+offside = 0x18
+sitting_back = 0x20
+free_roles = 0x15
+fluidity = 0x24
+flexibility = 0x25
+playmaker = 0x21
+substitutions = 0x22
+squad_rotation = 0x27
+buying_players = 0x1E
+business = 0x11
+resources = 0x1B
+interference = 0x16
+patience = 0x19
+mind_games = 0x1F
+hard_training = 0x26
+coaching_technique = 0x12
+
 # One current injury, from a player's list of them (see `injuries` above).
 [injury]
 kind = 0x08               # pointer to the kind of injury; its name, an FM string, is at kind+0x18

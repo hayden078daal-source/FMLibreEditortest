@@ -12,6 +12,7 @@ import { Report } from "./lib/report.mjs";
 import * as ability from "./tests/ability.mjs";
 import * as arrange from "./tests/arrange.mjs";
 import * as lend from "./tests/lend.mjs";
+import * as backroom from "./tests/backroom.mjs";
 import * as best from "./tests/best.mjs";
 import * as boost from "./tests/boost.mjs";
 import * as career from "./tests/career.mjs";
@@ -42,6 +43,7 @@ import * as people from "./tests/people.mjs";
 import * as planner from "./tests/planner.mjs";
 import * as prizes from "./tests/prizes.mjs";
 import * as prospects from "./tests/prospects.mjs";
+import * as style from "./tests/style.mjs";
 import * as substitutes from "./tests/substitutes.mjs";
 import * as progress from "./tests/progress.mjs";
 import * as recipes from "./tests/recipes.mjs";
@@ -66,11 +68,11 @@ import * as whatsnew from "./tests/whatsnew.mjs";
 
 /** In the order they run: the ones that only read first. */
 const TESTS = [
-  connect, home, dialog, palette, favourites, scouting, planner, prospects, watch, clubs, nationals, prizes, rules, registration, recipes, shape, whatsnew, progress,
+  connect, home, dialog, palette, favourites, scouting, planner, prospects, watch, clubs, nationals, prizes, rules, registration, backroom, recipes, shape, whatsnew, progress,
   ability, substitutes, timing,
   edit, history, mass, templates, changes, centre,
   contract, move, arrange, lend, pending, sign, medical, recipesapply, loan, stadium, names, staffnames, unsackable, ties, people,
-  staff, release, moveall, tactics, best, destroy, freeze, freezer, boost, development, career, unknown,
+  style, staff, release, moveall, tactics, best, destroy, freeze, freezer, boost, development, career, unknown,
 ];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");

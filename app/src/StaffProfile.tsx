@@ -7,6 +7,7 @@ import { describeError, formatDate, formatNumber, formatWage } from "./format";
 import { useClubColours } from "./clubColours";
 import { useKeptProfile } from "./kept";
 import {
+  choiceLabel,
   editText,
   fieldLabel,
   jobLabel,
@@ -14,6 +15,7 @@ import {
   profileText,
   STAFF_ATTRIBUTE_LABELS,
   staffListText,
+  staffStyleText,
   teamLabel,
   wageLabel,
   type StaffAttributeKey,
@@ -29,6 +31,7 @@ import { ProfileHistory } from "./ProfileHistory";
 import { panelIds, ProfileTabs, TabPanel, TabsPlaceholder, useChangedTabs, useSeenTabs } from "./ProfileTabs";
 import { releaseLabel, releaseNote, useReleaseDialog } from "./ReleaseDialog";
 import { COACHING, KNOWLEDGE, MEDICAL, MENTAL } from "./staffAttributes";
+import { StaffSkills, StylePanel } from "./StaffWork";
 import {
   attributeRow,
   Born,
@@ -39,6 +42,7 @@ import {
   personalityRows,
   ProfileFrame,
   RatingGroup,
+  RatingList,
   type RatingRow,
   ReputationBars,
   useProfileDetails,
@@ -118,10 +122,13 @@ export function StaffDialog({ member, version, onClose }: Omit<StaffProfileProps
   );
 }
 
-/** The tabs of the profile: a digest, the attributes, the contract, the rest of what they are, the editor's changes. */
-type StaffTab = "overview" | "attributes" | "contract" | "personal" | "history";
+/**
+ * The tabs of the profile: a digest, the attributes, how they work, the contract, the rest of what they are, the
+ * editor's changes.
+ */
+type StaffTab = "overview" | "attributes" | "tactics" | "contract" | "personal" | "history";
 
-const TABS: readonly StaffTab[] = ["overview", "attributes", "contract", "personal", "history"];
+const TABS: readonly StaffTab[] = ["overview", "attributes", "tactics", "contract", "personal", "history"];
 
 /** The tab the profile last shown was on, beside the staff list and as a dialog: the next one opens on it too. */
 const lastTab: Record<"list" | "dialog", StaffTab> = { list: "overview", dialog: "overview" };
@@ -129,13 +136,16 @@ const lastTab: Record<"list" | "dialog", StaffTab> = { list: "overview", dialog:
 /** The tab the field `field` is edited on; null for one of the head, which every tab shows. */
 function staffTabOf(field: string): StaffTab | null {
   const group = field.split(".")[0];
-  if (group === "attribute") {
+  if (group === "attribute" || group === "coaching_focus") {
     return "attributes";
+  }
+  if (["style", "formation", "set_piece", "manager"].includes(group)) {
+    return "tactics";
   }
   if (group === "contract" || field === "unsackable") {
     return "contract";
   }
-  if (["personality", "reputation", "job_interest", "coaching_licence"].includes(group)) {
+  if (["personality", "reputation", "job_interest", "coaching_licence", "preferred_job"].includes(group)) {
     return "personal";
   }
   return null;
@@ -165,6 +175,9 @@ export function StaffProfile({ member, version, onClose, modal }: StaffProfilePr
   const offered = useStaffRelease(info.job);
   // His club's colours, for the dynamic club theme.
   const colours = useClubColours(info.clubUid);
+  // The Tactics tab only where the editor can read how he works on this version of the game.
+  const works = details === undefined || details.style !== null;
+  const shownTab = works || tab !== "tactics" ? tab : "overview";
   const releasable = offered && !info.isHuman && info.club !== null;
   const vitals = [
     info.dateOfBirth && <Born dateOfBirth={info.dateOfBirth} age={info.age} />,
@@ -196,8 +209,8 @@ export function StaffProfile({ member, version, onClose, modal }: StaffProfilePr
       tabs={
         details ? (
           <ProfileTabs
-            tabs={TABS}
-            tab={tab}
+            tabs={works ? TABS : TABS.filter((one) => one !== "tactics")}
+            tab={shownTab}
             base={base}
             label={profileTabsText.staffTabsLabel}
             names={profileTabsText.tabs}
@@ -208,7 +221,7 @@ export function StaffProfile({ member, version, onClose, modal }: StaffProfilePr
           <TabsPlaceholder />
         )
       }
-      shownTab={tab}
+      shownTab={shownTab}
       loaded={loaded}
       onClose={onClose}
       editing={editing}
@@ -270,7 +283,7 @@ export function StaffProfile({ member, version, onClose, modal }: StaffProfilePr
           details={details}
           canChangeJob={editing.stage === "view" && !info.isHuman}
           version={version}
-          ids={(id) => panelIds(base, id, tab)}
+          ids={(id) => panelIds(base, id, shownTab)}
           seen={seen}
         />
       )}
@@ -313,17 +326,31 @@ interface StaffPanelsProps {
 /** The panels of the tabs, all in the page; the ones of the tabs not on show are hidden. */
 function StaffPanels({ details, canChangeJob, version, ids, seen }: StaffPanelsProps) {
   const held = useHeldRules("staff", details.uid, details);
+  const focus = details.isHuman ? undefined : details.style?.coachingFocus;
   return (
     <>
       <TabPanel ids={ids("overview")} className="profile-panel">
         <StaffDigest details={details} />
+        <StaffSkills details={details} />
       </TabPanel>
 
       <TabPanel ids={ids("attributes")} className="profile-panel">
         <AttributeActions entity="staff" details={details} />
         <HeldRulesContext.Provider value={held}>
           <div className="profile-columns">
-            <RatingGroup title={profileText.coaching} rows={attributeRows(details, COACHING)} />
+            <section className="profile-group">
+              <h3>{profileText.coaching}</h3>
+              <RatingList rows={attributeRows(details, COACHING)} />
+              {focus !== undefined && (
+                <dl className="stats">
+                  <Fact label={staffStyleText.focus}>
+                    <EditableValue field="coaching_focus" inFact>
+                      {choiceLabel("coaching_focus", focus)}
+                    </EditableValue>
+                  </Fact>
+                </dl>
+              )}
+            </section>
             <div className="profile-stack">
               <RatingGroup title={profileText.mental} rows={attributeRows(details, MENTAL)} />
               <RatingGroup title={profileText.medical} rows={attributeRows(details, MEDICAL)} />
@@ -332,6 +359,12 @@ function StaffPanels({ details, canChangeJob, version, ids, seen }: StaffPanelsP
           </div>
         </HeldRulesContext.Provider>
       </TabPanel>
+
+      {details.style && (
+        <TabPanel ids={ids("tactics")} className="profile-panel">
+          <StylePanel details={details} />
+        </TabPanel>
+      )}
 
       <TabPanel ids={ids("contract")} className="profile-panel">
         {details.contract ? (
@@ -359,8 +392,19 @@ function StaffPanels({ details, canChangeJob, version, ids, seen }: StaffPanelsP
         </div>
         {details.person && (
           <>
-            <PeopleGroup entity="staff" uid={details.uid} name={details.name} person={details.person} />
-            <JobsGroup entity="staff" person={details.person} />
+            <PeopleGroup
+              entity="staff"
+              uid={details.uid}
+              name={details.name}
+              person={details.person}
+              knowledge={details.knowledge ?? undefined}
+            />
+            <JobsGroup
+              entity="staff"
+              uid={details.uid}
+              person={details.person}
+              preferred={details.style?.preferredJobs}
+            />
           </>
         )}
       </TabPanel>

@@ -14,6 +14,7 @@ import { formatNumber } from "./format";
 import { intlLocale, strings } from "./i18n";
 import type { Strings } from "./i18n/en";
 import { ruleFieldLabel } from "./squadRules";
+import { FORMATIONS } from "./staffStyle";
 import type { CaptainRole, City, EditEntity, Nation, SubstitutionRule } from "./types";
 import { wagePeriod } from "./wagePeriod";
 
@@ -147,6 +148,7 @@ const CHOICE_NAMES = new Map<string, (code: number) => string>([
   ["game_importance", (code) => strings.national.settings.gameImportance[code] ?? formatNumber(code)],
   ["state_of_development", (code) => strings.national.settings.stateOfDevelopment[code] ?? formatNumber(code)],
   ["coaching_licence", licenceName],
+  ["coaching_focus", (code) => strings.staffStyle.focusNames[code] ?? formatNumber(code)],
   ["nation", (address) => NATION_NAMES.get(address) ?? editText.unknownNation],
   ["city_of_birth", (address) => CITY_NAMES.get(address) ?? editText.unknownCity],
 ]);
@@ -156,7 +158,20 @@ const CHOICE_NAMES = new Map<string, (code: number) => string>([
  * shows them as numbers. A code the game holds that the field does not offer is named the same way.
  */
 export function choiceLabel(key: string, code: number): string {
-  return CHOICE_NAMES.get(key)?.(code) ?? formatNumber(code);
+  const [group, name = ""] = key.split(".");
+  switch (group) {
+    // How a member of staff works: a code of nothing, or of nothing the game names, is none.
+    case "formation":
+      return FORMATIONS[code] ?? profileText.none;
+    case "preferred_job":
+      return code === 0 ? profileText.none : jobLabel(code);
+    case "set_piece": {
+      const choices: Readonly<Record<string, readonly string[]>> = staffStyleText.setPieceChoices;
+      return choices[name]?.[code] ?? profileText.none;
+    }
+    default:
+      return CHOICE_NAMES.get(key)?.(code) ?? formatNumber(code);
+  }
 }
 
 /**
@@ -178,6 +193,12 @@ export const staffListText = strings.staffList;
 
 /** The rows picked in the player and staff lists, and the menu of a row (see `ListBrowser`, `RowMenu`). */
 export const listRowsText = strings.listRows;
+
+/** How a member of staff works, how good he is at each training and job, and the nations he knows (see `StaffWork.tsx`). */
+export const staffStyleText = strings.staffStyle;
+
+/** Best staff, from a club's Staff tab (see `BackroomDialog`). */
+export const backroomText = strings.backroom;
 
 /** The club profile: what the player and staff panels do not have. */
 export const clubProfileText = strings.clubProfile;
@@ -368,6 +389,19 @@ export function fieldLabel(entity: EditEntity, key: string): string {
       return profileText.traitName(Number(name));
     case "job_interest":
       return peopleText.jobField(interestJobLabel(name));
+    case "style":
+      return staffStyleText.ratingField(labelIn(staffStyleText.ratings, name) ?? name);
+    case "formation": {
+      const out = name.endsWith("_out");
+      const place = labelIn(staffStyleText.formationPlaces, out ? name.slice(0, -"_out".length) : name);
+      return place === undefined ? key : staffStyleText.formationField(place, out);
+    }
+    case "set_piece":
+      return staffStyleText.setPieceField(labelIn(staffStyleText.setPieceNames, name) ?? name);
+    case "manager":
+      return staffStyleText.traitField(labelIn(staffStyleText.traitNames, name) ?? name);
+    case "tendency":
+      return staffStyleText.tendencyField(staffStyleText.tendencyNames[Number(name)] ?? name);
     case "promise":
       return peopleText.promises.field;
     case "position": {

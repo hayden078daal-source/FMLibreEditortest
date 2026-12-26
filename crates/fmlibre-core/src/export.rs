@@ -154,14 +154,16 @@ impl Session {
         out: &mut impl Write,
     ) -> io::Result<Exported> {
         let mut exported = Exported::default();
-        let details = staff.iter().filter_map(|member| match read_staff_details(&self.process, &self.layout, member) {
-            Ok(Some(details)) => {
-                exported.count += 1;
-                Some(details)
-            }
-            _ => {
-                exported.skipped += 1;
-                None
+        let details = staff.iter().filter_map(|member| {
+            match read_staff_details(&self.process, &self.plugin, &self.layout, member) {
+                Ok(Some(details)) => {
+                    exported.count += 1;
+                    Some(details)
+                }
+                _ => {
+                    exported.skipped += 1;
+                    None
+                }
             }
         });
         match format {
@@ -1271,25 +1273,19 @@ mod tests {
     /// A manager with a contract, and one out of work: no club, no contract.
     fn arteta() -> StaffDetails {
         let summary = StaffSummary {
-            uid: 2_000_073_164,
-            name: "Mikel Arteta".to_owned(),
             full_name: Some("Mikel Arteta Amatriain".to_owned()),
             date_of_birth: Some(FmDate { year: 1982, month: 3, day: 26 }),
             age: Some(44),
             nation: Some("Spain".to_owned()),
             nation_uid: Some(796),
-            nation_address: 0,
             club: Some("Arsenal".to_owned()),
             club_uid: Some(602),
             job: Some(16),
             current_ability: 160,
             potential_ability: 170,
-            is_human: false,
-            attributes: Vec::new(),
             contract_expires: Some(FmDate { year: 2027, month: 6, day: 30 }),
             woman: Some(false),
-            address: 0,
-            shift: 0,
+            ..StaffSummary::test(2_000_073_164, "Mikel Arteta")
         };
         let attributes = STAFF_ATTRIBUTE_GROUPS
             .iter()
@@ -1315,6 +1311,12 @@ mod tests {
             unsackable: None,
             retirement_known: false,
             retires: None,
+            coaching: BTreeMap::new(),
+            suits: Vec::new(),
+            style: None,
+            manager_traits: None,
+            tendencies: None,
+            knowledge: Vec::new(),
         }
     }
 

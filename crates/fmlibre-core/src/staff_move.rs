@@ -164,6 +164,8 @@ pub struct StaffPlan {
     pub to_club: u32,
     /// The job he has (0 for one signed), and the one he will have (0 for one released).
     pub job: (u8, u8),
+    /// Whether his contract will be with the club's first team; false for one released.
+    pub first_team: bool,
     /// Whether a department list he joins is grown into memory of the editor's own, its block having no room.
     pub grows: bool,
     /// For one signed, the contract the editor makes for him.
@@ -179,6 +181,7 @@ pub struct StaffChange {
     pub from_club: u32,
     pub to_club: u32,
     pub job: (u8, u8),
+    pub first_team: bool,
     /// Whether a department list was grown.
     pub grew: bool,
     patches: Vec<Patch>,
@@ -308,6 +311,7 @@ impl Session {
             from_club: holder.club_uid,
             to_club: club.uid,
             job: (holder.job, job),
+            first_team: true,
             grows: !grow.is_empty(),
             contract: None,
             patches: patches.0,
@@ -389,6 +393,7 @@ impl Session {
             from_club: holder.club_uid,
             to_club: holder.club_uid,
             job: (holder.job, job),
+            first_team: target == self.senior_team(holder.club, holder.club_uid)?.0,
             grows: !grow.is_empty(),
             contract: None,
             patches: patches.0,
@@ -461,6 +466,7 @@ impl Session {
             from_club: 0,
             to_club: club.uid,
             job: (0, job),
+            first_team: true,
             grows: !grow.is_empty(),
             contract: Some(made),
             patches: patches.0,
@@ -487,6 +493,7 @@ impl Session {
             from_club: holder.club_uid,
             to_club: 0,
             job: (holder.job, 0),
+            first_team: false,
             grows: false,
             contract: None,
             patches: patches.0,
@@ -500,8 +507,8 @@ impl Session {
         let mut patches = plan.grow.iter().map(|growth| self.grown_list(growth)).collect::<Result<Vec<_>, _>>()?;
         patches.extend(plan.patches.iter().cloned());
         self.apply_patches(&patches)?;
-        let StaffPlan { member, from_club, to_club, job, grows, .. } = *plan;
-        Ok(StaffChange { member, from_club, to_club, job, grew: grows, patches })
+        let StaffPlan { member, from_club, to_club, job, first_team, grows, .. } = *plan;
+        Ok(StaffChange { member, from_club, to_club, job, first_team, grew: grows, patches })
     }
 
     /// Puts the member of staff back as he was, provided memory still holds everything the change wrote: for one
@@ -990,27 +997,8 @@ mod tests {
         session.put_pointer(contract + c.senior_team, senior);
         session.put(contract + c.job, &[2]);
         session.put(contract + c.wage, &1234u32.to_le_bytes());
-        let member = StaffSummary {
-            uid: 2,
-            name: "Coach".into(),
-            full_name: None,
-            date_of_birth: None,
-            age: None,
-            nation: None,
-            nation_uid: None,
-            nation_address: 0,
-            club: None,
-            club_uid: Some(1),
-            job: Some(2),
-            current_ability: 0,
-            potential_ability: 0,
-            is_human: false,
-            attributes: Vec::new(),
-            contract_expires: None,
-            woman: None,
-            address: object,
-            shift: 0,
-        };
+        let member =
+            StaffSummary { club_uid: Some(1), job: Some(2), address: object, ..StaffSummary::test(2, "Coach") };
         let read = |address| session.process.read_u64(address).expect("test memory");
         let record = || session.process.read_bytes(contract, c.end() as usize).expect("contract");
         let before = record();
@@ -1034,6 +1022,7 @@ mod tests {
                 from_club: plan.from_club,
                 to_club: plan.to_club,
                 job: plan.job,
+                first_team: plan.first_team,
                 grew: plan.grows,
                 patches: plan.patches,
             }

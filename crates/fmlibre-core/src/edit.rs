@@ -18,7 +18,7 @@ use crate::health::Lock;
 use crate::mass::MOST_YEARS;
 use crate::people::{COACHING_LICENCE, LOWEST_LICENCE};
 use crate::players::{PLAYABLE_RATING, PlayerSummary};
-use crate::profile::{Layout, StadiumLayout};
+use crate::profile::{Layout, StadiumLayout, StaffStyleLayout};
 use crate::session::Session;
 use crate::staff::StaffSummary;
 
@@ -690,7 +690,49 @@ fn staff_fields(layout: &Layout) -> Vec<Field> {
         );
     }
     out.extend(career_fields(layout, Entity::Staff, s.person_block));
+    out.extend(s.style.iter().flat_map(style_fields));
     out.into_iter().map(|f| f.in_person_block(s.person_block)).collect()
+}
+
+/// How a member of staff works (see `staff_style.rs`): one member at a time. The first four formations are those with
+/// the ball, and a human manager's traits are in his own block.
+fn style_fields(style: &StaffStyleLayout) -> Vec<Field> {
+    let byte = |key: String, offset: u64, range: RangeInclusive<i64>| {
+        Field::new(Entity::Staff, key, offset, Kind::U8, range).single()
+    };
+    let ratings = crate::STYLE_GROUPS.iter().flat_map(|(_, keys)| keys.iter()).filter_map(|key| {
+        let offset = *style.ratings.get(*key)?;
+        Some(byte(format!("style.{key}"), offset, 1..=20).plausible(0..=20))
+    });
+    let focus: Vec<i64> = (0..=i64::from(crate::MOST_FOCUS)).collect();
+    let jobs = crate::PREFERRED_JOBS.map(i64::from);
+    // A code past the lists, such as a player-manager's, is one the game holds: it is read, not offered.
+    let job = |key: &str, offset: u64| byte(key.to_owned(), offset, 0..=100).choices(&jobs);
+    let formations = crate::PREFERRED_FORMATIONS.iter().enumerate().map(|(place, key)| {
+        byte(format!("formation.{key}"), style.formations + place as u64, 1..=0x45)
+            .plausible(0..=0x45)
+            .choices(crate::staff_style::formation_codes(place))
+    });
+    let set_pieces = crate::SET_PIECES.iter().enumerate().map(|(place, key)| {
+        byte(format!("set_piece.{key}"), style.set_pieces + place as u64, 0..=2)
+            .plausible(0..=3)
+            .choices(crate::staff_style::set_piece_codes(place))
+    });
+    let traits = crate::MANAGER_TRAITS.iter().enumerate().map(|(place, key)| {
+        byte(format!("manager.{key}"), style.manager_traits + place as u64, 1..=100)
+            .plausible(0..=100)
+            .in_record(Place::Human)
+    });
+    ratings
+        .chain([
+            byte("coaching_focus".to_owned(), style.coaching_focus, 0..=i64::from(crate::MOST_FOCUS)).choices(&focus),
+            job("preferred_job.first", style.preferred_job),
+            job("preferred_job.second", style.second_job),
+        ])
+        .chain(formations)
+        .chain(set_pieces)
+        .chain(traits)
+        .collect()
 }
 
 fn club_fields(layout: &Layout) -> Vec<Field> {
@@ -847,6 +889,9 @@ impl StaffSummary {
             "current_ability" => self.current_ability = value as u16,
             "potential_ability" => self.potential_ability = value as i16,
             "contract.expires" => self.contract_expires = FmDate::from_number(value),
+            "contract.wage" => self.wage = Some(value as i32),
+            "preferred_job.first" => self.preferred_jobs[0] = value as u8,
+            "preferred_job.second" => self.preferred_jobs[1] = value as u8,
             // The age follows from the game's date, which the caller has (see `note_birth`).
             "date_of_birth" => self.date_of_birth = FmDate::from_number(value),
             "nation" => self.nation_address = value as u64,
@@ -2045,7 +2090,27 @@ mod tests {
         let staff = fields(&layout, Entity::Staff);
         let staff_attributes = layout.staff.attributes.len() + layout.staff.ratings.len();
         let unsackable = usize::from(layout.staff.unsackable.is_some());
-        assert_eq!(staff.len(), 7 + staff_attributes + PERSONALITY.len() + 2 + unsackable + career);
+        // How he works: his ratings, his focus and two jobs, eight formations, seven wishes for set pieces, and a human
+        // manager's seven traits.
+        let style = layout.staff.style.as_ref().map_or(0, |style| style.ratings.len() + 3 + 8 + 7 + 7);
+        assert_eq!(staff.len(), 7 + staff_attributes + PERSONALITY.len() + 2 + unsackable + career + style);
+        if let Some(style) = &layout.staff.style {
+            assert!(style.ratings.keys().all(|name| {
+                let rating = key(&staff, &format!("style.{name}"));
+                rating.place == Place::Object && !rating.mass && !rating.shifted && rating.takes(20) && !rating.takes(0)
+            }));
+            // Each formation at its place, from those the game's staff prefer there.
+            let (first, last) = (key(&staff, "formation.first"), key(&staff, "formation.attacking_out"));
+            assert_eq!((first.offset, last.offset), (style.formations, style.formations + 7));
+            assert!(first.takes(0x1C) && !first.takes(0x21) && last.takes(0x21) && !last.takes(0x1C) && !last.takes(0));
+            assert!(first.is_plausible(0) && first.is_plausible(0x44));
+            // No wish is 3 for a set piece, and 2 for the delivery, which has two.
+            let (delivery, line) = (key(&staff, "set_piece.delivery"), key(&staff, "set_piece.line"));
+            assert!(delivery.takes(1) && !delivery.takes(2) && line.takes(2) && !line.takes(3) && line.is_plausible(3));
+            assert!(key(&staff, "preferred_job.second").takes(0) && !key(&staff, "preferred_job.first").takes(17));
+            let media = key(&staff, "manager.media");
+            assert!(media.place == Place::Human && media.offset == style.manager_traits + 6 && !media.shifted);
+        }
         if let Some(offset) = layout.staff.unsackable {
             // In the human manager's own block, which his shift does not move: one bit of its byte, one manager at a time.
             let field = key(&staff, UNSACKABLE);
@@ -2164,25 +2229,14 @@ mod tests {
 
         let today = Some(FmDate { year: 2026, month: 12, day: 7 });
         let mut member = StaffSummary {
-            uid: 2,
-            name: "B".to_owned(),
-            full_name: None,
             date_of_birth: Some(FmDate { year: 1958, month: 3, day: 4 }),
             age: Some(68),
-            nation: None,
-            nation_uid: None,
-            nation_address: 0,
-            club: None,
-            club_uid: None,
-            job: None,
             current_ability: 100,
             potential_ability: 120,
             is_human: true,
             attributes: vec![10; crate::STAFF_ATTRIBUTE_GROUPS.iter().map(|(_, keys)| keys.len()).sum()],
-            contract_expires: None,
-            woman: None,
-            address: 0,
             shift: 0x340,
+            ..StaffSummary::test(2, "B")
         };
         // Born on the game's date 40 years before: 40 that day.
         member.note_change("date_of_birth", 19861207);

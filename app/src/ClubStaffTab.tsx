@@ -2,26 +2,45 @@
 // after a dialog that asks first. Release all releases every one of them the editor can release: each leaves the club
 // at once with no contract, as the game's own staff without a club. Move all moves every one it can to the club picked
 // in its dialog, in the same job and on the same contract. You and the board stay, as do those the club holds in
-// another way. Each is logged as one batch, which Undo here, or in the Changes view, takes back. Mass edit beside them
+// another way. Best staff finds the best people the club can have for a wage bill, and signs those picked in its
+// dialog. Each is logged as one batch, which Undo here, or in the Changes view, takes back. Mass edit beside them
 // changes fields of the whole staff in the mass-edit dialog of the lists. A name opens that member of staff's profile
 // over the tab, which stays as it was behind it.
 
 import { useContext, useEffect, useId, useRef, useState, type MouseEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Ability } from "./Ability";
+import { BackroomDialog } from "./BackroomDialog";
 import { ClubSearch } from "./ClubSearch";
-import { changeLog, clubStaff, moveClubStaff, planClubStaffMove, releaseClubStaff, undoBatch } from "./editing";
+import {
+  buildBackroom,
+  changeLog,
+  clubStaff,
+  moveClubStaff,
+  planClubStaffMove,
+  releaseClubStaff,
+  undoBatch,
+} from "./editing";
 import { describeError } from "./format";
 import { intlLocale } from "./i18n";
 import { InfoTip } from "./InfoTip";
-import { appText, clubStaffText as text, jobLabel, massEditText, moveText, profileText, staffListText } from "./labels";
+import {
+  appText,
+  backroomText,
+  clubStaffText as text,
+  jobLabel,
+  massEditText,
+  moveText,
+  profileText,
+  staffListText,
+} from "./labels";
 import { MassEditDialog, type MassScope } from "./MassEditDialog";
 import { undoFailureLines } from "./massDraft";
 import { ClubLine } from "./MoveDialog";
 import type { Loaded, PanelIds } from "./ProfileParts";
 import { SkeletonRows } from "./Skeleton";
 import { HumanBadge, StaffDialog } from "./StaffProfile";
-import type { BatchUndo, ClubStaffRow, ClubSummary, Failure, MassReport } from "./types";
+import type { BackroomChange, BatchUndo, ClubStaffRow, ClubSummary, Failure, MassReport } from "./types";
 import { useModal } from "./useModal";
 import { askToLeave, EditorContext } from "./useProfileEditing";
 
@@ -143,7 +162,7 @@ function refusalLines(failed: MassReport["failed"]): string[] {
 }
 
 /** The dialog open over the tab, if any, by the button that opened it. */
-type Asking = "release" | "move" | "mass" | null;
+type Asking = "best" | "release" | "move" | "mass" | null;
 
 interface ClubStaffTabProps {
   club: Club;
@@ -153,7 +172,7 @@ interface ClubStaffTabProps {
   panel?: PanelIds;
 }
 
-/** The staff of the club, with Release all staff, Move all staff and Mass edit above them. */
+/** The staff of the club, with Best staff, Release all staff, Move all staff and Mass edit above them. */
 export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
   const { editable, onEdited, readOnlyNote } = useContext(EditorContext);
   const loaded = useClubStaff(club.uid, version);
@@ -169,6 +188,7 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
   const wasShown = useRef(false);
   const alive = useRef(true);
   const resultBox = useRef<HTMLDivElement>(null);
+  const bestButton = useRef<HTMLButtonElement>(null);
   const releaseButton = useRef<HTMLButtonElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
   const massButton = useRef<HTMLButtonElement>(null);
@@ -197,7 +217,8 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
   // Once a dialog is gone, focus goes back to the button that opened it.
   useEffect(() => {
     if (wasAsking.current !== null && asking === null) {
-      ({ release: releaseButton, move: moveButton, mass: massButton })[wasAsking.current].current?.focus();
+      const buttons = { best: bestButton, release: releaseButton, move: moveButton, mass: massButton };
+      buttons[wasAsking.current].current?.focus();
     }
     wasAsking.current = asking;
   }, [asking]);
@@ -269,6 +290,18 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
         problems: refusalLines(report.failed),
         undo: report.applied > 0 ? () => undoBatch(report.batch) : null,
         undoTitle: text.undoMoveTitle,
+      };
+    });
+
+  const buildBest = (changes: BackroomChange[]) =>
+    write(async () => {
+      const report = await buildBackroom(club.uid, changes);
+      return {
+        message: backroomText.done(report.applied),
+        failed: false,
+        problems: refusalLines(report.failed),
+        undo: report.applied > 0 ? () => undoBatch(report.batch) : null,
+        undoTitle: backroomText.undoTitle,
       };
     });
 
@@ -344,6 +377,19 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
 
           <div className="squad-actions">
             <div className="squad-buttons" role="group" aria-label={text.actionsLabel}>
+              <button
+                ref={bestButton}
+                type="button"
+                className="squad-action"
+                disabled={!editable}
+                aria-disabled={busy || undefined}
+                aria-busy={busy || undefined}
+                aria-haspopup="dialog"
+                data-tip={editable ? backroomText.buttonTitle : readOnlyNote}
+                onClick={() => !busy && setAsking("best")}
+              >
+                {backroomText.button}
+              </button>
               <button
                 ref={releaseButton}
                 type="button"
@@ -422,6 +468,16 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
         </>
       )}
 
+      {asking === "best" && (
+        <BackroomDialog
+          club={club}
+          onApply={async (changes) => {
+            await buildBest(changes);
+            setAsking(null);
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
       {asking === "release" && (
         <ReleaseAllDialog
           club={club}

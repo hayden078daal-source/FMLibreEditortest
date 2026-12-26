@@ -197,6 +197,8 @@ const errors: ErrorTexts = {
   "relation.bond": () => "Give a strength from 1 to 100, and a reason for one he likes.",
   "relation.gone": () => "He no longer has this relationship; reload the data and try again.",
   "language.unknown": () => "The game has no such language.",
+  "tendency.unknown": () => "The game has no such tendency, or not at that strength.",
+  "knowledge.unknown": () => "Nobody can know this nation, or not that well.",
   "language.native": () => "This is his native language: how well he speaks it cannot be changed.",
   "promise.gone": () => "The game no longer holds this promise; reload the data and try again.",
   "promise.held": () => "The game also holds this promise somewhere the editor does not know, so it was left alone.",
@@ -664,6 +666,11 @@ export const en = {
     language: "Language",
     "international.retired": "Retired from international football",
     coaching_licence: "Coaching licence",
+    // How a member of staff works, and the nations he knows (see `staffStyle`).
+    coaching_focus: "Coaching focus",
+    "preferred_job.first": "Preferred job",
+    "preferred_job.second": "Second preferred job",
+    knowledge: "Knowledge of a nation",
     // A move to another club, which the change log keeps as a change of the player's club.
     club: "Club",
     // Healing a player, which the change log keeps as a change of his injuries.
@@ -3384,6 +3391,8 @@ export const en = {
 
     // The button under the group, and the dialog it opens
     changeTitle: "Change whom he likes and dislikes, and what he speaks",
+    /** The same for a member of staff, whose nations are in the dialog too. */
+    changeStaffTitle: "Change whom he likes and dislikes, what he speaks and which nations he knows",
     clubs: "Clubs",
     people: "People",
     /** The choices of a club or person: the reasons he likes one, under this heading, and that he does not. */
@@ -3413,6 +3422,10 @@ export const en = {
     // The jobs he would like, beside his coaching licence
     jobs: "Interest in jobs",
     noJobs: "The game gives a player his plans at about 29",
+    /** The button that readies a player for coaching, what it does, and that there is nothing left to do. */
+    prepare: "Prepare for coaching",
+    prepareTitle: "As keen as can be on managing and coaching, with the best coaching licence",
+    prepared: "Ready for a coaching career",
     /** In the change log: the interest in one job. */
     jobField: (job: string) => `Interest in jobs: ${job}`,
     /** The coaching licences, by the game's code; 0 for none. */
@@ -5884,11 +5897,278 @@ export const en = {
   },
 
   /**
+   * How a member of staff works, on the Tactics tab of his profile and beside his other ratings: the football he plays
+   * and how he runs a team, the formations he prefers, his set pieces, and what he tends to do; how good he is at each
+   * kind of training and each job; and the nations he knows. In the game's own words. The ratings run from 1 to 20.
+   */
+  staffStyle: {
+    playing: "Playing style",
+    running: "Running the team",
+    board: "Running a club",
+    /** One of the ratings in the change log. */
+    ratingField: (name: string) => `Style: ${name}`,
+    ratings: {
+      attacking: "Attacking",
+      directness: "Directness",
+      tempo: "Tempo",
+      width: "Width",
+      pressing: "Pressing",
+      depth: "Depth",
+      offside: "Offside Trap",
+      marking: "Marking",
+      sitting_back: "Sitting Back",
+      free_roles: "Free Roles",
+      fluidity: "Fluidity",
+      flexibility: "Flexibility",
+      playmaker: "Use of Playmaker",
+      squad_rotation: "Squad Rotation",
+      substitutions: "Substitutions",
+      buying_players: "Buying Players",
+      hard_training: "Hardness of Training",
+      mind_games: "Mind Games",
+      coaching_technique: "Coaching Technique",
+      business: "Business",
+      resources: "Resources",
+      patience: "Patience",
+      interference: "Interference",
+    },
+    /** What the two that say it least by their names mean, on hover. */
+    depthNote: "The lower the value, the higher the defensive line",
+    markingNote: "Low is zonal marking, high is player marking",
+
+    /** The headings over the formations he prefers with the ball and without it, side by side. */
+    inPossession: "Formations in possession",
+    outOfPossession: "Out of possession",
+    /** The four formations he has of each. */
+    formationPlaces: { first: "First choice", second: "Second choice", defensive: "Defensive", attacking: "Attacking" },
+    /** A formation in the change log: "Preferred formation: First choice, out of possession". */
+    formationField: (place: string, out: boolean) =>
+      `Preferred formation: ${place}, ${out ? "out of possession" : "in possession"}`,
+
+    setPieces: "Set pieces",
+    /** What he wants of set pieces, and the choices of each by the game's code. */
+    setPieceNames: {
+      delivery: "Delivery",
+      posts: "Defending Posts",
+      target: "Aim For",
+      marking: "Defensive Marking",
+      attackers: "Attacking Numbers",
+      defenders: "Defensive Numbers",
+      line: "Defensive Line",
+    },
+    setPieceChoices: {
+      delivery: ["Inswinging", "Outswinging"],
+      posts: ["Neither Post", "Near Post", "Both Posts"],
+      target: ["Near Post", "Central", "Far Post"],
+      marking: ["Zonal", "Balanced", "Tight"],
+      attackers: ["Defend Transition", "Balanced", "Attack the Box"],
+      defenders: ["Defend the Box", "Balanced", "Counter Attack"],
+      line: ["High Line", "Balanced", "Defend the Box"],
+    },
+    /** One of them in the change log. */
+    setPieceField: (name: string) => `Set pieces: ${name}`,
+
+    /** What he coaches most, beside his coaching attributes, by the game's code; 0 for nothing. */
+    focus: "Focus",
+    focusNames: [
+      "None", "General", "Goalkeeping", "Fitness", "Attacking", "Defending", "Tactical", "Technical", "Possession",
+      "Set Pieces",
+    ],
+
+    /** What the game says of your manager, 0 to 100, with what each means on hover. */
+    traits: "Managing style",
+    /** One of them in the change log. */
+    traitField: (name: string) => `Managing style: ${name}`,
+    traitNames: {
+      finances: "Managing Finances",
+      discipline: "Handling Team Discipline",
+      loyalty: "Loyalty to Players",
+      consistency: "Tactical Consistency",
+      domestic_players: "Domestic Player Bias",
+      hands_on: "Hands On Approach",
+      media: "Media Handling",
+    },
+    traitNotes: {
+      finances: "Keeping wages and transfers within the budgets",
+      discipline: "How strictly breaches of discipline are met",
+      loyalty: "Keeping the same players over the years",
+      consistency: "Sticking to one tactic rather than changing it",
+      domestic_players: "Favouring players from the club's nation",
+      hands_on: "Doing things yourself rather than delegating them",
+      media: "How well you deal with the media",
+    },
+
+    // What he tends to do, and the dialog that changes it
+    tendencies: "Tendencies",
+    tendsTo: "Tends to",
+    tendsNotTo: "Tends not to",
+    /** Under the two lists: those too weak for the one and too strong for the other. */
+    between: (count: number) => `${format(count)} more in between`,
+    tendenciesTitle: "Change what he tends to do and not to do",
+    tendenciesHint: "15 and more is a tendency in the game, below 6 something he tends not to do.",
+    addTendency: "Add a tendency…",
+    /** One of them in the change log. */
+    tendencyField: (name: string) => `Tendency: ${name}`,
+    /** The controls of a row, for assistive technology: `name` is the tendency's. */
+    tendencyLevel: (name: string) => `How much: ${name}`,
+    newTendencyLevel: "How much he tends to do the new one",
+    /** The headings of the tendencies in the select that adds one. */
+    tendencyGroups: {
+      transfers: "Transfers and contracts",
+      matches: "Tactics and matches",
+      club: "Club and staff",
+      board: "The manager a board hires",
+      touchline: "On the touchline",
+    },
+    /** By the game's code. */
+    tendencyNames: {
+      1: "Sign domestic-based players",
+      2: "Spend on youth signings",
+      3: "Sign many youth players",
+      4: "Sign U24 players for first team",
+      5: "Use budget on one player",
+      6: "Have a large senior squad",
+      15: "Use young players in low priority cups",
+      16: "Select a substitute goalkeeper",
+      17: "Make early tactical changes",
+      19: "Fit players into preferred tactic",
+      20: "Use target forward",
+      21: "Use counter-attacks",
+      22: "Select domestic players for national team",
+      24: "Sign lower league players",
+      25: "Use loan market",
+      27: "Hire an experienced manager",
+      31: "Hire a foreign manager",
+      33: "Hire a manager from within the club",
+      34: "Hire a young manager",
+      35: "Hire a former player as manager",
+      36: "Hire a domestic manager",
+      37: "Hire a compatriot as manager",
+      38: "Rely on set pieces",
+      39: "Hire director of football for first team transfers and contracts",
+      40: "Hire director of football for youth team transfers and contracts",
+      48: "Gesture: gets crowd going",
+      49: "Gesture: argues with officials",
+      50: "Gesture: sits quietly",
+      51: "Gesture: roams technical area",
+      52: "Gesture: sits in stands",
+      53: "Attire: suit",
+      54: "Attire: tracksuit",
+      55: "Attire: casual",
+      57: "Operate without an assistant manager",
+      58: "Pay fees upfront",
+      59: "Target high-profile signings",
+      60: "Offer high promotion wage percentage increases",
+      61: "Offer high relegation wage percentage decreases",
+      62: "Have a willingness to work in the lower leagues",
+      63: "Use non-first team goalkeeper for domestic cup games",
+      64: "Be frugal with the transfer budget",
+      65: "Use non-first team goalkeeper for continental cup games",
+      66: "Sign players for the second team",
+      67: "Loan out hot prospects",
+      69: "Doesn't use analysts",
+      72: "Prioritise domestic cups over league",
+      73: "Prioritise continental cups over league",
+      75: "Allow creative freedom",
+      76: "Use player marking",
+      77: "Holds a high defensive line",
+      78: "Sit back and protect a lead",
+      79: "Use substitutes",
+      80: "Uses crosses",
+      81: "Looks for underlap",
+      82: "Looks for overlap",
+      84: "Works the ball into the box",
+      85: "Plays out of defence",
+      87: "Force opposition to play inside",
+      89: "Focuses play down the flanks",
+      90: "Uses intense pressing",
+      91: "Uses counter-pressing",
+      92: "Sign a lot of young players to turn a profit on them",
+      93: "Sign U22 players for first team",
+      94: "Influenced by supporters",
+      95: "Tries to prevent crosses",
+      96: "Delegates to a set piece coach",
+      97: "Use inside footed wingers",
+      98: "Use buyback clauses",
+      99: "Sign versatile players",
+      100: "Have experienced leaders in squad",
+    } as Readonly<Record<number, string>>,
+
+    // How good he is at each kind of training and each job, on the Overview
+    stars: "Coaching stars",
+    starsNote: "As on the game's Coach Assignments page, for one kind alone. More at a time cost stars.",
+    /** What a row of stars says to assistive technology: "4.5 of 5 stars". */
+    starsOf: (stars: string) => `${stars} of 5 stars`,
+    training: {
+      attacking_tactical: "Attacking - Tactical",
+      attacking_technical: "Attacking - Technical",
+      defending_tactical: "Defending - Tactical",
+      defending_technical: "Defending - Technical",
+      possession_tactical: "Possession - Tactical",
+      possession_technical: "Possession - Technical",
+      goalkeeping: "Goalkeeping",
+      fitness: "Fitness",
+      set_pieces: "Set Pieces",
+    },
+    suits: "Best jobs",
+    suitsNote: "How well his attributes suit each job, out of 100, weighed as the game weighs them.",
+
+    // The nations he knows, beside the languages he speaks
+    nations: "Nations known",
+    /** A nation's women's football. */
+    womenOf: (nation: string) => `${nation} (women)`,
+    knowledgeOf: (nation: string) => `How well he knows ${nation}`,
+    addNation: "Add a nation…",
+    newKnowledge: "How well he knows the new nation",
+  },
+
+  /** Best staff, from a club's Staff tab: who to have on the staff for a weekly wage bill (see `BackroomDialog`). */
+  backroom: {
+    button: "Best staff",
+    buttonTitle: "Find the best coaches, physios, scouts and others for a wage bill",
+    title: "Best staff",
+    wages: "Wage limit",
+    /** Beside it: what the staff in these jobs are paid now, and what the wage budget has left (null when unknown). */
+    now: (wages: string, room: string | null) =>
+      room === null ? `${wages} now` : `${wages} now, ${room} left in the wage budget`,
+    invalid: "Enter a whole amount.",
+    employed: "Staff of other clubs too",
+    employedTitle: "They come on the contracts they have, and their clubs get nothing",
+    /** The disclosure over how many of each job to look for; `count` is all of them. */
+    places: (count: number) => `Places (${format(count)})`,
+    placesOf: (job: string) => `How many: ${job}`,
+    finding: "Looking for the best staff…",
+    /** The columns: the place, who has it now and who is suggested, each with how good he is and what he is paid. */
+    columns: { place: "Place", now: "Now", suggested: "Suggested" },
+    ratingNote: "Coaches by their stars, others by the game's weights for the job, out of 100.",
+    nobody: "No one",
+    /** A place that no one is suggested for: the one who has it leaves. */
+    leaves: "Leaves",
+    change: (name: string) => `Make the change to ${name}`,
+    release: (name: string) => `Release ${name}`,
+    another: "Another",
+    anotherTitle: (name: string) => `Suggest someone else than ${name}`,
+    /** Over the rows that change nothing. */
+    staying: (count: number) => (count === 1 ? "1 stays" : `${format(count)} stay`),
+    noClub: "No club",
+    /** In the foot: what the changes picked come to; `wages` says over what time ("£100,000 a week"). */
+    summary: (joins: number, leaves: number, wages: string) =>
+      `${format(joins)} join, ${format(leaves)} leave · ${wages}`,
+    noChanges: "These are the best staff the wages allow.",
+    hint: "Those replaced are released at once. Those without a club sign until the end of next season.",
+    apply: "Make the changes",
+    applying: "Making the changes…",
+    /** What it did, on the club's Staff tab; `count` is how many joined or left. */
+    done: (count: number) => (count === 1 ? "1 change to the staff made" : `${format(count)} changes to the staff made`),
+    undoTitle: "Take these changes to the staff back",
+  },
+
+  /**
    * The tabs of a player's, a member of staff's and a club's profile (see `ProfileTabs`), the button that gives a
    * profile the whole window, the digest on the Overview tab and the History tab.
    */
   profileTabs: {
-    /** A player's profile has all of them, a member of staff's five; a club's takes History for its last tab. */
+    /** A player's profile has all of them, a member of staff's six; a club's takes History for its last tab. */
     tabs: {
       overview: "Overview",
       attributes: "Attributes",

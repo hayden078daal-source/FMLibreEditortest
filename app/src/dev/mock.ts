@@ -34,6 +34,21 @@ import {
   squadLists,
 } from "./mockRegistration";
 import {
+  BACKROOM_JOBS,
+  changeKnowledge,
+  changeTendency,
+  coachingOf,
+  knowledgeOf,
+  managerTraitsOf,
+  planBackroom,
+  readStyle,
+  STYLE_FIELDS,
+  styleOf,
+  suitsOf,
+  tendenciesOf,
+  writeStyle,
+} from "./mockStaff";
+import {
   humanClub as managedClub,
   scoutingOpportunities,
   scoutingOverview,
@@ -46,6 +61,9 @@ import type {
   ApplyReport,
   ArrayRef,
   AttributeBound,
+  BackroomChange,
+  BackroomRequest,
+  Tendency,
   ClubMoney,
   FeePlan,
   Nation,
@@ -1469,7 +1487,7 @@ function staffDetails(member: StaffSummary): StaffDetails {
   const clubTeams = member.clubUid === null ? [] : fixtureTeams(member.clubUid).map(
     ({ kind, ageLimit }, index) => ({ index, kind, ageLimit }),
   );
-  return withWritten("staff", {
+  const details = withWritten("staff", {
     ...member,
     clubTeams,
     reputation: { home: Math.round(next() * 10000), current: Math.round(next() * 10000), world: Math.round(next() * 10000) },
@@ -1491,8 +1509,26 @@ function staffDetails(member: StaffSummary): StaffDetails {
     retirementKnown: true,
     retires: staffRetiresOf(member.uid),
     person: personOf("staff", member, { players, staff, clubs }, GAME_DATE),
+    coaching: {},
+    suits: [],
+    style: styleOf(member.uid, member.isHuman),
+    managerTraits: member.isHuman ? managerTraitsOf(member.uid) : null,
+    tendencies: member.isHuman ? [] : tendenciesOf(member.uid),
+    knowledge: knowledgeOf(
+      member.uid,
+      member.nation === null || member.nationUid === null ? null : { uid: member.nationUid, name: member.nation },
+      nationList(),
+    ),
   });
+  // Worked out from the attributes as edited.
+  return { ...details, coaching: coachingOf(details.attributes), suits: suitsOf(details.attributes) };
 }
+
+/** `list_nations`, by name. */
+const nationList = (): Nation[] =>
+  ALL_NATIONS.map((name, index) => ({ address: nationAddress(name), uid: 1000 + index, name })).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
 
 /** Each fixture person's current ability as generated: their made-up profile is built around it, edited or not. */
 const generatedAbility = new Map<number, number>([...players, ...staff].map((p) => [p.uid, p.currentAbility]));
@@ -1630,6 +1666,7 @@ function fieldTable(entity: EditEntity): EditField[] {
     ...contract,
     // The human manager's No Sacking: a flag only he has, one manager at a time.
     { ...field("unsackable", "flag", 0, 1), mass: false },
+    ...STYLE_FIELDS.map(({ key, min, max, choices }) => ({ ...field(key, "u8", min, max), choices, mass: false })),
     ...plans,
   ];
 }
@@ -2090,6 +2127,24 @@ function withWritten<D extends PlayerDetails | StaffDetails>(entity: Entity, d: 
       case "coaching_licence":
         d.person = d.person && { ...d.person, coachingLicence: value };
         break;
+      case "style":
+      case "coaching_focus":
+      case "preferred_job":
+      case "formation":
+      case "set_piece": {
+        const { style } = d as StaffDetails;
+        if (style) {
+          writeStyle(style, group, name, value);
+        }
+        break;
+      }
+      case "manager": {
+        const traits = (d as StaffDetails).managerTraits;
+        if (traits) {
+          traits[name] = value;
+        }
+        break;
+      }
       case "job_interest":
         d.person = d.person && { ...d.person, jobInterests: { ...d.person.jobInterests, [name]: value } };
         break;
@@ -2299,6 +2354,17 @@ function currentValues(entity: EditEntity, uid: number): FieldValues {
         return person.personality[name];
       case "coaching_licence":
         return person.person?.coachingLicence;
+      case "style":
+      case "coaching_focus":
+      case "preferred_job":
+      case "formation":
+      case "set_piece": {
+        const { style, isHuman } = person as StaffDetails;
+        // Like the real command: no value for what the game holds nothing in.
+        return style === null || (isHuman && group !== "preferred_job") ? undefined : readStyle(style, group, name);
+      }
+      case "manager":
+        return (person as StaffDetails).managerTraits?.[name];
       case "job_interest":
         return person.person?.jobInterests?.[name];
       case "contract": {
@@ -7085,6 +7151,76 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       const level = args?.level as number | null;
       return logPerson(entity, uid, changeLanguage(entity, uid, person, Number(args?.language), level)) as T;
     }
+    case "set_tendency":
+      return logPerson("staff", Number(args?.uid), changeTendency(Number(args?.uid), args?.tendency as Tendency)) as T;
+    case "set_nation_knowledge": {
+      const uid = Number(args?.uid);
+      const member = staff.find((s) => s.uid === uid);
+      const nation = nationList().find((n) => n.uid === Number(args?.nation));
+      if (!member || !nation) {
+        throw failure("knowledge.unknown", "nobody can know this nation");
+      }
+      const known = staffDetails(member).knowledge ?? [];
+      const women = args?.women as boolean | null;
+      const to = { uid: nation.uid ?? 0, name: nation.name };
+      return logPerson("staff", uid, changeKnowledge(uid, known, to, women, args?.level as number | null)) as T;
+    }
+    case "prepare_for_coaching": {
+      const uid = Number(args?.uid);
+      const edits = ["manager", "assistant", "coach"].map((job) => ({ field: `job_interest.${job}`, value: 20 }));
+      const batch = nextMassId++;
+      const report = applyEdits("player", uid, [...edits, { field: "coaching_licence", value: 1 }]);
+      for (const change of changes.slice(-report.applied.length)) {
+        change.batch = batch;
+      }
+      const failed = report.failed.map(({ field, error }) => ({ uid, name: profileOf("player", uid).name, field, error }));
+      return { batch, applied: report.applied.length, failed } as T;
+    }
+    case "backroom": {
+      const own = staff.filter((s) => s.clubUid === Number(args?.club) && !s.isHuman);
+      const jobs = BACKROOM_JOBS.map(([job, most]) => {
+        const held = own.filter((s) => s.job === job).length;
+        return { job, count: Math.min(most, Math.max(held, job === 2 ? 3 : 1)), most };
+      });
+      const paid = own.filter((s) => BACKROOM_JOBS.some(([job]) => s.job === job));
+      const wages = paid.reduce((sum, s) => sum + (staffDetails(s).contract?.wage ?? 0), 0);
+      return { jobs, wages, wageRoom: 185_000 } as T;
+    }
+    case "plan_backroom": {
+      const club = clubs.find((c) => c.uid === Number(args?.club));
+      if (!club) {
+        throw notFound("club", Number(args?.club));
+      }
+      return planBackroom(club, args?.request as BackroomRequest, {
+        staff,
+        attributes: (member) => staffDetails(member).attributes,
+        wage: (member) => staffDetails(member).contract?.wage ?? 1000 * Math.round(member.currentAbility / 8),
+        woman: isWoman,
+      }) as T;
+    }
+    case "build_backroom": {
+      const club = Number(args?.club);
+      const batch = nextMassId++;
+      const report: MassReport = { batch, applied: 0, failed: [] };
+      for (const { job, leaves, joins, wage } of args?.changes as BackroomChange[]) {
+        const member = staff.find((s) => s.uid === joins);
+        try {
+          if (leaves !== null) {
+            releaseStaff(leaves, batch);
+            report.applied += 1;
+          }
+          if (member) {
+            moveStaff(member.uid, club, job, member.clubUid === null && wage !== null ? { wage } : {});
+            changes[changes.length - 1].batch = batch;
+            report.applied += 1;
+          }
+        } catch (e) {
+          const uid = joins ?? leaves ?? 0;
+          report.failed.push({ uid, name: profileOf("staff", uid).name, field: "club", error: e as Failure });
+        }
+      }
+      return report as T;
+    }
     case "set_international_retirement": {
       const uid = Number(args?.uid);
       const { person } = personAt("player", uid);
@@ -7334,10 +7470,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       setValues(member, STAFF_ATTRIBUTE_ORDER.map(bestStaffAttribute), report, "staff");
       return report as T;
     }
-    case "list_nations": {
-      const nations: Nation[] = ALL_NATIONS.map((name) => ({ address: nationAddress(name), uid: 1000 + ALL_NATIONS.indexOf(name), name }));
-      return nations.sort((a, b) => a.name.localeCompare(b.name)) as T;
-    }
+    case "list_nations":
+      return nationList() as T;
     case "read_values":
       return currentValues(args?.entity as EditEntity, Number(args?.uid)) as T;
     case "apply_edits":

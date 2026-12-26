@@ -281,6 +281,10 @@ pub enum MoveError {
     UnknownLanguage,
     /// The language a person grew up with is not one of those learned.
     NativeLanguage,
+    /// Something nobody can tend to do, or more of it than the game takes.
+    UnknownTendency,
+    /// More than all there is to know of a nation, or nothing where something was asked for.
+    UnknownKnowledge,
     /// The person has no such promise any more.
     NoPromise,
     /// More or fewer lists hold the promise than it says itself.
@@ -513,6 +517,8 @@ impl fmt::Display for MoveError {
             MoveError::GoneBond => f.write_str("the tie is no longer in the game"),
             MoveError::UnknownLanguage => f.write_str("a language of the game's, and a level from 1 to 10"),
             MoveError::NativeLanguage => f.write_str("it is the language they grew up with"),
+            MoveError::UnknownTendency => f.write_str("a tendency of the game's, and how much of it from 0 to 20"),
+            MoveError::UnknownKnowledge => f.write_str("a nation is known from 1 to 100"),
             MoveError::NoPromise => f.write_str("the promise is no longer in the game"),
             MoveError::HeldPromise => f.write_str("the game keeps this promise in a place the editor does not know"),
             MoveError::PromiseDay { earliest, latest } => {
@@ -701,6 +707,8 @@ impl Coded for MoveError {
             MoveError::GoneBond => "relation.gone",
             MoveError::UnknownLanguage => "language.unknown",
             MoveError::NativeLanguage => "language.native",
+            MoveError::UnknownTendency => "tendency.unknown",
+            MoveError::UnknownKnowledge => "knowledge.unknown",
             MoveError::NoPromise => "promise.gone",
             MoveError::HeldPromise => "promise.held",
             MoveError::PromiseDay { .. } => "promise.day",

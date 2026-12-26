@@ -3768,13 +3768,13 @@ input::placeholder {
   white-space: nowrap;
 }
 
-/* The interest in jobs, beside the personality and twice as wide: its ratings stand in two columns. The coaching licence
-   ends the line of its name, in the type of the values under it. */
+/* The interest in jobs, beside the personality and twice as wide: its ratings stand in two columns. */
 .jobs-group {
   grid-column: span 2;
 }
 
-.jobs-group .licence {
+/* A value that ends the line of a group's name, in the type of the values under it: the coaching licence. */
+.title-value {
   font-size: 13px;
   font-stretch: 100%;
   font-weight: 650;
@@ -3782,7 +3782,7 @@ input::placeholder {
   text-transform: none;
 }
 
-.jobs-group .licence > .muted {
+.title-value > .muted {
   font-weight: 400;
 }
 
@@ -3791,6 +3791,32 @@ input::placeholder {
   min-width: 0;
   overflow-wrap: anywhere;
   hyphens: auto;
+}
+
+/* The jobs a member of staff would like best, in a row over his interest in each. */
+.jobs-group .preferred-jobs + .profile-split {
+  margin-top: 8px;
+}
+
+/* How good someone is at a kind of training: five stars, as many full as he has, half of one where he has half. */
+.stars {
+  display: inline-block;
+  width: 70px;
+  height: 14px;
+  vertical-align: -2px;
+}
+
+.stars path {
+  fill: var(--border);
+}
+
+.stars .on {
+  fill: var(--text);
+}
+
+/* What a member of staff tends to do: each a row, how much at its end. */
+.tendency-rows .stat dt {
+  color: var(--text);
 }
 
 /* Label and value rows: attributes, contract and career facts, reputation. */
@@ -3879,6 +3905,11 @@ input::placeholder {
   font-stretch: 94%;
   font-weight: 700;
   text-align: right;
+}
+
+/* One that is no better for being high: how someone plays, not how well. */
+.stat .value.neutral {
+  color: var(--text);
 }
 
 .value.tier-1 {
@@ -4339,6 +4370,15 @@ select.edit-input {
 .stat > dd:has(> select.edit-input) {
   max-width: 100%;
   margin-left: auto;
+}
+
+/* A formation stays beside its label: its name is short, so the select gives way instead. */
+.formation-rows .stat:has(> dd > select.edit-input) {
+  flex-wrap: nowrap;
+}
+
+.formation-rows .stat > dd {
+  min-width: 0;
 }
 
 /* A yes-or-no: a checkbox in a pill like a tag, with the name of the field. The pill is outlined as an input is. */
@@ -5981,6 +6021,104 @@ button.destroy[aria-disabled="true"]:hover {
   color: var(--muted);
 }
 
+/* Best staff (see BackroomDialog.tsx): what they may be paid and how many of each, then a row for each change. */
+.backroom-dialog {
+  width: min(860px, 100%);
+}
+
+.backroom-terms {
+  display: grid;
+  gap: 10px;
+}
+
+.backroom-terms > .move-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+}
+
+.backroom-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 20px;
+  padding: 10px;
+}
+
+.backroom-places label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.backroom-places .move-input[type="number"] {
+  width: 3.5rem;
+  text-align: right;
+}
+
+.backroom-dialog .mass-table-wrap {
+  max-height: 46vh;
+}
+
+.backroom-dialog .mass-skipped {
+  margin-top: 10px;
+}
+
+.backroom-grid td {
+  padding-block: 6px;
+  white-space: normal;
+}
+
+.backroom-grid tr[data-picked="false"] td:not(.backroom-tick) {
+  opacity: 0.5;
+}
+
+.backroom-grid .backroom-tick {
+  width: 34px;
+  text-align: center;
+}
+
+.backroom-tick input {
+  margin: 0;
+  vertical-align: middle;
+}
+
+.backroom-grid .backroom-another {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.backroom-kinds {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.backroom-pick {
+  display: grid;
+  gap: 2px;
+}
+
+.backroom-pick > :first-child {
+  white-space: nowrap;
+}
+
+.backroom-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.backroom-figures .value {
+  font-size: 14px;
+  font-weight: 700;
+}
+
 /* Squad registration (see RegistrationDialog.tsx): the lists as the squad tab's teams are, the figures of the one on show,
    and its players, of whom one is brought into view where the dialog was opened from his profile. */
 .registration-dialog {
@@ -6853,6 +6991,7 @@ button.destroy[aria-disabled="true"]:hover {
 .ties-foot {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   justify-content: flex-end;
   margin-top: 8px;
@@ -6879,9 +7018,16 @@ button.destroy[aria-disabled="true"]:hover {
   margin-top: 6px;
 }
 
-.tie-row select {
+.tie-row :is(select, input) {
   min-width: 0;
   max-width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
 }
 
 .tie-target {

@@ -576,6 +576,7 @@ fmlibre-probe staff-move 4102655 676 --job 88 --restore   # the same, as another
 fmlibre-probe staff-job 4000571 14 --restore         # give a member of staff another job and back: this writes too
 fmlibre-probe staff-sign 9318 728 2 --restore        # sign one with no club, as a coach, and back: this writes too
 fmlibre-probe staff-release 5129148 103353 --restore # release staff from their clubs and back: this writes too
+fmlibre-probe best-staff 735 --wages 200000          # the best staff a club can have for a weekly wage; no writes
 fmlibre-probe staff-refs 5129148 --show "no class"   # what points at a member of staff, by holder; no writes
 fmlibre-probe staff-places                           # where clubs keep their staff, job by job; no writes
 fmlibre-probe staff-places --club-offset 0x148       # what one place of every club holds: its director of football
