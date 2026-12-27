@@ -169,6 +169,12 @@ impl OfferClasses {
     pub(crate) fn is_loan(&self, vtable: u64) -> bool {
         self.loan.contains(&vtable)
     }
+
+    /// Whether an offer is a loan's: by its class, or by its `kind` where the game's names do not give that class. A
+    /// loan's kind is 1, but so is that of many of the game's own transfers, which hold none of a loan's terms.
+    pub(crate) fn offers_loan(&self, vtable: u64, kind: u8) -> bool {
+        if self.loan.is_empty() { kind == LOAN_OFFER } else { self.is_loan(vtable) }
+    }
 }
 
 /// A loan's terms, as the editor agrees them.
@@ -1355,6 +1361,17 @@ mod tests {
         assert_eq!(&offer[offset..offset + 8], &payment.to_le_bytes());
         let offset = t.offer_fee as usize;
         assert_eq!(&offer[offset..offset + 4], &30_000_000u32.to_le_bytes());
+    }
+
+    /// Many of the game's own transfers are of the kind of a loan; their class tells them from one.
+    #[test]
+    fn a_loan_offer_is_told_by_its_class() {
+        let known = OfferClasses { transfer: vec![0x10], loan: vec![0x20] };
+        assert!(known.offers_loan(0x20, LOAN_OFFER));
+        assert!(!known.offers_loan(0x10, LOAN_OFFER));
+        // Without the class's name, the kind is all there is.
+        let unnamed = OfferClasses::default();
+        assert!(unnamed.offers_loan(0x20, LOAN_OFFER) && !unnamed.offers_loan(0x10, 2));
     }
 
     #[test]
