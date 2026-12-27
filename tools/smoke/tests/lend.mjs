@@ -23,6 +23,12 @@ function nextDay(date) {
   return next.getUTCFullYear() * 10000 + (next.getUTCMonth() + 1) * 100 + next.getUTCDate();
 }
 
+/** Which day of its year `number` (a date as a number like 20280629) is, from 1. */
+function dayOfYear(number) {
+  const [year, month, day] = [Math.floor(number / 10000), Math.floor(number / 100) % 100, number % 100];
+  return (Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / 864e5 + 1;
+}
+
 /** The day after `number` (a date as a number like 20280629), as such a number. */
 function dayAfter(number) {
   return nextDay({ year: Math.floor(number / 10000), month: Math.floor(number / 100) % 100, day: number % 100 });
@@ -119,8 +125,8 @@ export async function run({ app, report, probe }) {
   const ends = player.contractExpires;
   const ownEnd = ends ? ends.year * 10000 + ends.month * 100 + ends.day : 0;
   report.check(
-    "the default last day is 29 June, or his contract's end when that comes first",
-    loan.until > tomorrow && (loan.until % 10000 === 629 || loan.until === ownEnd),
+    "the default last day is day 181 of a year (30 June, 29 June of a leap year), or his contract's end before that",
+    loan.until > tomorrow && (dayOfYear(loan.until) === 181 || loan.until === ownEnd),
     `${loan.until}, his contract ends ${ownEnd}`,
   );
   report.check(
@@ -160,6 +166,15 @@ export async function run({ app, report, probe }) {
     greedy.ok ? "planned" : greedy.error.code,
   );
 
+  // The game ends a loan whose fee is mandatory with the season, whatever day it is asked for: the plan says that day.
+  const early = { ...loan, until: dayAfter(tomorrow), mandatory: true };
+  const bought = await app.invoke("plan_arranged_loan", { uid: player.uid, club: to.uid, loan: early });
+  report.check(
+    "a loan with a mandatory fee is planned until the season's last day, not the one asked for",
+    bought.ok && bought.value.mandatory && bought.value.until > early.until && dayOfYear(bought.value.until) > 1,
+    bought.ok ? `${bought.value.until}, asked ${early.until}` : bought.error.code,
+  );
+
   const arranged = await app.must("arrange_loan", { uid: player.uid, club: to.uid, loan });
   report.check(
     "arranges it, logged as a change of his club on that day, until the loan's last day",
@@ -182,7 +197,7 @@ export async function run({ app, report, probe }) {
     !again.ok && again.error.code === "arrange.underWay",
     again.ok ? "planned" : again.error.code,
   );
-  const transfer = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, terms: {}, fee: 0 });
+  const transfer = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, deal: { fee: 0, clauses: {} } });
   report.check(
     "and so is a transfer",
     !transfer.ok && transfer.error.code === "arrange.underWay",

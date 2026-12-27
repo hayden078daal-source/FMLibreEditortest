@@ -5,23 +5,24 @@
 import { clauseLine } from "./ClauseList";
 import { valueText } from "./editDraft";
 import { dateFromNumber, shownValue } from "./editing";
-import { formatDate, formatIsoLocal, formatMoney, formatNumber } from "./format";
+import { formatDate, formatIsoLocal, formatMoney, formatNumber, formatWage } from "./format";
 import {
   changesText as text,
   competitionsText,
   editText,
   leaguePrizesText,
-  moveText,
   fieldLabel,
   jobLabel,
   profileText,
   swapNote,
   substitutionRuleText,
   teamLabel,
+  wageWithPeriod,
 } from "./labels";
 import { limitWord } from "./squadRules";
 import { ruleLabel } from "./TiesGroup";
-import type { ChangeExportRow, Clause, EditField, LoggedChange } from "./types";
+import { clauseLines } from "./transferClauses";
+import type { ChangeExportRow, Clause, EditField, LoggedChange, Revision } from "./types";
 
 /** What the Changes view says of one change. */
 export interface ChangeWords {
@@ -65,9 +66,37 @@ function captaincyNotes({ captaincy, field }: LoggedChange): string[] {
   return notes;
 }
 
+/** What a term of a move agreed was and is, written out: "Fee: £40,000,000 → £35,000,000". */
+function revisionLine({ term, old, new: now }: Revision): string {
+  const shown = (value: number | undefined): string => {
+    if (value === undefined) {
+      return profileText.none;
+    }
+    return term === "fee"
+      ? formatMoney(value)
+      : term === "wage"
+        ? wageWithPeriod(formatWage(value))
+        : formatDate(dateFromNumber(value));
+  };
+  return term === "clauses" ? text.revisedTerms.clauses : text.revised(text.revisedTerms[term], shown(old), shown(now));
+}
+
+/** What a change to a move agreed for a later day says: that it is off, or what changed, and the clauses as they are now. */
+function revisedNotes(moved: NonNullable<LoggedChange["moved"]>): string[] {
+  const { revised, arranged } = moved;
+  const day = arranged === undefined ? "" : formatDate(dateFromNumber(arranged));
+  if (revised === undefined || revised === "calledOff") {
+    return [text.calledOff(day)];
+  }
+  return [text.changedMove(day), ...revised.changed.map(revisionLine), ...clauseLines(moved)];
+}
+
 /** What is said under a change's values: a swap, a release made to make room, a fee, an option taken away, a captaincy's team. */
 function notesOf(change: LoggedChange): string[] {
   const { moved, recall } = change;
+  if (moved?.revised !== undefined) {
+    return revisedNotes(moved);
+  }
   const notes: string[] = [];
   if (moved?.with !== undefined) {
     notes.push(text.swappedWith(moved.with));
@@ -78,11 +107,8 @@ function notesOf(change: LoggedChange): string[] {
   if (moved?.fee !== undefined) {
     notes.push(text.fee(formatMoney(moved.fee)));
   }
-  if (moved?.sellOn !== undefined) {
-    notes.push(moveText.sellOnSummary(moved.sellOn));
-  }
-  if (moved?.profitShare !== undefined) {
-    notes.push(moveText.profitShareSummary(moved.profitShare));
+  if (moved !== undefined) {
+    notes.push(...clauseLines(moved));
   }
   if (moved?.arranged !== undefined) {
     const day = formatDate(dateFromNumber(moved.arranged));

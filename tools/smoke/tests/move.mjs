@@ -4,6 +4,7 @@
 // two players of that team on one number, is refused (`edit.taken`, naming the team-mate) with nothing written; it goes
 // through once the team-mate's change is undone, and the probe reads both numbers as they were. The same for a swap
 // with a player of the other club and for a release.
+import { sleep } from "../lib/app.mjs";
 import { clubPlayers, topClubs } from "../lib/witness.mjs";
 
 export const name = "move";
@@ -65,6 +66,7 @@ export async function run({ app, report, probe }) {
     `${read(player)} (was ${picked.number}), ${read(picked.mate)} (was ${picked.mateNumber})`,
   );
 
+  await frozenBuyer({ app, report, probe, player, to, clubOf });
   await swap({ app, report, probe, player, from, to, clubOf, read });
   await release({ app, report, probe, player, from, clubOf, read });
 }
@@ -123,6 +125,33 @@ async function refusedUntilFree({ app, report, what, change, given, mate, stillO
   );
   const freed = await app.invoke("undo_change", { id: given.id });
   report.check(`${what}: the team-mate's change is undone`, freed.ok, JSON.stringify(freed.error));
+}
+
+/**
+ * A club whose money is frozen pays a fee and has as much as before, both after the move and after its undo: what the
+ * freeze put back is not paid back a second time.
+ */
+async function frozenBuyer({ app, report, probe, player, to, clubOf }) {
+  const BALANCE = "finance.balance";
+  const money = () => probe.get("club", to.uid, [BALANCE])[BALANCE];
+  const had = money();
+  await app.must("freeze_money", { club: to.uid, frozen: true });
+  try {
+    const fee = 5_000_000;
+    const moved = await app.must("move_player", { uid: player.uid, club: to.uid, terms: {}, fee, release: null });
+    const inside = await clubOf();
+    await sleep(3000);
+    const paid = money();
+    const undone = await app.invoke("undo_change", { id: moved.id });
+    await sleep(3000);
+    report.check(
+      "a club whose money is frozen has as much after paying a fee, and after the undo",
+      inside === to.uid && undone.ok && paid === had && money() === had,
+      `${had} → ${paid} → ${money()}`,
+    );
+  } finally {
+    await app.must("freeze_money", { club: to.uid, frozen: false });
+  }
 }
 
 /** A swap with a player of the other club the app agrees to, taken through the same steps; skipped where it agrees to none. */

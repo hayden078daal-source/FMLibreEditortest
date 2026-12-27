@@ -1,10 +1,11 @@
-//! Arranging a transfer for the next day, which the game then makes itself.
+//! Arranging a transfer for the next day or a later one, which the game then makes itself.
 //!
 //! A move the editor makes at once leaves the game's history as it was: the season under way shows one row, for the new
 //! club, with what the player did at the old one, and no fee. When the game makes a transfer, it closes the old club's
 //! row, opens one for the new club with the fee, writes its own records of the move and pays the fee. The editor gets
-//! all of that by agreeing a transfer for the next day as the game keeps one: on that day the game makes it as it makes
-//! its own.
+//! all of that by agreeing a transfer for a later day as the game keeps one: on that day the game makes it as it makes
+//! its own. The next day is the soonest; the game's own wait up to a year or more, for a window or for his contract to
+//! run out, and a player's contract with his club must run until the day.
 //!
 //! A move agreed for a later day, as the game keeps one ([`TransfersLayout`], read on Game Pass 0.9.2524.0):
 //! - an offer of the transfer manager's list of offers, agreed (state 19): the player, the buying team twice, the
@@ -29,20 +30,27 @@
 //! his own, which the history shows as a loan. It does so outside a transfer window too, as it makes an arranged
 //! transfer (Rodrigo Mendoza to Lyon on 28 October 2026, on Steam). A loan may hold an option to buy: a future fee the
 //! club he joins may pay when the loan ends, if it wants to, which the game shows as an "Optional Future Fee"; the
-//! offer marks its kind (0xFE), and the game copies it into the loan contract, as it does for its own. The editor never
-//! agrees a mandatory one: for those the game keeps the entry until the fee is paid and signs him then on the contract
-//! the entry holds (docs/recon/fm27-loans.md).
+//! offer marks its kind (0xFE), and the game copies it into the loan contract, as it does for its own. Where the fee is
+//! mandatory (0x64), the game ends the loan with the season, and the player keeps an entry with the offer's number
+//! after it has begun, holding the full contract he signs with that club on the loan's last day
+//! (docs/recon/fm27-loans.md).
+//!
+//! What a transfer pays besides its fee goes into a record of its own (see `payment.rs`). A move agreed can be changed or
+//! called off until its day (see `pending.rs`).
 //!
 //! The entry, the move due and any record or list the editor makes or grows are blocks of the game's heap, taken by the
 //! game's C runtime (see `heap.rs`): the game gives some of them back to the runtime's `free()`. Until the day, an undo
 //! takes it all back and gives those blocks back; once the game has made the move, nothing is left to undo.
+
+use std::time::{Duration, Instant};
 
 use fmlibre_mem::is_user_pointer;
 
 use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::edit::Kind;
-use crate::players::PlayerSummary;
+use crate::payment::{TransferClauses, check_clauses, profit_place, share_place};
+use crate::players::{PlayerSummary, person_shift};
 use crate::profile::{ContractLayout, LoanOfferLayout, LoanTermsLayout, TransfersLayout};
 use crate::rtti;
 use crate::session::Session;
@@ -54,18 +62,31 @@ use crate::transfer::{
 /// The most offers the editor takes the manager's list to hold.
 const MOST_OFFERS: u64 = 200_000;
 
+/// How long after a search for the transfer manager that did not find it the next one is made: until then, what needs
+/// it is refused at once rather than after another pass over the game's memory.
+const LOOK_AGAIN: Duration = Duration::from_secs(60);
+
+/// What the search for the game's transfer manager came to (see `Session::transfer_manager`).
+#[derive(Debug, Default)]
+pub(crate) struct TransferManager {
+    /// The manager and its vtable.
+    found: Option<(u64, u64)>,
+    /// When it was last looked for and not found.
+    missed: Option<Instant>,
+}
+
 /// The flags of the agreed transfers the game makes most, and the states of an offer: still to be answered by the club
 /// (0) or by the player (8), called off (16), agreed (19), made (20).
 const TRANSFER_FLAGS: u32 = 0x40;
-const CALLED_OFF: u8 = 16;
-const AGREED: u8 = 19;
+pub(crate) const CALLED_OFF: u8 = 16;
+pub(crate) const AGREED: u8 = 19;
 const MADE: u8 = 20;
 const UNDER_WAY: [u8; 3] = [0, 8, 19];
 
 /// An offer's kind for a transfer with a fee (8 is a free move at the end of a contract), and the kind of every loan
 /// offer.
-const TRANSFER_OFFER: u8 = 2;
-const LOAN_OFFER: u8 = 1;
+pub(crate) const TRANSFER_OFFER: u8 = 2;
+pub(crate) const LOAN_OFFER: u8 = 1;
 
 /// How long the game takes a loan the editor agrees to run: a season, the commonest. It ends on the loan contract's end.
 const SEASON_LOAN: u32 = 0x1000;
@@ -74,15 +95,19 @@ const SEASON_LOAN: u32 = 0x1000;
 /// and his club may recall him (bit 2).
 const LOAN_FLAGS: u16 = 0b110;
 
+/// The flags of one whose fee is mandatory: he may play in cup matches, and the loan cannot be terminated (bit 12); nor
+/// may his club recall him. All 51 of the game's own hold these.
+const BOUND_LOAN_FLAGS: u16 = 0x1002;
+
 /// How long an offer stands, in days, as the game's do.
 const OFFER_STANDS: i64 = 30;
 
 /// What the game keeps in an entry where it has no amount, the entry's state while agreed and waiting, and its kind for
 /// a transfer with a fee and for a loan.
 const NO_AMOUNT: i32 = -9_999_999;
-const WAITING: u8 = 2;
+pub(crate) const WAITING: u8 = 2;
 /// The state of the entry of a deal that was called off.
-const ENTRY_CALLED_OFF: u8 = 4;
+pub(crate) const ENTRY_CALLED_OFF: u8 = 4;
 /// An entry whose work permit is granted. As the game makes the move, it gives the player the permit where he needs one
 /// to play for the club, and nothing where he does not. With 1, which the game keeps for a player who needs none, a
 /// foreigner joins an English club without a permit and may not play.
@@ -90,22 +115,28 @@ const PERMIT_GRANTED: u8 = 2;
 const TRANSFER_KIND: u8 = 2;
 const LOAN_KIND: u8 = 1;
 
-/// The kinds of future fee a loan offer and its loan contract hold: none, and an option the club he joins may take up
-/// when the loan ends, which the game shows as an "Optional Future Fee". A mandatory one, which the editor does not
-/// agree, holds others.
+/// The kinds of future fee a loan offer and its loan contract hold: none, an option the club he joins may take up when
+/// the loan ends, which the game shows as an "Optional Future Fee", and a "Mandatory Future Fee", paid whatever comes
+/// (64 of the 95 mandatory ones the game made on Steam 27314995; the others hold lower numbers or 0xFF, with a kind of
+/// condition in the next byte).
 const NO_FUTURE_FEE: u8 = 0xFF;
-const OPTIONAL_FUTURE_FEE: u8 = 0xFE;
+pub(crate) const OPTIONAL_FUTURE_FEE: u8 = 0xFE;
+const MANDATORY_FUTURE_FEE: u8 = 0x64;
 
-/// The day of the year a loan agreed until the end of the season ends on by default, as most of the game's do: 29 June,
-/// the day before contracts run out (day 180, or 181 in a leap year).
-const SEASON_LOAN_ENDS: (u8, u8) = (6, 29);
+/// The day of the year a loan agreed until the end of the season ends on by default, as most of the game's do: 30 June,
+/// and 29 June in a leap year. Where a season is a calendar year they end on its day 365 (see `season_turns`).
+const SEASON_LOAN_ENDS: u16 = 181;
 
 /// The fewest days a loan agreed until the end of the season runs: one that would run shorter runs to the end of the
 /// next.
 const SHORTEST_SEASON_LOAN: i64 = 30;
 
+/// The fewest days the contract he signs once a loan with a mandatory fee ends runs: about a season. His own may run out
+/// a day after the loan, as most of the game's end on 30 June, and the loan on day 181, 29 June in a leap year.
+pub(crate) const BOUGHT_FOR: i64 = 300;
+
 /// A date the game has not set: day 1 of 1900.
-const UNSET_DATE: [u8; 4] = [0x01, 0x00, 0x6C, 0x07];
+pub(crate) const UNSET_DATE: [u8; 4] = [0x01, 0x00, 0x6C, 0x07];
 
 /// The room a list the editor makes has, in elements, and how a full one grows: by half again, as the game's do.
 const NEW_LIST_ROOM: u64 = 4;
@@ -133,6 +164,17 @@ impl OfferClasses {
     fn transfer_model(&self, vtable: u64) -> bool {
         self.transfer.is_empty() || self.transfer.contains(&vtable)
     }
+
+    /// Whether the offer whose first word is `vtable` is one of the game's loan offers.
+    pub(crate) fn is_loan(&self, vtable: u64) -> bool {
+        self.loan.contains(&vtable)
+    }
+
+    /// Whether an offer is a loan's: by its class, or by its `kind` where the game's names do not give that class. A
+    /// loan's kind is 1, but so is that of many of the game's own transfers, which hold none of a loan's terms.
+    pub(crate) fn offers_loan(&self, vtable: u64, kind: u8) -> bool {
+        if self.loan.is_empty() { kind == LOAN_OFFER } else { self.is_loan(vtable) }
+    }
 }
 
 /// A loan's terms, as the editor agrees them.
@@ -144,43 +186,87 @@ pub struct LoanDeal {
     pub wage_share: u8,
     /// Pounds a month the club he joins pays his own, whether he plays or not.
     pub monthly_fee: i64,
-    /// An option to buy: pounds for which the club he joins may sign him for good when the loan ends, if it wants to.
-    /// None for no option.
+    /// Pounds for which the club he joins signs him for good when the loan ends: if it wants to, or whatever comes where
+    /// the fee is `mandatory`. None for neither.
     pub option_fee: Option<i64>,
+    pub mandatory: bool,
+    /// His squad status at the club he joins, which is the playing time agreed for him; the one he has when none is
+    /// given.
+    pub status: Option<u8>,
+    /// The day the loan begins; the next day when none is given.
+    pub day: Option<FmDate>,
 }
 
 impl LoanDeal {
     /// The kind of future fee the offer and the loan contract hold.
     fn fee_kind(&self) -> u8 {
-        if self.option_fee.is_some() { OPTIONAL_FUTURE_FEE } else { NO_FUTURE_FEE }
+        match self.option_fee {
+            None => NO_FUTURE_FEE,
+            Some(_) if self.mandatory => MANDATORY_FUTURE_FEE,
+            Some(_) => OPTIONAL_FUTURE_FEE,
+        }
+    }
+
+    /// Whether he signs for good once the loan ends.
+    fn buys(&self) -> bool {
+        self.option_fee.is_some() && self.mandatory
+    }
+
+    /// The flags the offer and the loan contract hold.
+    fn flags(&self) -> u16 {
+        if self.buys() { BOUND_LOAN_FLAGS } else { LOAN_FLAGS }
     }
 }
 
-/// The percentages due to the selling club on a future sale.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct TransferShares {
-    pub sell_on: Option<u8>,
-    pub profit_share: Option<u8>,
+/// A transfer's terms, as the editor agrees them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TransferDeal {
+    /// The contract he is to have.
+    pub terms: MoveTerms,
+    /// Pounds, paid as he moves.
+    pub fee: i64,
+    /// What else the clubs agree.
+    pub clauses: TransferClauses,
+    /// The day of the move; the next day when none is given.
+    pub day: Option<FmDate>,
 }
 
 /// What the game is to make: a transfer for a fee, on a contract with these terms, or a loan.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum Deal {
-    Transfer { terms: MoveTerms, fee: i64, shares: TransferShares },
+    Transfer(TransferDeal),
     Loan(LoanDeal),
 }
 
-/// The last day of a loan agreed on `today` until the end of the season, as a number like 20280629: 29 June, the one
-/// after the next 30 days; never after `contract_ends`, the day his contract runs out.
+impl Deal {
+    fn day(&self) -> Option<FmDate> {
+        match self {
+            Deal::Transfer(deal) => deal.day,
+            Deal::Loan(loan) => loan.day,
+        }
+    }
+}
+
+/// The last day of a loan agreed on `today` until the end of the season, as a number like 20280629: day 181 of the year,
+/// the one after the next 30 days; never after `contract_ends`, the day his contract runs out.
 pub fn season_loan_end(today: FmDate, contract_ends: Option<i64>) -> i64 {
-    let (month, day) = SEASON_LOAN_ENDS;
-    let on = |year: u16| i64::from(year) * 10_000 + i64::from(month) * 100 + i64::from(day);
+    season_end_on(SEASON_LOAN_ENDS, today, contract_ends)
+}
+
+/// The same where the season ends on the day `turns` of the year.
+fn season_end_on(turns: u16, today: FmDate, contract_ends: Option<i64>) -> i64 {
+    let on = |year: u16| FmDate { year, month: 1, day: 1 }.plus_days(i64::from(turns) - 1).to_number();
     let soonest = today.plus_days(SHORTEST_SEASON_LOAN).to_number();
     let mut end = on(today.year);
     if end < soonest {
         end = on(today.year + 1);
     }
     contract_ends.filter(|&ends| ends > today.to_number()).map_or(end, |ends| end.min(ends))
+}
+
+/// The day most of `days` are, the later of two as frequent; none of none.
+fn most_frequent(days: &[u16]) -> Option<u16> {
+    days.iter().copied().max_by_key(|day| (days.iter().filter(|&other| other == day).count(), *day))
 }
 
 /// What arranging a transfer or a loan does, worked out from the game as it is now. Nothing of the game's is taken for
@@ -192,10 +278,8 @@ pub struct ArrangedPlan {
     pub to_club: u32,
     /// Pounds; none for a loan.
     pub fee: i64,
-    /// Percentage of the next sale due to the selling club.
-    pub sell_on: Option<u8>,
-    /// Percentage of the profit on the next sale due to the selling club.
-    pub profit_share: Option<u8>,
+    /// What the clubs agree besides the fee; nothing for a loan.
+    pub clauses: TransferClauses,
     /// The day the game makes the move.
     pub move_day: FmDate,
     pub offer_number: u32,
@@ -209,6 +293,8 @@ pub struct ArrangedPlan {
     /// The offer and the contract, and where each goes.
     offer: (Vec<u8>, Placement),
     contract: (Vec<u8>, Placement),
+    /// For a loan with a mandatory fee, the contract he signs once it ends.
+    later: Option<(Vec<u8>, Placement)>,
     /// The player's object and person block, and the transfer manager.
     object: u64,
     person: u64,
@@ -220,13 +306,12 @@ pub struct ArrangedPlan {
 pub struct Arranged {
     pub player: u32,
     pub move_day: FmDate,
-    /// Where the offer and the contract went.
+    /// The offer's number, and where the offer and the contract went.
+    pub number: u32,
     pub offer: u64,
     pub contract: u64,
-    /// The share read back from the offer after it was written.
-    pub sell_on: Option<u8>,
-    /// The profit share read back from the offer after it was written.
-    pub profit_share: Option<u8>,
+    /// What the clubs agree besides the fee, read back from the offer after it was written.
+    pub clauses: TransferClauses,
     patches: Vec<Patch>,
     /// The blocks of the game's heap the editor took, given back by an undo.
     blocks: Vec<u64>,
@@ -285,27 +370,6 @@ fn set_offer_payment(t: &TransfersLayout, offer: &mut [u8], payment: u64) {
     offer[t.offer_payment as usize..t.offer_payment as usize + 8].copy_from_slice(&payment.to_le_bytes());
 }
 
-fn payment_layout(t: &TransfersLayout, offset: Option<u64>) -> Option<(usize, u64)> {
-    let (size, offset) = (t.payment_size?, offset?);
-    (size >= 2 && offset < size).then_some((usize::try_from(size).ok()?, offset))
-}
-
-fn profit_layout(t: &TransfersLayout) -> Option<(usize, u64)> {
-    if t.payment_profit == t.payment_next_sale {
-        return None;
-    }
-    payment_layout(t, t.payment_profit)
-}
-
-fn payment_patches(t: &TransfersLayout, payment: u64, shares: TransferShares) -> impl Iterator<Item = Patch> {
-    [(payment_layout(t, t.payment_next_sale), shares.sell_on), (profit_layout(t), shares.profit_share)]
-        .into_iter()
-        .filter_map(move |(layout, percent)| {
-            let (_, offset) = layout?;
-            Some(Patch { address: payment + offset, before: vec![0], after: vec![percent.unwrap_or(0)] })
-        })
-}
-
 /// An agreed loan offer's bytes, made from `template`, one of the game's own loan offers: the monthly fee where a
 /// transfer keeps its fee, then the loan's terms, `wage` the pounds a week of his wage the club he joins pays; no
 /// add-ons.
@@ -326,7 +390,7 @@ fn loan_offer_bytes(
     for &at in &l.offer_cleared {
         put(at, &0u64.to_le_bytes());
     }
-    put(l.offer_flags, &u32::from(LOAN_FLAGS).to_le_bytes());
+    put(l.offer_flags, &u32::from(loan.flags()).to_le_bytes());
     for &at in &l.offer_wage {
         put(at, &wage.to_le_bytes());
     }
@@ -391,7 +455,7 @@ fn loan_contract_bytes(
         put(offset, &0u32.to_le_bytes());
     }
     put(l.contract_length, &SEASON_LOAN.to_le_bytes());
-    put(terms.flags, &LOAN_FLAGS.to_le_bytes());
+    put(terms.flags, &loan.flags().to_le_bytes());
     put(terms.option_fee, &loan.option_fee.map_or(-1, fees).to_le_bytes());
     put(l.contract_fee_kind, &[loan.fee_kind()]);
     put(terms.monthly_fee, &fees(loan.monthly_fee).to_le_bytes());
@@ -409,7 +473,7 @@ fn next_offer_number(offers: &[u64]) -> usize {
 /// Whether `offer` is agreed for a day before `today`. With no move due for the player either, the game has passed over
 /// the deal and never makes it: up to 0.6.1 the numbers the editor gave its offers in a career just started led the game
 /// to other offers. The game's own deals keep their move due until they are made.
-fn missed_day(t: &TransfersLayout, offer: &[u8], today: FmDate) -> bool {
+pub(crate) fn missed_day(t: &TransfersLayout, offer: &[u8], today: FmDate) -> bool {
     let day = t.offer_move_day as usize;
     let day = Kind::Date.decode(&offer[day..day + 4]);
     // An unset day reads as 0: that deal is left alone.
@@ -509,7 +573,7 @@ fn grown_capacity(len: u64) -> u64 {
 impl Session {
     /// The layout of the game's transfers, when this version of the game has one and the editor can take blocks of the
     /// game's heap, which an arranged transfer needs.
-    fn transfers_layout(&self) -> Result<&TransfersLayout, MoveError> {
+    pub(crate) fn transfers_layout(&self) -> Result<&TransfersLayout, MoveError> {
         let layout = self.layout.transfers.as_ref().ok_or(MoveError::NoTransfers)?;
         if !self.takes_heap_blocks() {
             return Err(MoveError::NoGameMemory);
@@ -525,57 +589,28 @@ impl Session {
         Ok((t, l, terms))
     }
 
-    /// Whether this version of the game, on this system, lets the editor arrange a transfer for the next day.
+    /// Whether this version of the game, on this system, lets the editor arrange a transfer for a later day.
     pub fn arranges_transfers(&self) -> bool {
         self.transfers_layout().is_ok()
     }
 
     /// Whether an arranged transfer can give the seller a share of the next sale.
     pub fn arranges_sell_on(&self) -> bool {
-        self.transfers_layout().is_ok_and(|t| payment_layout(t, t.payment_next_sale).is_some())
+        self.transfers_layout().is_ok_and(|t| share_place(t, t.payment_next_sale).is_some())
     }
 
     /// Whether an arranged transfer can give the seller a share of the profit on the next sale.
     pub fn arranges_profit_share(&self) -> bool {
-        self.transfers_layout().is_ok_and(|t| profit_layout(t).is_some())
+        self.transfers_layout().is_ok_and(|t| profit_place(t).is_some())
     }
 
-    /// The offer's share of the next sale, if any.
-    pub fn offer_sell_on(&self, offer: u64) -> Result<Option<u8>, MoveError> {
-        let t = self.layout.transfers.as_ref().ok_or(MoveError::SellOnLayout)?;
-        let payment = self.process.read_u64(offer + t.offer_payment)?;
-        if payment == 0 {
-            return Ok(None);
-        }
-        let (_, offset) = payment_layout(t, t.payment_next_sale).ok_or(MoveError::SellOnLayout)?;
-        self.payment_share(payment, offset)
-    }
-
-    /// Reads both shares from the payment record linked from the written offer.
-    fn offer_shares(&self, t: &TransfersLayout, offer: u64) -> Result<(Option<u8>, Option<u8>), MoveError> {
-        let payment = self.process.read_u64(offer + t.offer_payment)?;
-        if payment == 0 {
-            return Ok((None, None));
-        }
-        let read = |layout: Option<(usize, u64)>| match layout {
-            Some((_, offset)) => self.payment_share(payment, offset),
-            None => Ok(None),
-        };
-        Ok((read(payment_layout(t, t.payment_next_sale))?, read(profit_layout(t))?))
-    }
-
-    fn payment_share(&self, payment: u64, offset: u64) -> Result<Option<u8>, MoveError> {
-        let percent = self.process.read_bytes(payment + offset, 1)?[0];
-        Ok((percent != 0).then_some(percent))
-    }
-
-    /// Whether this version of the game, on this system, lets the editor arrange a loan for the next day.
+    /// Whether this version of the game, on this system, lets the editor arrange a loan for a later day.
     pub fn arranges_loans(&self) -> bool {
         self.loans_layout().is_ok()
     }
 
     /// The vtables of the game's transfer offers and loan offers, found by their names the first time they are needed.
-    fn offer_classes(&self, t: &TransfersLayout) -> &OfferClasses {
+    pub(crate) fn offer_classes(&self, t: &TransfersLayout) -> &OfferClasses {
         self.offer_classes.get_or_init(|| OfferClasses {
             transfer: rtti::vtables(&self.process, &self.plugin, &t.offer_class),
             loan: t
@@ -586,24 +621,22 @@ impl Session {
         })
     }
 
-    /// Works out arranging the move of `player` to the senior team of `club` for the next day, for `fee` pounds, on the
-    /// contract `terms` (see the module's notes). `human_clubs` are the UIDs of the clubs human managers run. Nothing
-    /// is written, and nothing of the game's is taken.
+    /// Works out arranging the move of `player` to the senior team of `club` on the terms `deal` (see the module's
+    /// notes). `human_clubs` are the UIDs of the clubs human managers run. Nothing is written, and nothing of the game's
+    /// is taken.
     pub fn plan_arranged_transfer(
         &self,
         player: &PlayerSummary,
         club: &ClubSummary,
-        terms: MoveTerms,
-        fee: i64,
-        shares: TransferShares,
+        deal: TransferDeal,
         human_clubs: &[u32],
     ) -> Result<ArrangedPlan, MoveError> {
-        self.plan_arranged(player, club, Deal::Transfer { terms, fee, shares }, human_clubs)
+        self.plan_arranged(player, club, Deal::Transfer(deal), human_clubs)
     }
 
-    /// Works out arranging the loan of `player` to the senior team of `club` from the next day, on the terms `loan` (see
-    /// the module's notes). `human_clubs` are the UIDs of the clubs human managers run. Nothing is written, and nothing
-    /// of the game's is taken.
+    /// Works out arranging the loan of `player` to the senior team of `club` on the terms `loan` (see the module's
+    /// notes). `human_clubs` are the UIDs of the clubs human managers run. Nothing is written, and nothing of the game's
+    /// is taken.
     pub fn plan_arranged_loan(
         &self,
         player: &PlayerSummary,
@@ -630,6 +663,64 @@ impl Session {
         Some(season_loan_end(today, ends))
     }
 
+    /// The last day the game gives a loan to the club at `club` whose fee is mandatory, one that begins on `day`: that of
+    /// the club's season, whatever day the loan contract holds. He signs for good on it.
+    pub(crate) fn bound_loan_end(&self, club: u64, day: FmDate, contract_ends: i64) -> i64 {
+        let turns = self.season_turns(club).ok().flatten().or_else(|| self.contracts_turn(club).ok().flatten());
+        season_end_on(turns.unwrap_or(SEASON_LOAN_ENDS), day, Some(contract_ends))
+    }
+
+    /// The day of the year most contracts of the senior team of the club at `club` run out on, in a year without a 29
+    /// February: 365 where the season is the calendar year, as its loans of a season end on it too. For a nation whose
+    /// clubs have none of those now.
+    fn contracts_turn(&self, club: u64) -> Result<Option<u16>, MoveError> {
+        let (process, layout) = (&self.process, &self.layout);
+        let (p, c) = (&layout.player, &layout.contract);
+        let Some(list) = self.senior_team(club, process.read_u32(club + layout.club.uid)?)?.1 else {
+            return Ok(None);
+        };
+        let ends = |player: u64| -> Option<u16> {
+            let contract = process.read_u64(player + p.at(p.contract, person_shift(process, p, player))).ok()?;
+            let last = Kind::Date.decode(&process.read_bytes(contract + c.expires, 4).ok()?);
+            Some(FmDate { year: 2027, ..FmDate::from_number(last)? }.day_of_year())
+        };
+        Ok(most_frequent(&list.elements(process)?.into_iter().filter_map(ends).collect::<Vec<u16>>()))
+    }
+
+    /// The day of the year the seasons of the nation of the club at `club` end on, by the loans of a season its clubs
+    /// have made: the one most of those that still run end on. None where there are none.
+    fn season_turns(&self, club: u64) -> Result<Option<u16>, MoveError> {
+        let (t, l, _) = self.loans_layout()?;
+        let (process, layout) = (&self.process, &self.layout);
+        let Some(nation) = layout.club.nation else {
+            return Ok(None);
+        };
+        let from = process.read_u64(club + nation)?;
+        let classes = self.offer_classes(t);
+        let manager = self.transfer_manager(t)?;
+        let ends = |offer: u64| -> Option<u16> {
+            let bytes = process.read_bytes(offer, t.offer_size as usize).ok()?;
+            let word = |at: u64| u64::from_le_bytes(bytes[at as usize..at as usize + 8].try_into().expect("8 bytes"));
+            if !classes.is_loan(word(0)) || bytes[t.offer_state as usize] != MADE {
+                return None;
+            }
+            let borrower = process.read_u64(word(t.offer_buyer) + layout.team.club).ok()?;
+            if process.read_u64(borrower + nation).ok()? != from {
+                return None;
+            }
+            let contract =
+                self.loan_contract(word(t.offer_person).checked_sub(layout.player.identity())?, 0).ok()??;
+            if process.read_u32(contract + l.contract_length).ok()? != SEASON_LOAN {
+                return None;
+            }
+            let last = Kind::Date.decode(&process.read_bytes(contract + layout.contract.expires, 4).ok()?);
+            Some(FmDate::from_number(last)?.day_of_year())
+        };
+        let offers = self.manager_list(manager + t.offers)?.elements(process)?;
+        let days: Vec<u16> = offers.into_iter().filter(|&offer| offer != 0).filter_map(ends).collect();
+        Ok(most_frequent(&days))
+    }
+
     fn plan_arranged(
         &self,
         player: &PlayerSummary,
@@ -640,40 +731,27 @@ impl Session {
         let t = self.transfers_layout()?;
         let loan_layouts = match deal {
             Deal::Loan(_) => Some(self.loans_layout()?),
-            Deal::Transfer { .. } => None,
+            Deal::Transfer(_) => None,
         };
         let (process, layout) = (&self.process, &self.layout);
         let (Some(contract_size), Some(pools)) = (layout.contract.size, layout.pool.as_ref()) else {
             return Err(MoveError::NoPool);
         };
         let today = self.game_date().ok_or(MoveError::NoDate)?;
-        let move_day = today.plus_days(1);
-        match deal {
-            Deal::Transfer { terms, fee, shares } => {
-                // An offer with both makes the game keep, and pay, the share of the profit alone: on Game Pass
-                // 0.9.2667.0 a move with 20% of the next sale and 30% of the profit left one obligation, of the
-                // profit, and the onward sale paid nothing of the 20% (docs/recon/fm27-transfers.md).
-                if shares.sell_on.is_some() && shares.profit_share.is_some() {
-                    return Err(MoveError::BothShares);
+        let next_day = today.plus_days(1);
+        let move_day = deal.day().unwrap_or(next_day);
+        if move_day < next_day {
+            return Err(MoveError::MoveDay { earliest: next_day.to_number(), latest: 0 });
+        }
+        match &deal {
+            Deal::Transfer(deal) => {
+                if !(0..=MAX_FEE).contains(&deal.fee) {
+                    return Err(MoveError::OutOfRange { field: "fee", value: deal.fee, min: 0, max: MAX_FEE });
                 }
-                if let Some(percent) = shares.sell_on {
-                    if !(1..=50).contains(&percent) {
-                        return Err(MoveError::SellOn { percent });
-                    }
-                    payment_layout(t, t.payment_next_sale).ok_or(MoveError::SellOnLayout)?;
-                }
-                if let Some(percent) = shares.profit_share {
-                    if !(1..=50).contains(&percent) {
-                        return Err(MoveError::ProfitShare { percent });
-                    }
-                    profit_layout(t).ok_or(MoveError::ProfitShareLayout)?;
-                }
-                if !(0..=MAX_FEE).contains(&fee) {
-                    return Err(MoveError::OutOfRange { field: "fee", value: fee, min: 0, max: MAX_FEE });
-                }
-                self.check_terms(terms, Some(today))?;
+                let until_then = if deal.day.is_some() { move_day } else { today };
+                self.check_terms(deal.terms, Some(until_then))?;
             }
-            Deal::Loan(loan) => check_loan(&loan)?,
+            Deal::Loan(loan) => check_loan(loan)?,
         }
         let leaving = self.departure_for_deal(player, human_clubs)?;
         if process.read_u32(club.address + layout.club.uid)? != club.uid {
@@ -691,7 +769,18 @@ impl Session {
         let c = &layout.contract;
         let field = |bytes: &[u8], offset: u64, kind: Kind| kind.decode(&bytes[offset as usize..offset as usize + 4]);
         let own_end = field(&leaving.record, c.expires, Kind::Date);
-        if let Deal::Loan(loan) = deal {
+        let deal = match deal {
+            // The game ends a loan whose fee is mandatory with the season, whatever day it is given.
+            Deal::Loan(loan) if loan.buys() => {
+                Deal::Loan(LoanDeal { until: self.bound_loan_end(club.address, move_day, own_end), ..loan })
+            }
+            deal => deal,
+        };
+        // The club he leaves can only sell him while he is under contract with it.
+        if move_day > next_day && move_day.to_number() > own_end {
+            return Err(MoveError::MoveDay { earliest: next_day.to_number(), latest: own_end });
+        }
+        if let Deal::Loan(loan) = &deal {
             // A loan runs from the day of the move to a later day, and ends by the day his contract runs out.
             let earliest = move_day.plus_days(1).to_number();
             if FmDate::from_number(loan.until).is_none() || loan.until < earliest || loan.until > own_end {
@@ -747,32 +836,35 @@ impl Session {
             move_day,
         };
 
-        let (offer, offer_at, contract, contract_at, made) = match (deal, loan_layouts) {
-            (Deal::Transfer { terms, fee, .. }, _) => {
+        // The contract he is to have with the club he joins, made from his own, from `start`. It keeps its end unless the
+        // terms give another, as a move made now keeps it; one that ends less than `left` days after that runs to the
+        // end of next season, as a new contract does.
+        let full_contract = |terms: MoveTerms, start: FmDate, left: i64| -> Result<Vec<u8>, MoveError> {
+            let model = process.read_bytes(leaving.contract, contract_size as usize)?;
+            let own_end = field(&model, c.expires, Kind::Date);
+            let kept = (own_end >= start.plus_days(left).to_number()).then_some(own_end);
+            let terms = MoveTerms { expires: terms.expires.or(kept), ..terms };
+            let signs = if start == next_day { today } else { start };
+            Ok(self.new_contract(model, leaving.object, joining.senior, terms, signs, start, None))
+        };
+
+        let (offer, offer_at, contract, contract_at, made, later) = match (&deal, loan_layouts) {
+            (Deal::Transfer(deal), _) => {
                 let &(_, model_offer) = models.first().ok_or(MoveError::NoTransfers)?;
                 let template = process.read_bytes(model_offer, t.offer_size as usize)?;
-                let fee = u32::try_from(fee).map_err(|_| MoveError::OutOfRange {
-                    field: "fee",
-                    value: fee,
-                    min: 0,
-                    max: MAX_FEE,
-                })?;
+                let fee = u32::try_from(deal.fee).expect("checked against MAX_FEE");
                 let offer = offer_bytes(t, &template, agreed, fee);
-                let model = process.read_bytes(leaving.contract, contract_size as usize)?;
-                // His contract keeps its end unless the terms give another, as a move made now keeps it; one that ends
-                // by the day of the move runs to the end of next season, as a new contract does.
-                let own_end = field(&model, c.expires, Kind::Date);
-                let kept = (own_end > move_day.to_number()).then_some(own_end);
-                let terms = MoveTerms { expires: terms.expires.or(kept), ..terms };
-                let contract = self.new_contract(model, leaving.object, joining.senior, terms, today, move_day, None);
+                let contract = full_contract(deal.terms, move_day, 1)?;
                 let made = NewContract {
                     wage: field(&contract, c.wage, Kind::I32),
                     expires: field(&contract, c.expires, Kind::Date),
                     squad_status: contract[c.squad_status as usize],
                 };
+                check_clauses(t, &deal.clauses, move_day, made.wage)?;
+                self.competitions_of(&deal.clauses)?;
                 let offer_at = self.placement(model_offer, t.offer_size, pools)?;
                 let contract_at = self.placement(leaving.contract, contract_size, pools)?;
-                (offer, offer_at, contract, contract_at, made)
+                (offer, offer_at, contract, contract_at, made, None)
             }
             (Deal::Loan(loan), Some((_, l, terms))) => {
                 // The model of the loan contract is the one the player of a model offer is on now: the best offer
@@ -791,14 +883,22 @@ impl Session {
                 // status.
                 let own_wage = field(&leaving.record, c.wage, Kind::I32).max(0);
                 let wage = i32::try_from(own_wage * i64::from(loan.wage_share) / 100).unwrap_or(i32::MAX);
-                let status = leaving.record[c.squad_status as usize];
-                let offer = loan_offer_bytes(t, l, &template, agreed, &loan, wage);
+                let status = loan.status.unwrap_or(leaving.record[c.squad_status as usize]);
+                let offer = loan_offer_bytes(t, l, &template, agreed, loan, wage);
                 let made = NewContract { wage: i64::from(wage), expires: loan.until, squad_status: status };
                 let offer_at = self.placement(model_offer, l.offer_size, pools)?;
                 let contract =
-                    loan_contract_bytes(c, l, terms, &model, person, joining.senior, &loan, wage, status, move_day);
+                    loan_contract_bytes(c, l, terms, &model, person, joining.senior, loan, wage, status, move_day);
                 let contract_at = self.placement(model_contract, l.contract_size, pools)?;
-                (offer, offer_at, contract, contract_at, made)
+                // A mandatory fee signs him for good on the loan's last day, on his own wage.
+                let later = match FmDate::from_number(loan.until).filter(|_| loan.buys()) {
+                    Some(last) => {
+                        let contract = full_contract(MoveTerms::default(), last, BOUGHT_FOR)?;
+                        Some((contract, self.placement(leaving.contract, contract_size, pools)?))
+                    }
+                    None => None,
+                };
+                (offer, offer_at, contract, contract_at, made, later)
             }
             (Deal::Loan(_), None) => return Err(MoveError::NoTransfers),
         };
@@ -806,28 +906,25 @@ impl Session {
             player: player.uid,
             from_club: leaving.club_uid,
             to_club: joining.club_uid,
-            fee: match deal {
-                Deal::Transfer { fee, .. } => fee,
+            fee: match &deal {
+                Deal::Transfer(deal) => deal.fee,
                 Deal::Loan(_) => 0,
-            },
-            sell_on: match deal {
-                Deal::Transfer { shares, .. } => shares.sell_on,
-                Deal::Loan(_) => None,
-            },
-            profit_share: match deal {
-                Deal::Transfer { shares, .. } => shares.profit_share,
-                Deal::Loan(_) => None,
             },
             move_day,
             offer_number: agreed.number,
             terms: made,
-            loan: match deal {
-                Deal::Loan(loan) => Some(loan),
-                Deal::Transfer { .. } => None,
+            loan: match &deal {
+                Deal::Loan(loan) => Some(*loan),
+                Deal::Transfer(_) => None,
+            },
+            clauses: match deal {
+                Deal::Transfer(deal) => deal.clauses,
+                Deal::Loan(_) => TransferClauses::default(),
             },
             called_off: called_off.0,
             offer: (offer, offer_at),
             contract: (contract, contract_at),
+            later,
             object: leaving.object,
             person,
             manager,
@@ -853,18 +950,20 @@ impl Session {
                 let mut done = Arranged {
                     player: plan.player,
                     move_day: plan.move_day,
+                    number: plan.offer_number,
                     offer: placed.0,
                     contract: placed.1,
-                    sell_on: None,
-                    profit_share: None,
+                    clauses: TransferClauses::default(),
                     patches,
                     blocks,
                 };
-                if plan.sell_on.is_some() || plan.profit_share.is_some() {
-                    match self.offer_shares(t, done.offer) {
-                        Ok(actual) if actual == (plan.sell_on, plan.profit_share) => {
-                            (done.sell_on, done.profit_share) = actual;
-                        }
+                if !plan.clauses.is_empty() {
+                    let written = self.competitions_of(&plan.clauses).and_then(|rows| {
+                        let payment = self.process.read_u64(done.offer + t.offer_payment)?;
+                        self.read_payment(t, payment, &rows)
+                    });
+                    match written {
+                        Ok(written) if written.same_as(&plan.clauses) => done.clauses = written,
                         result => {
                             self.undo_arranged_transfer(&done)?;
                             return Err(result
@@ -882,12 +981,23 @@ impl Session {
         }
     }
 
-    /// Takes an arranged transfer back, provided the game still holds everything it wrote: until the day of the move.
-    /// The blocks of the game's heap it took are given back.
+    /// Takes an arranged transfer back, until the day of the move. While the game holds everything it wrote, that goes,
+    /// and the blocks of the game's heap it took are given back. The lists it is in are every deal's, though: once
+    /// another has been agreed, made or called off, or this one was changed, it is called off instead, as the game calls
+    /// one off (see `pending.rs`).
     pub fn undo_arranged_transfer(&self, done: &Arranged) -> Result<(), MoveError> {
-        self.undo_patches(&done.patches)?;
-        self.give_back(&done.blocks);
-        Ok(())
+        let changed = match self.undo_patches(&done.patches) {
+            Ok(()) => {
+                self.give_back(&done.blocks);
+                return Ok(());
+            }
+            Err(MoveError::Changed { address }) => MoveError::Changed { address },
+            Err(err) => return Err(err),
+        };
+        match self.plan_call_off(done.player, done.number) {
+            Ok(plan) if plan.is_of(done.offer) => self.apply_pending_change(&plan).map(|_| ()),
+            _ => Err(changed),
+        }
     }
 
     /// The writes of an arranged transfer: the offer and the contract placed, the entry and the move due made in blocks
@@ -901,68 +1011,71 @@ impl Session {
     ) -> Result<Vec<Patch>, MoveError> {
         let p = &self.layout.player;
         let mut links = Patches(plan.called_off.clone());
-        let offer_bytes = if plan.sell_on.is_some() || plan.profit_share.is_some() {
-            let sell_on = payment_layout(t, t.payment_next_sale);
-            let profit = profit_layout(t);
-            if plan.sell_on.is_some() && sell_on.is_none() {
-                return Err(MoveError::SellOnLayout);
-            }
-            if plan.profit_share.is_some() && profit.is_none() {
-                return Err(MoveError::ProfitShareLayout);
-            }
-            let (size, _) = sell_on.or(profit).ok_or(MoveError::SellOnLayout)?;
-            let payment = self.heap_block(size)?;
-            blocks.push(payment);
-            links.0.extend(payment_patches(
-                t,
-                payment,
-                TransferShares { sell_on: plan.sell_on, profit_share: plan.profit_share },
-            ));
-            let mut bytes = plan.offer.0.clone();
-            set_offer_payment(t, &mut bytes, payment);
-            Some(bytes)
-        } else {
-            None
-        };
-        let offer = self.place(&plan.offer.1, offer_bytes.as_deref().unwrap_or(&plan.offer.0), &mut links, blocks)?;
+        let mut offer_bytes = plan.offer.0.clone();
+        if !plan.clauses.is_empty() {
+            let rows = self.competitions_of(&plan.clauses)?;
+            let payment = self.make_payment(t, &plan.clauses, &rows, 0, blocks)?;
+            set_offer_payment(t, &mut offer_bytes, payment);
+        }
+        let offer = self.place(&plan.offer.1, &offer_bytes, &mut links, blocks)?;
         let contract = self.place(&plan.contract.1, &plan.contract.0, &mut links, blocks)?;
         *placed = (offer, contract);
-        let entry = self.heap_block(t.entry_size as usize)?;
-        blocks.push(entry);
         let kind = if plan.loan.is_some() { LOAN_KIND } else { TRANSFER_KIND };
-        self.process.write_bytes(entry, &entry_bytes(t, contract, plan.offer_number, kind))?;
+        let mut entries = vec![contract];
+        if let Some((bytes, placement)) = &plan.later {
+            entries.push(self.place(placement, bytes, &mut links, blocks)?);
+        }
+        let mut entry_pointers = Vec::new();
+        for contract in entries {
+            let entry = self.heap_block(t.entry_size as usize)?;
+            blocks.push(entry);
+            self.process.write_bytes(entry, &entry_bytes(t, contract, plan.offer_number, kind))?;
+            entry_pointers.push(entry.to_le_bytes());
+        }
         let due = self.heap_block(t.due_size as usize)?;
         blocks.push(due);
         self.process.write_bytes(due, &due_bytes(t, plan.person, plan.move_day, plan.offer_number))?;
 
         let entries_at = plan.object + p.at(t.player_entries, 0);
-        self.add_to_record(t, entries_at, &entry.to_le_bytes(), &mut links, blocks)?;
+        self.add_to_record(t, entries_at, &entry_pointers, &mut links, blocks)?;
         let numbers_at = plan.object + p.at(t.player_offer_numbers, 0);
-        self.add_to_record(t, numbers_at, &plan.offer_number.to_le_bytes(), &mut links, blocks)?;
+        self.add_to_record(t, numbers_at, &[plan.offer_number.to_le_bytes()], &mut links, blocks)?;
         // The offer, then the move due, once all they lead to is in place; then the flag that a move is due.
         self.add_offer(plan.manager + t.offers, plan.offer_number, offer, &mut links, blocks)?;
-        self.add_to_list(plan.manager + t.due, &due.to_le_bytes(), &mut links, blocks)?;
+        self.add_to_list(plan.manager + t.due, &[due.to_le_bytes()], &mut links, blocks)?;
         let flag = self.process.read_bytes(plan.manager + t.due_flag, 1)?;
         links.push(plan.manager + t.due_flag, flag, [1]);
         Ok(links.0)
     }
 
+    /// Looks for the transfer manager where it is not known yet, which takes a second or more: for a caller that others
+    /// wait for to do beforehand (see `transfer_manager`).
+    pub fn find_transfer_manager(&self) {
+        if let Some(t) = &self.layout.transfers {
+            let _ = self.transfer_manager(t);
+        }
+    }
+
     /// The transfer manager: the one object of its class. Found once, in a pass over the game's memory, and kept while
-    /// it is still there: the game makes another when it loads a save.
-    fn transfer_manager(&self, t: &TransfersLayout) -> Result<u64, MoveError> {
+    /// it is still there: the game makes another when it loads a save. One not found is not looked for again at once.
+    pub(crate) fn transfer_manager(&self, t: &TransfersLayout) -> Result<u64, MoveError> {
         let mut kept = self.transfer_manager.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((manager, vtable)) = *kept
+        if let Some((manager, vtable)) = kept.found
             && self.process.read_u64(manager).ok() == Some(vtable)
         {
             return Ok(manager);
         }
+        if kept.missed.is_some_and(|at| at.elapsed() < LOOK_AGAIN) {
+            return Err(MoveError::NoTransfers);
+        }
+        *kept = TransferManager { found: None, missed: Some(Instant::now()) };
         let vtables = rtti::vtables(&self.process, &self.plugin, &t.manager_class);
         let objects = rtti::objects(&self.process, &self.plugin, &vtables)?;
         let managers: Vec<(u64, u64)> =
             objects.into_iter().flat_map(|(vtable, at)| at.into_iter().map(move |manager| (manager, vtable))).collect();
         match managers[..] {
             [found] => {
-                *kept = Some(found);
+                *kept = TransferManager { found: Some(found), missed: None };
                 Ok(found.0)
             }
             _ => Err(MoveError::NoTransfers),
@@ -970,7 +1083,7 @@ impl Session {
     }
 
     /// One of the manager's lists of pointers, when it checks out.
-    fn manager_list(&self, header: u64) -> Result<PointerList, MoveError> {
+    pub(crate) fn manager_list(&self, header: u64) -> Result<PointerList, MoveError> {
         PointerList::read_up_to(&self.process, header, MOST_OFFERS)?.ok_or(MoveError::NoTransfers)
     }
 
@@ -1013,13 +1126,13 @@ impl Session {
         }
     }
 
-    /// Adds `element` (4 or 8 bytes) to the list of the record the pointer at `at` leads to; a record of its own when
-    /// the pointer is null, in a block of the game's heap.
-    fn add_to_record(
+    /// Adds `elements` (one or more, of 4 or 8 bytes each) to the list of the record the pointer at `at` leads to; a
+    /// record of its own when the pointer is null, in a block of the game's heap.
+    fn add_to_record<const N: usize>(
         &self,
         t: &TransfersLayout,
         at: u64,
-        element: &[u8],
+        elements: &[[u8; N]],
         patches: &mut Patches,
         blocks: &mut Vec<u64>,
     ) -> Result<(), MoveError> {
@@ -1028,32 +1141,35 @@ impl Session {
             if !is_user_pointer(record) {
                 return Err(MoveError::UnusualContract);
             }
-            return self.add_to_list(record, element, patches, blocks);
+            return self.add_to_list(record, elements, patches, blocks);
         }
-        let size = element.len() as u64;
-        let buffer = self.heap_block((NEW_LIST_ROOM * size) as usize)?;
+        let (size, len) = (N as u64, elements.len() as u64);
+        let room = NEW_LIST_ROOM.max(len);
+        let buffer = self.heap_block((room * size) as usize)?;
         blocks.push(buffer);
-        self.process.write_bytes(buffer, element)?;
+        self.process.write_bytes(buffer, elements.as_flattened())?;
         let made = self.heap_block(t.record_size as usize)?;
         blocks.push(made);
         let words: Vec<u8> =
-            [buffer, buffer + size, buffer + NEW_LIST_ROOM * size].iter().flat_map(|w| w.to_le_bytes()).collect();
+            [buffer, buffer + len * size, buffer + room * size].iter().flat_map(|w| w.to_le_bytes()).collect();
         self.process.write_bytes(made, &words)?;
         patches.push(at, 0u64.to_le_bytes(), made.to_le_bytes());
+        // An undo gives both blocks back: only while nothing of another deal is in them.
+        patches.0.extend([Patch::kept(buffer, elements.as_flattened()), Patch::kept(made, &words)]);
         Ok(())
     }
 
-    /// Adds `element` (4 or 8 bytes) at the end of the list `(begin, end, capacity)` at `header`: in the room it has, or
-    /// in a block of the game's heap half as large again, which the list then points at. The old block stays as it was,
-    /// for the undo.
-    fn add_to_list(
+    /// Adds `elements` (one or more, of 4 or 8 bytes each) at the end of the list `(begin, end, capacity)` at `header`: in
+    /// the room it has, or in a block of the game's heap half as large again, which the list then points at. The old
+    /// block stays as it was, for an undo while the new one holds the same.
+    pub(crate) fn add_to_list<const N: usize>(
         &self,
         header: u64,
-        element: &[u8],
+        elements: &[[u8; N]],
         patches: &mut Patches,
         blocks: &mut Vec<u64>,
     ) -> Result<(), MoveError> {
-        let size = element.len() as u64;
+        let (size, added) = (N as u64, elements.len() as u64);
         let words = self.process.read_bytes(header, 24)?;
         let word = |i: usize| u64::from_le_bytes(words[i * 8..i * 8 + 8].try_into().expect("8 bytes"));
         let (begin, end, capacity) = (word(0), word(1), word(2));
@@ -1068,26 +1184,30 @@ impl Session {
         if !sound {
             return Err(MoveError::NoTransfers);
         }
-        if !empty && end < capacity {
-            patches.push(end, self.process.read_bytes(end, element.len())?, element.to_vec());
-            patches.push(header + 8, end.to_le_bytes(), (end + size).to_le_bytes());
+        let elements = elements.as_flattened();
+        if !empty && end + added * size <= capacity {
+            patches.push(end, self.process.read_bytes(end, elements.len())?, elements.to_vec());
+            patches.push(header + 8, end.to_le_bytes(), (end + added * size).to_le_bytes());
             return Ok(());
         }
         let len = if empty { 0 } else { (end - begin) / size };
-        let room = grown_capacity(len);
+        let room = grown_capacity(len).max(len + added);
         let buffer = self.heap_block((room * size) as usize)?;
         blocks.push(buffer);
         let mut bytes = if empty { Vec::new() } else { self.process.read_bytes(begin, (end - begin) as usize)? };
-        bytes.extend_from_slice(element);
+        bytes.extend_from_slice(elements);
         self.process.write_bytes(buffer, &bytes)?;
-        let after: Vec<u8> =
-            [buffer, buffer + (len + 1) * size, buffer + room * size].iter().flat_map(|w| w.to_le_bytes()).collect();
+        let after: Vec<u8> = [buffer, buffer + (len + added) * size, buffer + room * size]
+            .iter()
+            .flat_map(|w| w.to_le_bytes())
+            .collect();
         patches.push(header, words, after);
+        patches.0.push(Patch::kept(buffer, &bytes));
         Ok(())
     }
 
     /// Whether the manager's list of moves due names the player whose person block is `person`.
-    fn move_is_due(&self, t: &TransfersLayout, manager: u64, person: u64) -> Result<bool, MoveError> {
+    pub(crate) fn move_is_due(&self, t: &TransfersLayout, manager: u64, person: u64) -> Result<bool, MoveError> {
         let due = PointerList::read_or_empty(&self.process, manager + t.due)?.ok_or(MoveError::NoTransfers)?;
         Ok(due.elements(&self.process)?.iter().any(|&at| self.process.read_u64(at + t.due_person).ok() == Some(person)))
     }
@@ -1095,7 +1215,7 @@ impl Session {
     /// Calls off the deal of the offer at `offer`, whose bytes are `bytes`, as the game calls off one: the offer in that
     /// state from `today`, and the entry of the player's record at `entries_at` that waits for it. Until then the game
     /// takes the player to have accepted a contract, and lets no club sign him.
-    fn call_off(
+    pub(crate) fn call_off(
         &self,
         t: &TransfersLayout,
         offer: u64,
@@ -1140,13 +1260,13 @@ impl Session {
                 patches.push(list.begin_address() + 8 * place, 0u64.to_le_bytes(), offer.to_le_bytes());
                 Ok(())
             }
-            std::cmp::Ordering::Equal => self.add_to_list(header, &offer.to_le_bytes(), patches, blocks),
+            std::cmp::Ordering::Equal => self.add_to_list(header, &[offer.to_le_bytes()], patches, blocks),
             std::cmp::Ordering::Greater => Err(MoveError::Changed { address: header }),
         }
     }
 
     /// Gives back blocks of the game's heap, as far as it can.
-    fn give_back(&self, blocks: &[u64]) {
+    pub(crate) fn give_back(&self, blocks: &[u64]) {
         for &block in blocks.iter().rev() {
             let _ = self.heap_free(block);
         }
@@ -1198,7 +1318,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sell_on_offer_points_to_its_payment_record() {
+    fn an_offer_points_to_its_payment_record() {
         let t = layout();
         let today = FmDate::from_number(20320601).unwrap();
         let template = vec![0xAA; t.offer_size as usize];
@@ -1209,28 +1329,17 @@ mod tests {
         assert_eq!(&offer[offset..offset + 8], &payment.to_le_bytes());
         let offset = t.offer_fee as usize;
         assert_eq!(&offer[offset..offset + 4], &30_000_000u32.to_le_bytes());
-        let (size, _) = payment_layout(&t, t.payment_next_sale).expect("the Windows payment layout");
-        for expected in [[25, 0], [0, 30], [25, 30]] {
-            let shares = TransferShares {
-                sell_on: (expected[0] != 0).then_some(expected[0]),
-                profit_share: (expected[1] != 0).then_some(expected[1]),
-            };
-            let mut record = vec![0; size];
-            let patches: Vec<_> = payment_patches(&t, payment, shares).collect();
-            assert_eq!(patches.len(), 2);
-            for patch in &patches {
-                let byte = (patch.address - payment) as usize;
-                assert_eq!(&record[byte..byte + 1], &patch.before);
-                record[byte..byte + 1].copy_from_slice(&patch.after);
-            }
-            assert_eq!(&record[0xC4..0xC6], &expected);
-            assert!(record[..0xC4].iter().chain(&record[0xC6..]).all(|&byte| byte == 0));
-            for patch in patches.iter().rev() {
-                let byte = (patch.address - payment) as usize;
-                record[byte..byte + 1].copy_from_slice(&patch.before);
-            }
-            assert!(record.iter().all(|&byte| byte == 0));
-        }
+    }
+
+    /// Many of the game's own transfers are of the kind of a loan; their class tells them from one.
+    #[test]
+    fn a_loan_offer_is_told_by_its_class() {
+        let known = OfferClasses { transfer: vec![0x10], loan: vec![0x20] };
+        assert!(known.offers_loan(0x20, LOAN_OFFER));
+        assert!(!known.offers_loan(0x10, LOAN_OFFER));
+        // Without the class's name, the kind is all there is.
+        let unnamed = OfferClasses::default();
+        assert!(unnamed.offers_loan(0x20, LOAN_OFFER) && !unnamed.offers_loan(0x10, 2));
     }
 
     #[test]
@@ -1328,7 +1437,15 @@ mod tests {
     }
 
     /// The loan of the first live test on Game Pass 0.9.2562.0: 80% of £82,454 a week and £50,000 a month.
-    const LOAN: LoanDeal = LoanDeal { until: 20280629, wage_share: 80, monthly_fee: 50_000, option_fee: None };
+    const LOAN: LoanDeal = LoanDeal {
+        until: 20280629,
+        wage_share: 80,
+        monthly_fee: 50_000,
+        option_fee: None,
+        mandatory: false,
+        status: None,
+        day: None,
+    };
 
     #[test]
     fn a_loan_offer_holds_the_monthly_fee_and_the_terms() {
@@ -1416,16 +1533,45 @@ mod tests {
     }
 
     #[test]
-    fn a_season_loan_ends_on_29_june_a_month_away_at_least() {
+    fn a_mandatory_fee_is_marked_so_in_the_offer_and_the_loan_contract() {
+        let (t, l, c, terms) = loan_layouts();
+        let loan = LoanDeal { option_fee: Some(30_000_000), mandatory: true, ..LOAN };
+        let today = FmDate::from_number(20261030).expect("a date");
+        let offer = loan_offer_bytes(&t, &l, &vec![0xAA; l.offer_size as usize], agreed(today), &loan, 65_963);
+        assert_eq!(offer[l.offer_fee_kind as usize], MANDATORY_FUTURE_FEE);
+        let model = vec![0x55; l.contract_size as usize];
+        let contract =
+            loan_contract_bytes(&c, &l, &terms, &model, 0x1ff5e7deae8, 0x1ff55d9c1d0, &loan, 65_963, 3, today);
+        assert_eq!(contract[l.contract_fee_kind as usize], MANDATORY_FUTURE_FEE);
+        // Such a loan cannot be ended early, by either club.
+        let flags = |bytes: &[u8], at: u64| u16::from_le_bytes([bytes[at as usize], bytes[at as usize + 1]]);
+        assert_eq!((flags(&offer, l.offer_flags), flags(&contract, terms.flags)), (BOUND_LOAN_FLAGS, BOUND_LOAN_FLAGS));
+        assert!(loan.buys());
+        // Without a fee there is nothing to pay, mandatory or not.
+        assert!(!LoanDeal { mandatory: true, ..LOAN }.buys());
+        assert_eq!(LoanDeal { mandatory: true, ..LOAN }.fee_kind(), NO_FUTURE_FEE);
+    }
+
+    #[test]
+    fn a_season_loan_ends_on_day_181_a_month_away_at_least() {
         let on =
             |today: i64, contract: Option<i64>| season_loan_end(FmDate::from_number(today).expect("a date"), contract);
         assert_eq!(on(20270804, None), 20280629);
         assert_eq!(on(20280301, None), 20280629);
-        assert_eq!(on(20280610, None), 20290629);
+        assert_eq!(on(20280610, None), 20290630);
+        assert_eq!(on(20261028, None), 20270630);
         // Never past his contract, one that has not run out yet.
         assert_eq!(on(20270804, Some(20280131)), 20280131);
         assert_eq!(on(20270804, Some(20310630)), 20280629);
         assert_eq!(on(20270804, Some(20270630)), 20280629);
+        // A season that is a calendar year.
+        let calendar = |today: i64| season_end_on(365, FmDate::from_number(today).expect("a date"), None);
+        assert_eq!(calendar(20270712), 20271231);
+        assert_eq!(calendar(20271215), 20281230);
+        // The season's end is the day most loans, or most contracts, end on.
+        assert_eq!(most_frequent(&[181, 365, 365, 334]), Some(365));
+        assert_eq!(most_frequent(&[151, 181]), Some(181));
+        assert_eq!(most_frequent(&[]), None);
     }
 
     #[test]

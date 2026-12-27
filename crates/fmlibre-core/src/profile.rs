@@ -68,6 +68,9 @@ pub struct Layout {
     /// Who a reason to be unhappy is about (see `concerns.rs`); only in the layouts it has been checked in.
     #[serde(default)]
     pub concern: Option<ConcernLayout>,
+    /// The tables of the game's database (see `tables.rs`); only in the layouts they have been checked in.
+    #[serde(default)]
+    pub database: Option<DatabaseLayout>,
     /// A competition; only in the layouts it has been checked in.
     #[serde(default)]
     pub competition: Option<CompetitionLayout>,
@@ -250,6 +253,9 @@ pub struct TransfersLayout {
     pub payment_next_sale: Option<u64>,
     #[serde(default)]
     pub payment_profit: Option<u64>,
+    /// Where the payment record keeps what is paid besides the fee and those shares; none where it has not been read.
+    #[serde(default)]
+    pub payment: Option<PaymentLayout>,
     /// An entry of a contract not yet in force: its size and fields.
     pub entry_size: u64,
     pub entry_one: u64,
@@ -275,6 +281,33 @@ pub struct TransfersLayout {
     /// How the game keeps a loan agreed for a later day; none where it has not been read.
     #[serde(default)]
     pub loan: Option<LoanOfferLayout>,
+}
+
+/// What the record of how a transfer is paid holds besides its fee (see `payment.rs`): lists, each (begin, end,
+/// capacity) of entries laid out as that module says, and an amount.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaymentLayout {
+    /// An amount paid over the months after the move.
+    pub instalments: u64,
+    /// The size of an entry of that list, and in it the `u8` months between two parts.
+    pub instalment_size: u64,
+    pub instalment_every: u64,
+    /// Amounts paid after a number of league appearances and of caps, for each league appearance up to a number of
+    /// them, and after a number of league goals.
+    pub league_appearances: u64,
+    pub caps: u64,
+    pub each_appearance: u64,
+    pub league_goals: u64,
+    /// The price the selling club may sign him back for, and the days between which it may.
+    pub buy_back: u64,
+    /// In an entry of that list: the first of the two days, with the last right after it.
+    pub buy_back_days: u64,
+    /// Amounts paid for what the club he joins does in a competition, and for the awards he wins.
+    pub competition_bonuses: u64,
+    pub award_bonuses: u64,
+    /// `u32` pounds a week of his wage the selling club goes on paying.
+    pub wage_contribution: u64,
 }
 
 /// A loan agreed for a later day (see `arranged.rs`): an offer of a class of its own, laid out as a transfer offer up to
@@ -510,6 +543,18 @@ pub struct CompetitionLayout {
     /// not placed it.
     #[serde(default)]
     pub nation: Option<u64>,
+    /// `u32`: its row in the game's table of competitions, by which bonuses name it (see `competitions.rs`); unset where
+    /// the layout has not placed it.
+    #[serde(default)]
+    pub row: Option<u64>,
+}
+
+/// The tables of the game's database (see `tables.rs`), each an object of a class named after its records.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatabaseLayout {
+    /// In a table: a pointer to its list (begin, end, capacity) of pointers to the records, by their rows.
+    pub table_records: u64,
 }
 
 /// The prize money a competition's stages pay, which their settings hold (see `prize_money.rs`).
@@ -1899,9 +1944,14 @@ mod tests {
         assert_eq!(mac.staff.uid - mac.staff.identity(), windows.staff.uid - windows.staff.identity());
 
         // Competitions and their prize money are laid out alike.
-        assert!(windows.prize_money.is_some() && windows.competition.is_some());
+        assert!(windows.prize_money.is_some());
         assert_eq!(mac.prize_money, windows.prize_money);
-        assert_eq!(mac.competition, windows.competition);
+        let competition = windows.competition.clone().expect("competitions");
+        assert!(competition.row.is_some());
+        assert_eq!(mac.competition, Some(competition));
+        // The tables of the game's database keep their lists 8 bytes later on the Mac.
+        let table = |l: &Layout| l.database.as_ref().expect("the database's tables").table_records;
+        assert_eq!(table(&mac), table(&windows) + 8);
         assert_eq!(mac.player.identity() - mac.player.person_block, mac.staff.identity() - mac.staff.person_block);
 
         // A nation's containers of national teams read alike; the nation keeps its pointers to them 8 bytes later on
@@ -1961,9 +2011,15 @@ mod tests {
             payment_size: None,
             payment_next_sale: None,
             payment_profit: None,
+            payment: None,
             ..t.clone()
         };
         assert_eq!(shared(m), shared(w));
+        // What else the record holds sits at the same places too; an entry of the instalments is shorter on the Mac,
+        // and the days of a buy-back price come right after its mark.
+        let (wp, mp) = (w.payment.as_ref().expect("the clauses"), m.payment.as_ref().expect("the clauses"));
+        assert_eq!((wp.instalment_size, wp.instalment_every, wp.buy_back_days), (12, 8, 8));
+        assert_eq!(*mp, PaymentLayout { instalment_size: 8, instalment_every: 5, buy_back_days: 6, ..wp.clone() });
         // So are the game's loan offers and the loan contracts they offer.
         assert!(m.loan.is_some());
 

@@ -172,7 +172,7 @@ job = 0x26                # u8 job code (1 player, 16 manager, 20 assistant coac
 # Lists (begin, end, capacity) of a contract's extras. Read on the Windows Game Pass build with Kylian Mbappé,
 # whose clauses list holds his release clause (859,031,872 pounds, a billion euros) and three bonuses.
 clauses = 0x68            # 8-byte entries: u32 amount (0xFFFFFFFF: none), u16 condition (0xFFFF: none), u16 kind
-competition_bonuses = 0x80 # 32-byte entries: the competition's UID at +0x14, the amount at +0x18
+competition_bonuses = 0x80 # 32-byte entries: the competition's place at +0x14 (see [competition]), the amount at +0x18
 # Checked against FMRTE's contract page for Kane, Haaland, Alex Scott, Olise and Mbappé (Game Pass, 6 Sep 2026):
 # loyalty bonus 33,401 / 43,634 / 20,882 / 37,798 / 50,098, happiness 71 / 60 / 60 / 60 / 80 and playing time
 # happiness 4 / 16 / 27 / 8 / 30. Olivier Boscagli's happiness reads -4.
@@ -674,6 +674,16 @@ short_name = 0x48         # FM string pointer
 # The nation whose competition it is: a nation pointer (England for the Premier League; the United States for Major
 # League Soccer, which Toronto FC plays in). Read on the Mac (Steam build 26577676), whose layout is the same.
 nation = 0x60
+# Its row in the game's table of them, by which a transfer's or a contract's bonus names it: 7 the Premier League (UID
+# 11), 637 the Champions League (UID 1301394). Read on Steam 27314995: 8,331 competitions.
+row = 0x08                # u32
+
+# The tables of the game's database (see crates/fmlibre-core/src/tables.rs): for each kind of record an object of a class
+# named after it, db::DATABASE_TABLE<db::COMP>, that a static of the plugin points at. Read on Steam 27314995, where the
+# 24 statics lie side by side (0x58D95C8 to 0x58D9680): awards, cities, clubs, competitions, languages, nations and so
+# on. The competitions lie in the order of their rows only in the first save the game loads.
+[database]
+table_records = 0x80      # pointer to the list (begin, end, capacity) of pointers to the records, by their rows
 
 # The prize money a competition's stages pay (#123: found by RootTourist on the Windows Steam build, checked by
 # Reckbeg on the Mac against the game's Competition Stages screens). A stage played as a league (a league, a league
@@ -826,6 +836,24 @@ due_number = 0x0C         # u32 the offer's number
 player_offer_numbers = 0x320 # in a player: pointer to his record of offers' numbers, a list of u32
 player_entries = 0x328    # in a player: pointer to his record of entries, a list of pointers
 record_size = 0x28        # a record: (begin, end, capacity), then 16 bytes of nothing
+
+# What the payment record holds besides (crates/fmlibre-core/src/payment.rs): lists (begin, end, capacity) of entries,
+# and an amount. Read on Steam 27314995, on a save of October 2033, from the 1,333 payment records of the game's own
+# offers (888 with instalments); what the game keeps of them after a move (db::APPEARANCE_MONEY_INFO,
+# db::PLAYER_BUY_BACK_INFO, db::COMPETITION_BONUS_INFO and db::AWARD_BONUS_INFO) names the lists.
+[transfers.payment]
+instalments = 0x00         # 12 bytes: u32 pounds in all, u8 months they run (12, 24 or 36), u8 months between them (6 or 12)
+instalment_size = 12
+instalment_every = 8       # in an entry: the months between two parts
+league_appearances = 0x18  # 8 bytes: u32 pounds, u8 how many ("After League Appearances")
+caps = 0x30                # the same ("After International Appearances")
+each_appearance = 0x48     # the same, paid each time up to that many times ("Per League Appearance")
+league_goals = 0x60        # the same ("After League Goals")
+buy_back = 0x78            # 16 bytes: u32 pounds, u8 0xFF, the days between which it holds ("Buy Back Price")
+buy_back_days = 8          # in an entry: the first day, then the last
+competition_bonuses = 0x90 # 32 bytes, as a contract's: u8 what for at +0x10, u32 the competition's place, u32 pounds
+award_bonuses = 0xA8       # 16 bytes: pointer to the award, u32 pounds
+wage_contribution = 0xC0   # u32 pounds a week of his wage the selling club goes on paying ("Wage Contribution")
 
 # A loan agreed for a later day, kept as a transfer is: an offer of its own class in the manager's list, whose first
 # 0x90 bytes are a transfer offer's (kind 1; its fee is the monthly fee, and +0xA8 is not a pointer here), the loan

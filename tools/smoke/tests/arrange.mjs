@@ -26,11 +26,12 @@ export async function run({ app, report, probe }) {
   }
   const [from, to] = await topClubs(app, 2);
   const fee = 7_777_777;
+  const deal = { fee, clauses: {} };
   // The first of the club's players the app agrees to arrange a transfer for, past its best three.
   let found = null;
   const refusals = new Set();
   for (const player of (await clubPlayers(app, from, 20)).slice(3)) {
-    const plan = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, terms: {}, fee });
+    const plan = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, deal });
     if (plan.ok) {
       found = { player, plan: plan.value };
       break;
@@ -58,7 +59,7 @@ export async function run({ app, report, probe }) {
     `${JSON.stringify(plan.contract)}, his own ends ${ownEnd}`,
   );
 
-  const arranged = await app.must("arrange_transfer", { uid: player.uid, club: to.uid, terms: {}, fee });
+  const arranged = await app.must("arrange_transfer", { uid: player.uid, club: to.uid, deal });
   report.check(
     "arranges it, logged as a change of his club on that day",
     arranged.field === "club" &&
@@ -70,7 +71,7 @@ export async function run({ app, report, probe }) {
   );
   const club = probedClub(probe, player.uid);
   report.check("he is still at his club until the day", club.startsWith(from.name.slice(0, 20)), club);
-  const again = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, terms: {}, fee });
+  const again = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, deal });
   report.check(
     "a second transfer for him is refused while the first stands",
     !again.ok && again.error.code === "arrange.underWay",
@@ -86,7 +87,7 @@ export async function run({ app, report, probe }) {
   report.check("the change log lists it", log.some((change) => change.id === arranged.id && change.moved?.arranged === tomorrow));
 
   await app.must("undo_change", { id: arranged.id });
-  const after = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, terms: {}, fee });
+  const after = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, deal });
   report.check("the undo takes it back: he can be planned again", after.ok, after.ok ? "" : after.error.code);
   report.check("and he is still at his club", probedClub(probe, player.uid).startsWith(from.name.slice(0, 20)));
 
@@ -96,7 +97,11 @@ export async function run({ app, report, probe }) {
   }
   // The game pays one share of the next sale: where an offer holds both, it keeps the share of the profit alone.
   if (connection.arrangesSellOn && connection.arrangesProfitShare) {
-    const both = await app.invoke("plan_arranged_transfer", { uid: player.uid, club: to.uid, terms: {}, fee, sellOn: 20, profitShare: 30 });
+    const both = await app.invoke("plan_arranged_transfer", {
+      uid: player.uid,
+      club: to.uid,
+      deal: { fee, clauses: { sellOn: 20, profitShare: 30 } },
+    });
     report.check(
       "a share of the next sale and one of the profit together are refused",
       !both.ok && both.error.code === "move.bothShares",
@@ -113,9 +118,9 @@ export async function run({ app, report, probe }) {
       report.skip(`arranges a transfer with ${name}`, "this build does not place it in the payment record");
       continue;
     }
-    const request = { uid: player.uid, club: to.uid, terms: {}, fee, [key]: percent };
+    const request = { uid: player.uid, club: to.uid, deal: { fee, clauses: { [key]: percent } } };
     const withShare = await app.must("plan_arranged_transfer", request);
-    report.check(`the plan shows ${name}`, withShare[key] === percent, JSON.stringify({ sellOn: withShare.sellOn, profitShare: withShare.profitShare }));
+    report.check(`the plan shows ${name}`, withShare.clauses[key] === percent, JSON.stringify(withShare.clauses));
     const agreed = await app.must("arrange_transfer", request);
     try {
       report.check(`${name} read back from the offer is logged`, agreed.moved?.[key] === percent, JSON.stringify(agreed.moved));
@@ -146,7 +151,7 @@ export async function run({ app, report, probe }) {
   const moveNow = await app.invoke("plan_club_move", { uid: reserve.player.uid, club: buyer.uid, terms: {}, fee: null, release: null });
   report.check("moving a B team's player now is refused, by name", !moveNow.ok && moveNow.error.code === "move.bTeam",
     `${reserve.player.name} of ${reserve.linked.linkedClub}: ${moveNow.ok ? "planned" : moveNow.error.code}`);
-  const later = await app.invoke("plan_arranged_transfer", { uid: reserve.player.uid, club: buyer.uid, terms: {}, fee });
+  const later = await app.invoke("plan_arranged_transfer", { uid: reserve.player.uid, club: buyer.uid, deal });
   report.check("a transfer arranged for the next day is planned, with his club as the seller",
     later.ok && later.value.from.uid === reserve.club.uid && later.value.to.uid === buyer.uid,
     later.ok ? `${later.value.from.name} → ${later.value.to.name}` : later.error.code);

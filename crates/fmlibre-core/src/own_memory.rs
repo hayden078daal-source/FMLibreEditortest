@@ -78,6 +78,15 @@ impl Session {
         Ok(Patch { address: growth.header, before: words(growth.was), after: words(now) })
     }
 
+    /// [`Session::grown_list`] for a list of people, a team's or a department's, with what has an undo refused once
+    /// others are in it: pointed back at its old buffer, the list would have those who have left since, and lack those
+    /// who have joined.
+    pub(crate) fn grown_for_undo(&self, growth: &Growth) -> Result<[Patch; 2], MoveError> {
+        let pointed = self.grown_list(growth)?;
+        let buffer = u64::from_le_bytes(pointed.after[..8].try_into().expect("8 bytes"));
+        Ok([pointed, Patch::kept(buffer, &growth.bytes)])
+    }
+
     /// A block of at least `size` bytes of memory of the editor's own, zeroed: the next of its pool, or the first of a
     /// new one when the last is used up.
     pub(crate) fn own_block(&self, size: u64) -> Result<u64, MoveError> {
@@ -92,5 +101,55 @@ impl Session {
         };
         *pool = Some((region, length, used + size));
         Ok(region + used)
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use crate::session::Blocks;
+    use crate::transfer::PointerList;
+    use fmlibre_mem::Process;
+
+    #[test]
+    fn a_grown_list_goes_back_only_while_it_holds_the_same() {
+        let memory = Blocks::new(2);
+        let process = Process::open_read_write(std::process::id()).expect("the test opens its own process");
+        let session = Session::over(process, crate::layout_for(27).expect("FM27 layout")).unlocked();
+        // A list of two with no room left, and what the game makes of it as people come and go.
+        let (header, buffer) = (memory.at(0), memory.at(1));
+        let point = |begin: u64, len: u64, room: u64| {
+            for (place, word) in (0..).zip([begin, begin + 8 * len, begin + 8 * room]) {
+                session.put_pointer(header + 8 * place, word);
+            }
+        };
+        let list = || PointerList::read(&session.process, header).expect("memory").expect("a list");
+        let holds = || list().elements(&session.process).expect("its elements");
+        let fill = |begin: u64, people: &[u64]| {
+            for (place, &person) in (0..).zip(people) {
+                session.put_pointer(begin + 8 * place, person);
+            }
+        };
+        let people = [0x10_0000u64, 0x20_0000, 0x30_0000, 0x40_0000];
+        fill(buffer, &people[..2]);
+        point(buffer, 2, 2);
+
+        let bytes: Vec<u8> = people[..3].iter().flat_map(|person| person.to_le_bytes()).collect();
+        let growth = session.growth(header, list().words(), bytes, 8).expect("it can grow");
+        let patches = session.grown_for_undo(&growth).expect("a new buffer");
+        session.apply_patches(&patches).expect("the writes");
+        assert_eq!(holds(), people[..3]);
+        let grown = list().words()[0];
+        assert_ne!(grown, buffer);
+
+        // The second leaves and a fourth joins, the third stays in his slot: as many are in the list as before.
+        fill(grown, &[people[0], people[3], people[2]]);
+        assert!(matches!(session.undo_patches(&patches), Err(MoveError::Changed { address }) if address == grown));
+        assert_eq!(holds(), [people[0], people[3], people[2]]);
+
+        fill(grown, &people[..3]);
+        session.undo_patches(&patches).expect("as it was");
+        assert_eq!(holds(), people[..2]);
+        assert_eq!(list().words()[0], buffer);
     }
 }

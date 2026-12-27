@@ -205,7 +205,7 @@ const errors: ErrorTexts = {
   "sign.poolFull": () =>
     "Oyunun başka bir sözleşmeye yeri yok; yer, oyun günler geçtikçe kendi sözleşmelerini yaptıkça açılır. Oyunda bir gün ilerleyip tekrar dene.",
   "arrange.unknown": () => "Düzenleyici, oyunun bu sürümünde transferlerin nerede tutulduğunu bulamıyor.",
-  "arrange.underWay": () => "Oyuncunun anlaşılmış bir transferi ya da henüz yanıtlanmamış bir teklifi var.",
+  "arrange.underWay": () => "Oyuncunun anlaşılmış bir transferi ya da henüz yanıtlanmamış bir teklifi var. Anlaşılmış olanı “Gelecek transferler” bölümünden iptal edebilirsin.",
   "arrange.noMemory": () =>
     "Düzenleyici bunun için oyunda bellek alamadı: Sistem, oyunun kendi işlevlerini düzenleyici için çalıştırmasına izin vermedi.",
   "arrange.made": () =>
@@ -214,6 +214,19 @@ const errors: ErrorTexts = {
     "Kulübün A takımında yeni sözleşmeye örnek alınacak, olağan sözleşmeli bir oyuncu yok.",
   "sign.noDate": () => "Düzenleyici oyun içi tarihi okuyamıyor; yeni sözleşme o tarihte başlar.",
   "loan.end": (p) => `Kiralık, oyuncu katıldıktan sonra ve sözleşmesinden geç olmayacak şekilde bitmeli: ${dayText(p.earliest)} ile ${dayText(p.latest)} arası.`,
+  "arrange.day": (p) =>
+    p.latest === "0"
+      ? `Transfer en erken ${dayText(p.earliest)} tarihinde olabilir.`
+      : `Transfer ${dayText(p.earliest)} ile ${dayText(p.latest)} arasında olmalı: bugünden sonra ve ayrıldığı kulüple sözleşmesi sürerken.`,
+  "arrange.leftClub": () => "Oyuncu, bu transferin anlaşıldığı kulüpten ayrılmış.",
+  "arrange.dayOver": (p) => `Transferin günü (${dayText(p.day)}) geçti: transferi yeniden ayarla.`,
+  "move.noValue": () => "Oyun bu oyuncuya bir değer vermiyor: bunun yerine herkes için aynı bedeli seç.",
+  "arrange.notPending": () => "Bu transfer artık gününü beklemiyor: oyun onu yaptı ya da iptal edildi.",
+  "arrange.clauseLayout": () => "Oyunun bu sürümünde taksit, prim, geri alma bedeli ve maaş katkısı eklenemiyor.",
+  "arrange.buyBackDays": (p) =>
+    `Geri alma bedeli en erken ${dayText(p.earliest)} tarihinde başlamalı ve daha sonraki bir günde bitmeli.`,
+  "arrange.competition": (p) => `Oyunda UID'si ${p.uid} olan bir organizasyon yok.`,
+  "move.tooMany": (p) => `Aynı anda en fazla ${p.most} oyuncu transfer edilebilir.`,
   "loan.noModel": () => "Oyunun bunu örnek alacağı, süren kendi kiralığı yok; oyunda bir gün geçince yeniden dene.",
   "move.sellOn": () => "1 ile 50 arasında bir yüzde gir.",
   "move.sellOnLayout": () => "Oyunun bu sürümü sonraki satıştan payı desteklemiyor.",
@@ -704,6 +717,13 @@ export const tr: Strings = {
     wageShare: "maaş payı",
     monthlyFee: "aylık bedel",
     optionFee: "satın alma opsiyonu",
+    instalments: "taksitler",
+    instalmentMonths: "taksit süresi (ay)",
+    bonuses: "prim sayısı",
+    bonus: "prim",
+    bonusCount: "prim koşulundaki sayı",
+    buyBack: "geri alma bedeli",
+    wageContribution: "maaş katkısı",
     "contract.loyalty_bonus": "Haftalık sadakat primi",
     "contract.happiness": "Mutluluk",
     "contract.playing_time_happiness": "Forma süresi mutluluğu",
@@ -716,6 +736,7 @@ export const tr: Strings = {
     unsackable: "Kovulamaz",
     "loan.expires": "Kiralık bitişi",
     "loan.option_fee": "Satın alma opsiyonu",
+    "loan.squad_status": "Anlaşılan forma süresi (kiralık)",
     "contract.job": "Görev",
     "tie.nationality": "İkinci uyruk",
     "tie.trainedInNation": "Yetiştiği ülke",
@@ -895,6 +916,7 @@ export const tr: Strings = {
     loanFrom: "Başlangıç",
     loanUntil: "Bitiş",
     loanNumber: "Oradaki forma numarası",
+    loanPlayingTime: "Anlaşılan forma süresi",
     recall: "Kiralıktan geri çağır",
     recallTitle: "Oyuncuyu bugün kulübüne geri getir; önce sorar",
     recallAgain: "Tekrar geri çağır",
@@ -1989,6 +2011,10 @@ export const tr: Strings = {
     fee: (amount) => `Bedel ${amount}`,
     arranged: (date) => `Oyun transferi ${date} tarihinde yapar`,
     arrangedLoan: (day, until) => `Oyun kiralığı ${day} tarihinde yapar; ${until} tarihine kadar sürer`,
+    calledOff: (date: string) => `${date} için anlaşılan transfer iptal edildi`,
+    changedMove: (date: string) => `${date} için anlaşılan transfer değişti`,
+    revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
+    revisedTerms: { day: "Tarih", fee: "Bedel", wage: "Maaş", expires: "Bitiş", clauses: "Maddeler değişti" },
     optionRemoved: (amount) => `Satın alma opsiyonu (${amount}) kaldırıldı`,
     healed: (count) => `${format(count)} sakatlık iyileştirildi`,
     lifted: (count) => `${format(count)} ceza kaldırıldı`,
@@ -2087,7 +2113,7 @@ export const tr: Strings = {
     undoSinceTitle: "Editörün bu işaretten sonra yazdıklarını geri alır. Oyunun o zamandan beri yaptıkları kalır.",
     removeMark: "İşareti kaldır",
     undoUntilLoad: "Geri alma, oyun bir kayıt yükleyene ya da uygulama kapanana kadar çalışır.",
-    undoUntilMove: "Oyun bu işlemi ertesi gün yapana kadar geri alabilirsin.",
+    undoUntilMove: "Oyun transferi yapana kadar geri alabilirsin.",
   },
 
   export: {
@@ -2346,6 +2372,41 @@ export const tr: Strings = {
     button: "Transfer",
     buttonTitle: "Bu oyuncuyu oyunda başka bir kulübe transfer et; istersen bir bedelle",
 
+    several: {
+      title: (count: number) => `${format(count)} oyuncuyu transfer et`,
+      note: "Her biri maaşını ve sözleşme bitişini korur.",
+      when: "Ne zaman",
+      whens: { next: "Ertesi gün", day: "Bir tarihte", now: "Şimdi, editörle" },
+      fee: "Oyuncu başına bedel",
+      fees: { none: "Bedelsiz", same: "Aynı bedel", value: "Değerinin yüzdesi" },
+      summary: (able: number, total: number, money: string | null, date: string | null) =>
+        [
+          able === total
+            ? `${format(total)} oyuncunun hepsi gidebilir`
+            : `${format(total)} oyuncudan ${format(able)} tanesi gidebilir`,
+          money !== null && `toplam ${money}`,
+          date !== null && `oyun ${date} tarihinde yapar`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      table: "Oyuncular, bedelleri ya da neden gidemedikleri",
+      undoNote: "Oyun transferleri yapana kadar geri alabilirsin.",
+      move: (count: number) => `${format(count)} oyuncuyu transfer et`,
+      moveNone: "Transfer et",
+      working: "Transfer ediliyor…",
+      moved: (count: number) =>
+        count === 0
+          ? "Kimse transfer edilmedi"
+          : count === 1
+            ? "1 oyuncu transfer edildi"
+            : `${format(count)} oyuncu transfer edildi`,
+      arranged: (count: number) =>
+        count === 0
+          ? "Transfer ayarlanmadı"
+          : count === 1
+            ? "1 transfer ayarlandı"
+            : `${format(count)} transfer ayarlandı`,
+    },
     // The dialog
     title: "Transfer",
     from: "Mevcut kulüp",
@@ -2357,8 +2418,8 @@ export const tr: Strings = {
     modeSwap: "Oyuncuyla takas et",
     modeArrange: "Transfer",
     arrangeNote:
-      "Transferi oyun, kendi transferleri gibi oyundaki ertesi gün yapar: oyuncunun geçmişinde bu sezonki maçları " +
-      "eski kulübünde kalır, yeni kulübü bonservis bedeliyle görünür ve bedeli oyun öder.",
+      "Transferi oyun, kendi transferleri gibi gününde yapar: oyuncunun geçmişinde bu sezonki maçları eski " +
+      "kulübünde kalır, yeni kulübü bonservis bedeliyle görünür ve bedeli oyun öder.",
     moveNote:
       "Düzenleyici oyuncuyu hemen taşır. Oyun bunu geçmişine transfer olarak yazmaz: bu sezon, maçlarıyla birlikte " +
       "yeni kulübün altında ve bedelsiz görünür.",
@@ -2366,6 +2427,52 @@ export const tr: Strings = {
       "Düzenleyici, oyunun bu sürümünde ya da bu sistemde oyunun yapacağı bir transfer ayarlayamıyor: Şimdi taşı, " +
       "oyuncuyu hemen taşır.",
     arrangeChecking: "Transfer kontrol ediliyor… İlk seferde oyunun transferlerini bulmak birkaç saniye sürer.",
+    moveDay: "Transfer Tarihi",
+    moveDayNext: "Oyunun ertesi günü; istersen daha sonrasını seç",
+    moveDayLater: "O güne kadar eski kulübünde oynar",
+    moreTerms: "Ek Maddeler",
+    instalments: "Taksitler",
+    instalmentsNote: "Bedele ek olarak, eşit parçalarla",
+    instalmentsOver: "Ödeme süresi",
+    months: (count: number) => `${count} ay`,
+    instalmentsLine: (amount: string, months: number) => `${months} ayda taksitle ${amount}`,
+    wageContribution: "Maaş Katkısı",
+    wageContributionNote: "Ayrıldığı kulübün maaşından ödemeyi sürdürdüğü kısım",
+    wageContributionLine: (amount: string) => `Ayrıldığı kulüp ${amount} ödemeyi sürdürür`,
+    buyBack: "Geri Alma Bedeli",
+    buyBackNote: "Ayrıldığı kulüp onu bu bedelle geri alabilir: her gün ya da iki tarih arasında",
+    buyBackFrom: "Başlangıç",
+    buyBackUntil: "Bitiş",
+    buyBackDays: "İki tarihi de gir, önce ilkini; ya da ikisini de boş bırak",
+    buyBackLine: (amount: string, from: string | null, until: string | null) =>
+      from !== null && until !== null
+        ? `Geri alma bedeli ${amount}, ${from} ile ${until} arasında`
+        : `Geri alma bedeli ${amount}`,
+    bonusAdd: "Prim Ekle",
+    bonusRemove: "Bu primi kaldır",
+    bonusAmount: "Tutar",
+    bonusFor: "Ödeme koşulu",
+    bonusCount: "Kaç",
+    bonusCompetition: "Organizasyon",
+    bonusKind: {
+      leagueAppearances: "Lig Maçı Sonrası",
+      eachAppearance: "Lig Maçı Başına",
+      leagueGoals: "Lig Golü Sonrası",
+      caps: "Milli Maç Sonrası",
+      winning: "Organizasyonu kazanma",
+      promotion: "Üst lige çıkma",
+      survival: "Kümede kalma",
+    },
+    bonusLine: {
+      leagueAppearances: (amount: string, count: number) => `${count} lig maçından sonra ${amount}`,
+      eachAppearance: (amount: string, count: number) => `Lig maçı başına ${amount}, en çok ${count} maç`,
+      leagueGoals: (amount: string, count: number) => `${count} lig golünden sonra ${amount}`,
+      caps: (amount: string, count: number) => `${count} milli maçtan sonra ${amount}`,
+      winning: (amount: string, competition: string) => `${competition} kazanılırsa ${amount}`,
+      promotion: (amount: string, competition: string) => `Üst lige çıkılırsa ${amount} (${competition})`,
+      survival: (amount: string, competition: string) => `Kümede kalınırsa ${amount} (${competition})`,
+    },
+    bonusUnknown: "organizasyon",
     movesOn: (date) => `Oyun transferi ${date} tarihinde yapar`,
     sellOn: "Sonraki Satış Bedelinden Alınacak Pay",
     sellOnTip: "Oyuncu tekrar satıldığında eski kulübü bonservis bedelinden bu payı alır.",
@@ -2379,7 +2486,7 @@ export const tr: Strings = {
     arrangeFee: (amount) => `Bonservis bedeli ${amount}, o gün oyun tarafından ödenir`,
     arrangeContract: (wage, expires) => `Sözleşme: ${wage}, ${expires} tarihine kadar`,
     arrangeDoes: [
-      "Şimdi anlaşılır: oyun transferi, oyunda ertesi güne geçilince yapar",
+      "Şimdi anlaşılır: oyun transferi, o güne gelince yapar",
       "Oyuncunun geçmişinde bu sezonki maçları eski kulübünde kalır, yeni kulübü bonservis bedeliyle görünür",
       "Bedeli oyun o gün öder, kendi transferlerinde olduğu gibi",
       "O günden itibaren yeni kulüple sözleşme; maaş ve sözleşme bitişi, yeni değer girilmedikçe aynı kalır",
@@ -2388,32 +2495,40 @@ export const tr: Strings = {
     arrangeButton: "Transferi ayarla",
 
     modeLoan: "Kiralık",
-    loanNote: "Oyun kiralığı, kendi kiralıkları gibi ertesi gün yapar; son günden sonra oyuncu kulübüne döner.",
+    loanNote: "Oyun kiralığı, kendi kiralıkları gibi gününde yapar; son günden sonra oyuncu kulübüne döner.",
     loanChecking: "Kiralık kontrol ediliyor…",
     loanOn: (date: string) => `Oyun kiralığı ${date} tarihinde yapar`,
     loanUntil: (date: string) => `Kiralık ${date} tarihine kadar sürer`,
     loanWage: (money: string, share: number) => `Kulüp ${money} öder (maaş payı %${format(share)})`,
     loanMonthlyFee: (money: string) => `Aylık bedel ${money}`,
     loanOption: (money: string) => `Satın alma opsiyonu: ${money}`,
+    loanMandatory: (money: string) => `Zorunlu satın alma bedeli ${money}: kiralık bitince kalıcı olarak imzalar`,
+    loanPlayingTimeLine: (status: string) => `Anlaşılan forma süresi: ${status}`,
     loanThirdClub: (club: string, date: string) =>
       `${date} tarihinde ${club} kulübünden ayrıldı. Bu sezon orada oynadıysa oyun, transfer döneminde üçüncü kulübe kiralamayı iptal edebilir; ${club} kulübüne kiralama geçer.`,
     loanDoes: [
-      "Şimdi anlaşıldı: oyun, ertesi güne ulaşınca kiralığı yapar",
+      "Şimdi anlaşılır: oyun kiralığı, o güne gelince yapar",
       "Oyuncunun geçmişinde kiralık görünür; son günün ertesinde kendi kulübüne döner",
       "Kulüp maaşın payını öder; aylık bedel girdiysen onu da öder",
-      "Opsiyon varsa, kiralık bitince katıldığı kulüp onu bu bedelle alabilir",
+      "Opsiyon varsa, kiralık bitince katıldığı kulüp onu bu bedelle alabilir; zorunluysa o zaman alır",
     ],
     loanDoesHeading: "Kiralık ne yapar",
     loanHint: "Sen Kiralığı ayarla'ya basmadan oyunda hiçbir şey değişmez.",
     loanButton: "Kiralığı ayarla",
     loanLastDay: "Kiralığın son günü",
     loanLastDayHint: "Ertesi gün kendi kulübüne döner",
+    loanLastDayMust: "Zorunlu bedelli kiralığı oyun sezon sonunda bitirir",
     loanShare: "Ödenen maaş payı",
     loanShareHint: "Katıldığı kulüp öder, kalanını kendi kulübü öder",
     loanShareInvalid: "0 ile 100 arasında bir tam sayı gir",
     loanMonthly: "Aylık kiralık bedeli",
     loanOptionFee: "Satın alma opsiyonu",
     loanOptionFeeHint: "Kiralık bitince katıldığı kulüp onu bu bedelle alabilir; boşsa opsiyon yok",
+    loanMust: "Zorunlu",
+    loanMustTip: "Katıldığı kulüp bedeli ödemek zorundadır: kiralık bitince kalıcı olarak imzalar.",
+    loanDay: "Kiralığın ilk günü",
+    loanPlayingTime: "Anlaşılan Forma Süresi",
+    loanPlayingTimeKept: (status: string) => `${status} (şimdiki gibi)`,
 
     // Choosing the club
     searchLabel: "Transfer edileceği kulübü ara",
@@ -3052,6 +3167,7 @@ export const tr: Strings = {
       recommend: "Transfer önerileri",
       opportunities: "Fırsatlar",
       similar: "Benzer oyuncular",
+      agreed: "Gelecek transferler",
       tactic: "En İyi 11",
       depth: "Kadro derinliği",
       departures: "Gönderilebilecekler",
@@ -3251,6 +3367,45 @@ export const tr: Strings = {
       },
       actions: { sell: "Sat", loan: "Kiralık gönder", release: "Serbest bırak" },
       rank: (line, rank) => `${line} · ${rank}.`,
+    },
+    agreed: {
+      intro: "Bu transferleri oyun gününde yapar. O güne kadar değiştirebilir ya da iptal edebilirsin.",
+      empty: "İleri bir gün için anlaşılmış transfer yok.",
+      emptyHere: "Anlaşılan transferlerin hiçbiri buna uymuyor.",
+      filter: "Hangi transferler",
+      filters: { all: "Tümü", mine: "Kulübüm", editor: "Burada ayarlanan" },
+      view: "Görünüm",
+      views: { list: "Liste", calendar: "Takvim" },
+      columns: {
+        day: "Tarih",
+        player: "Oyuncu",
+        from: "Nereden",
+        to: "Nereye",
+        fee: "Bedel",
+        wage: "Maaş",
+        until: "Bitiş",
+      },
+      kinds: { transfer: "Transfer", endOfContract: "Sözleşme sonu", loan: "Kiralık" },
+      free: "Bedelsiz",
+      monthly: (money: string) => `ayda ${money}`,
+      option: (money: string) => `opsiyon ${money}`,
+      mandatory: (money: string) => `zorunlu ${money}`,
+      clauses: (count: number) => `+ ${format(count)} madde`,
+      byEditor: "Editörle ayarlandı",
+      change: "Değiştir",
+      monthBefore: "Önceki ay",
+      monthAfter: "Sonraki ay",
+      count: (count: number) => `${format(count)} transfer`,
+      more: (count: number) => `+${format(count)}`,
+      dialog: {
+        title: "Anlaşılan transferi değiştir",
+        noClub: "Kulüpsüz",
+        save: "Değişiklikleri kaydet",
+        working: "Kaydediliyor…",
+        callOff: "Transferi iptal et",
+        callOffAsk: (name: string) => `${name} kulübünde kalır, anlaşma silinir.`,
+        keep: "Kalsın",
+      },
     },
     actions: {
       column: "Eylemler",
@@ -4604,6 +4759,8 @@ export const tr: Strings = {
     copyUid: "UID'yi kopyala",
     copyName: "Adı kopyala",
     massEdit: "Toplu düzenleme…",
+    transfer: "Transfer et…",
+    transferMost: (most: number) => `Aynı anda en fazla ${format(most)} oyuncu`,
     cellChanges: "Listedeki değişiklikler",
     cellProblem: (name, problem) => `${name}: ${problem}`,
   },

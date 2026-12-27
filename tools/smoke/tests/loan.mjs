@@ -9,6 +9,7 @@ export const writes = true;
 
 const FIELD = "loan.expires";
 const OPTION = "loan.option_fee";
+const STATUS = "loan.squad_status";
 
 /** A date as the editor writes it: 20270630. */
 const numberOf = (date) => date.year * 10000 + date.month * 100 + date.day;
@@ -48,6 +49,8 @@ export async function run({ app, report, probe, connection }) {
     terms && `recall ${terms.canBeRecalled}, terminate ${terms.canBeTerminated}, option fee ${terms.optionFee}`,
   );
   const limited = terms != null && (!terms.canBeRecalled || !terms.canBeTerminated);
+
+  await playingTime({ app, report, probe, player });
 
   const today = numberOf(connection.gameDate);
   const optionBefore = terms ? probe.get("player", player.uid, [OPTION])[OPTION] : undefined;
@@ -167,4 +170,27 @@ export async function run({ app, report, probe, connection }) {
     String(loanEnd),
   );
   await app.press("Escape");
+}
+
+/** The playing time agreed for the loan: read as the probe reads it, changed to another of his kind's, and undone. */
+async function playingTime({ app, report, probe, player }) {
+  const field = (await app.must("edit_fields", { entity: "player" })).find(({ key }) => key === STATUS);
+  if (!field) {
+    report.skip("changes the playing time agreed for a loan", "this build does not place it");
+    return;
+  }
+  const read = () => probe.get("player", player.uid, [STATUS])[STATUS];
+  const was = read();
+  report.check("the probe reads the playing time agreed as the app shows it", was === player.loan.squadStatus, String(was));
+  const inGoal = player.positions.includes("gk");
+  const other = (inGoal ? field.goalkeeperChoices : field.choices).find((value) => value !== was);
+  const given = await app.must("apply_edits", { entity: "player", uid: player.uid, edits: [{ field: STATUS, value: other }] });
+  report.check(
+    "changes the playing time agreed for his loan",
+    given.applied.length === 1 && read() === other,
+    `${was} → ${read()} ${JSON.stringify(given.failed)}`,
+  );
+  if (given.applied.length !== 1) return;
+  const undone = await app.invoke("undo_change", { id: given.applied[0].id });
+  report.check("and undoes it", undone.ok && read() === was, `${read()} ${JSON.stringify(undone.error)}`);
 }

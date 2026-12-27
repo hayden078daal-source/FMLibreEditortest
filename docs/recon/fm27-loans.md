@@ -158,8 +158,9 @@ mandatory loans hold a full contract there instead, with the club he is on loan 
 three to five seasons (75 of its 98 made ones with a fee on Game Pass; O'Riley's, from Brighton to Lyon, to 30 June
 2032); with one there, the game made Hato's loan on Game Pass in August but closed the offers of the two on Steam in
 October and moved neither. Southend already had six players on loan, the National League's most (`max_players`, 6 in
-its loan rules), which likely refused Akachukwu's. So the editor agrees no mandatory fee, only an option to buy, of
-the option's kind: the game made Endrick's loan as it makes its own with an option, and kept no entry.
+its loan rules), which likely refused Akachukwu's. The game made Endrick's loan, with an option of the option's kind, as
+it makes its own with one, and kept no entry. What a mandatory fee takes was found later:
+[below](#loans-with-a-mandatory-fee).
 
 ### Optional and mandatory future fees
 
@@ -174,8 +175,32 @@ fee:
 | 0x64, 0x14 or 0xFF | 17, 9 and 4 | mandatory: a "Mandatory Future Fee" (Malo Gusto, from Chelsea to Juventus) | kept, in state 2, holding the full contract he signs when it is paid |
 
 The offer's `+0x88` (0, 1 or 2) does not tell them apart: Hložek's holds 0, as every mandatory one does. What 0x64
-(100) and 0x14 (20) say of a mandatory fee, a condition perhaps, is not known; nor `+0x125`, which varies in loans
-with no future fee too.
+(100) and 0x14 (20) say of a mandatory fee was read later: the first is paid whatever comes, the others (5, 10, 20, 25)
+only if a condition of the code at `+0x125` is met.
+
+### Loans with a mandatory fee
+
+Read on Steam 27314995, from the game's own on a save of October 2033, and tried on one of July 2027. The offer and the
+loan contract hold the flags `0x1002` (`0x1003` and `0x9002` occur) and the kind 100 at the fee; the player has two
+entries: the loan contract's, and one of kind 1 in state 2 with the full contract he signs, which starts on the loan's
+last day. The editor writes both.
+
+- **The game itself sets the last day.** Loans with a mandatory fee arranged for 9 to 16 July 2027, with ends of a week
+  to a year away, all got the season's end as theirs when the game made them. So the editor asks for that day from the
+  start: day 181 of the year (29 June in a leap year) for a club whose season turns in summer, day 365 for one whose
+  season is the calendar year, as the game's own season loans have it.
+- **On the last day** the game makes a transfer for the fee (an offer of its own, state 20), and two days later his
+  contract holds the terms of the one in the entry.
+
+Checked with the loans' ends brought forward: Jude Bellingham to Arsenal, Phil Foden to West Ham, Luis Díaz to Paris,
+Erling Haaland to Real Madrid and Declan Rice to Bayern were each signed for good at the fee agreed, on the contract the
+editor wrote. A loan without a mandatory fee keeps the end it is given.
+
+### The playing time agreed
+
+The squad status he is promised at the club he joins is in the loan contract twice, at `+0x54` and `+0x56` (the
+status now, and the one agreed; `+0x55`, the one before, is 0). All 224 loans running on the save of July 2027 held the
+same in both. The editor asks for it as the loan is arranged, and changes both on a running one (`loan.squad_status`).
 
 The undo takes an arranged loan back until the day; the app refuses to move, swap or release the player another way
 until then.
@@ -217,6 +242,9 @@ or not, ruled out one idea after another:
   club he played for this season, a permanent transfer, or a loan once the next season has begun, go through.
 - Not ruled out by these rounds: how the game counts the season and the matches (whether a club he joined but did not play
   for counts), and a human manager's club as the one lending.
+- **A league may limit the loans between two clubs.** Rayan Cherki, from Manchester City to West Ham in July 2027, was
+  called off with "West Ham have already reached the limit of loans from Man City this season". The editor does not check
+  this before it arranges a loan either.
 
 The editor does not check this before it arranges a loan. A player keeps his last club at `+0x390` and the day he left
 it at `+0x3A4` (`fm27-transfers.md`), which would let it warn when the loan is made in a window and he moved this

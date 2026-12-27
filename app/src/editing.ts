@@ -43,6 +43,7 @@ import type {
   NextMatch,
   RecipeInfo,
   MovePreview,
+  MovesPreview,
   MoveTerms,
   NameKind,
   Nation,
@@ -50,9 +51,12 @@ import type {
   NationalProfile,
   NationalStatus,
   NationalTeamAction,
+  PendingChange,
+  PendingRow,
   PersonNames,
   RoomMaker,
   RuleInput,
+  SeveralMoves,
   StadiumName,
   TeamAction,
   TeamFreeze,
@@ -61,6 +65,7 @@ import type {
   TemplatePreview,
   ExportReport,
   TieKind,
+  TransferRequest,
   TypicalShape,
 } from "./types";
 
@@ -344,6 +349,12 @@ export function dateFromNumber(value: number): FmDate | null {
 /** The stored value of a date: a number like 20290630. */
 export const numberFromDate = (date: FmDate): number => date.year * 10_000 + date.month * 100 + date.day;
 
+/** The day `days` after `date`. */
+export function plusDays(date: FmDate, days: number): FmDate {
+  const day = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
+  return { year: day.getUTCFullYear(), month: day.getUTCMonth() + 1, day: day.getUTCDate() };
+}
+
 /**
  * The same day `years` later (earlier, for a negative count), as the editor moves a contract's end: 29 February is
  * 28 February in a year without one.
@@ -617,20 +628,42 @@ export const movePlayer = (uid: number, club: number, terms: MoveTerms, fee?: nu
   call<LoggedChange>("move_player", { uid, club, terms, fee, release });
 
 /**
- * Checks that the transfer of the player `uid` to the club `club` can be arranged for the game to make the next day, for
- * `fee` pounds, on `terms`, and says what it would be. Nothing is written; when it cannot, the error says why. The
- * first time it looks for the game's transfers, which takes a few seconds.
+ * Checks that the transfer of the player `uid` to the club `club` can be arranged for the game to make, on the terms
+ * `deal`, and says what it would be. Nothing is written; when it cannot, the error says why. The first time it looks for
+ * the game's transfers, which takes a few seconds.
  */
-export const planArrangedTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number, sellOn?: number, profitShare?: number) =>
-  call<ArrangedPreview>("plan_arranged_transfer", { uid, club, terms, fee, sellOn, profitShare });
+export const planArrangedTransfer = (uid: number, club: number, deal: TransferRequest) =>
+  call<ArrangedPreview>("plan_arranged_transfer", { uid, club, deal });
 
 /**
- * Arranges the transfer for the game to make the next day: on that day the game moves him, writes the move into his
+ * Arranges the transfer for the game to make on its day: on that day the game moves him, writes the move into his
  * history (the season's row with his old club kept, the fee with the new one) and pays the fee. Logged as a change of
  * his club with `moved.arranged`; one undo takes it back until the day.
  */
-export const arrangeTransfer = (uid: number, club: number, terms: MoveTerms, fee?: number, sellOn?: number, profitShare?: number) =>
-  call<LoggedChange>("arrange_transfer", { uid, club, terms, fee, sellOn, profitShare });
+export const arrangeTransfer = (uid: number, club: number, deal: TransferRequest) =>
+  call<LoggedChange>("arrange_transfer", { uid, club, deal });
+
+/** The competitions the club's first team plays in, its league first: what a transfer's bonus can be for. */
+export const transferCompetitions = (club: number) => call<ClubName[]>("transfer_competitions", { club });
+
+/** The moves the game is to make on a later day, its own and the editor's, soonest first. */
+export const pendingMoves = () => call<PendingRow[]>("pending_moves");
+
+/** Changes a move the game is to make on a later day; logged as one change, undone as one until that day. */
+export const changePendingMove = (uid: number, number: number, change: PendingChange) =>
+  call<LoggedChange>("change_pending_move", { uid, number, change });
+
+/** Calls such a move off, as the clubs would: he stays where he is. Logged, and undone until its day. */
+export const callOffPendingMove = (uid: number, number: number) =>
+  call<LoggedChange>("call_off_pending_move", { uid, number });
+
+/** What moving the players `uids` to the club `club` would come to, each with his fee or why he cannot move. */
+export const planMoves = (uids: number[], club: number, how: SeveralMoves) =>
+  call<MovesPreview>("plan_moves", { uids, club, how });
+
+/** Moves those of the players `uids` who can to the club `club`; one batch in the log, undone with `undoBatch`. */
+export const makeMoves = (uids: number[], club: number, how: SeveralMoves) =>
+  call<MassReport>("make_moves", { uids, club, how });
 
 /**
  * The last day of a loan of the player `uid` agreed now until the end of the season, as a number like 20280629: 29
@@ -639,15 +672,15 @@ export const arrangeTransfer = (uid: number, club: number, terms: MoveTerms, fee
 export const seasonLoanEnd = (uid: number) => call<number | null>("season_loan_end", { uid });
 
 /**
- * Checks that the loan of the player `uid` to the club `club` can be arranged for the game to make the next day, on
- * the terms `loan`, and says what it would be. Nothing is written; when it cannot, the error says why.
+ * Checks that the loan of the player `uid` to the club `club` can be arranged for the game to make, on the terms
+ * `loan`, and says what it would be. Nothing is written; when it cannot, the error says why.
  */
 export const planArrangedLoan = (uid: number, club: number, loan: LoanRequest) =>
   call<LoanPreview>("plan_arranged_loan", { uid, club, loan });
 
 /**
- * Arranges the loan for the game to make the next day: on that day the game sends him to the club, on loan from his
- * own, as it makes its own loans, and his history shows it. Logged as a change of his club with `moved.arranged` and
+ * Arranges the loan for the game to make on its day: on that day the game sends him to the club, on loan from his own,
+ * as it makes its own loans, and his history shows it. Logged as a change of his club with `moved.arranged` and
  * `moved.loanUntil`; one undo takes it back until the day.
  */
 export const arrangeLoan = (uid: number, club: number, loan: LoanRequest) =>

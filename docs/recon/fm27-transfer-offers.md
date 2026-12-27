@@ -6,7 +6,10 @@ of July 2028 against the game's screens, and one transfer from the bid to the mo
 of 169,023 players (#117). It was read again on the Windows Game Pass build 0.9.2435.0, on a save of 12 January 2028:
 633 offers and 1,045 entries, joined to each other and to the players' running contracts.
 
-The editor reads none of this yet. Nothing here was written to.
+The editor arranges transfers and loans this way (`arranged.rs`; see [Arranging a transfer](fm27-transfers.md) and
+`fm27-loans.md`), with what the clubs agree besides the fee (`payment.rs`, [below](#how-the-fee-is-paid)), and lists,
+changes and calls off the moves agreed (`pending.rs`, [below](#changing-a-move-agreed-and-calling-it-off)). The first
+readings were made before any of it was written to.
 
 ## A contract that is not in force yet
 
@@ -108,7 +111,7 @@ number and the player together. That way 206 of the Game Pass entries found thei
 | 15 | not named before: the contract came to nothing | 143 | state 3 (141) |
 | 20 | completed | 370 | gone (one left, in state 3) |
 | 16 | agreed, then called off, on the day at `+0x70` | 2 | state 4 (2) |
-| 3 | not known | 2 | |
+| 3 | a loan that came to its end | 2 | state 3 |
 
 ## The loan offer
 
@@ -143,22 +146,81 @@ The Mac Steam build 26797085 (Apple silicon) lays the loan offer out alike (`10L
 
 ## How the fee is paid
 
-The record behind `+0xA8` holds three `(begin, end, capacity)` lists, at `+0x00`, `+0x18` and `+0x30`. On Game Pass
-240 of the 273 offers with a fee have the record, and 2 of the 360 without.
+The fee at `+0x58` is paid on the day of the move. What else the clubs agreed is in the record behind `+0xA8`: `0xD0`
+bytes of the game's heap, null where there is nothing else (`[transfers.payment]` in `layout.toml`). RootTourist found
+its first three lists; the rest was read on Steam 27314995, on a save of October 2033, from the 1,333 records of the
+game's own offers, and named by what the game keeps of each after the move (`db::APPEARANCE_MONEY_INFO`,
+`db::PLAYER_BUY_BACK_INFO`, `db::COMPETITION_BONUS_INFO`, `db::AWARD_BONUS_INFO`). Every list is
+`(begin, end, capacity)`; the entries are read as long as the list, so a bonus may come several times:
 
-- **Instalments** (`+0x00`), entries of 12 bytes: `u32` the whole amount, `u8` the months it is paid over, a `u8`
-  mark, and at `+0x08` a `u8`, the months between two payments (6 or 12). RootTourist's case: 31,859,970 over 24
-  months, every 12, which the game shows as "£32,000,000 over 2 Instalments (12 monthly)" in the bid and as £15.93M
-  a payment after the move. Every list read on Game Pass has one entry.
-- **Add-ons** (`+0x18` and `+0x30`), entries of 8 bytes: `u32` an amount, `u8` a number, and the same `u8` mark.
-  RootTourist saw 10,000,000 with 20 on a bid the game showed with "after 20 international appearances". On Game
-  Pass the numbers at `+0x18` are such as 20, 25, 50, 75 and 80, and at `+0x30` 1, 3 and 10. Which list is paid
-  after what is not known.
+| Offset | In the game | Entry | What it holds |
+| --- | --- | --- | --- |
+| `+0x00` | Instalments | 12 bytes | `u32` pounds in all, `u8` the months it is paid over, a `u8` mark, and at `+0x08` a `u8`, the months between two parts |
+| `+0x18` | After League Appearances | 8 bytes | `u32` pounds, `u8` how many, a `u8` mark |
+| `+0x30` | After International Appearances | 8 bytes | the same |
+| `+0x48` | Per League Appearance | 8 bytes | the same: paid each time, up to that many |
+| `+0x60` | After League Goals | 8 bytes | the same |
+| `+0x78` | Buy Back Price | 16 bytes | `u32` pounds, `u8` 0xFF, and the first and last day it holds (day 1 of 1900 for none: any day) |
+| `+0x90` | Winning, Promotion, Avoiding relegation | 32 bytes, as a contract's | `u8` at `+0x10` what for (0 winning, 3 promotion, 6 staying up), `u32` at `+0x14` the competition's place, `u32` pounds at `+0x18` |
+| `+0xA8` | a bonus for an award | 16 bytes | pointer to the award, `u32` pounds |
+| `+0xC0` | Wage Contribution | `u32` | pounds a week of his wage the selling club goes on paying |
+| `+0xC4`, `+0xC5` | Percentage of next sale, of the profit on it | `u8` | percent ([below](#sell-on-clauses)) |
+
+- **Instalments** are paid on top of the fee, one plan per offer: 36 months yearly, 24 yearly or half-yearly, 12
+  half-yearly. RootTourist's case: 31,859,970 over 24 months, which the game shows as "£32,000,000 over 2 Instalments
+  (12 monthly)" in the bid and as £15.93M a payment after the move.
+- **The competition's place** is its number in the game's table of competitions (`db::COMP` `+0x08`; see "The
+  database's tables" in `fm27-object-pools.md`), not its UID: 7 for the Premier League, 637 for the Champions League.
 - **The mark** is 0 or 1 on an open or accepted offer and `0x7F` on a finished one (states 2 and 20). The amounts
   of RootTourist's bid with `0x7F` did not match its screen, so a finished offer's amounts may not be what was
   offered.
 - The amounts are exact pounds, and the screen rounds them (a fee of 35,046,002 shows as £35M): looking for the
   number the screen shows does not find the bid.
+
+The editor writes all of them but the award's (`make_payment`): the record and each list are blocks of the game's heap
+of the size the game asks for, and the clauses the editor does not name go over from the record they replace. Checked on
+the same build: transfers arranged with every clause for 15 to 17 October 2033 were made by the game on their days, and
+the game took each clause into its own records, as it does for its own transfers: the appearance money and goals, the
+bonuses for a competition, the buy-back price with its days, the plan of instalments, and the wage contribution as a
+block of two clubs, the player, the pounds a week and the day it ends.
+
+### On the Mac
+
+Read on Steam 27314995, Apple silicon, on a save of 5 October 2026: 374 of 6,232 transfer offers have a record, `0xC8`
+bytes long, with the same lists at the same places; so do 758 of 7,547 on a save of 19 July 2027. Two kinds of entry
+differ:
+
+- One of the instalments takes 8 bytes: `u32` pounds in all, `u8` the months it is paid over, and at `+0x05` a `u8`, the
+  months between two parts (164 plans, and 410 on the later save: 36 months yearly, 24 yearly or half-yearly, 12
+  half-yearly).
+- One of a buy-back price takes 16 as on Windows, but its days are at `+0x06` and `+0x0A`, right after the mark.
+
+The byte after a bonus's count is no mark here but what was there before (0, 6 or 12). The lists were named by what the
+game keeps of the 191 of these moves it had made:
+
+| Record | Kept by the game as |
+| --- | --- |
+| Bonuses at `+0x18`, `+0x30`, `+0x48`, `+0x60` | `db::APPEARANCE_MONEY_INFO` of the player, with the same amount and count (226 of 227): its `+0x20` is 0, 1, 2 and 3 in turn |
+| Buy-back price (2) | `db::PLAYER_BUY_BACK_INFO` with the same amount and days |
+| Bonuses for a competition (6) | `db::COMPETITION_BONUS_INFO` with the same amount, place and `u8` of what for |
+| Bonus for an award (1) | `db::AWARD_BONUS_INFO` with the same award and amount |
+| Instalments (90) | the two clubs, the pounds a month, and the months between two parts |
+| Wage contribution (9) | the two clubs, the player's row, the pounds a week, and the day it ends |
+
+The game took what the editor wrote too, in three transfers from Sevilla to Fulham it made on 6 and 9 October 2026: a
+share of the next sale and one of the profit, instalments over 24 and 36 months, a bonus of each kind for appearances,
+caps and goals, one for winning the Premier League and one for staying up in it, a wage contribution, and a buy-back
+price with days and one without. A buy-back price with its days where Windows has them was dropped without a word.
+
+Cody Gakpo's transfer from Liverpool to Arsenal on 20 July 2027, with every kind of clause at once, is on the game's
+Finances › Clauses page with all ten of them: the instalments as two halves, each July until 2029, the buy-back price
+from 20 July 2028 to 20 July 2029, the wage contribution until his contract ends. After another save was loaded in the
+same run of the game, Miloš Kerkez went from Liverpool to Manchester United with bonuses for two competitions.
+
+**The kind does not tell a loan.** 6,092 of these transfer offers have the kind of a loan (1) at `+0x86` (6,860 on the
+later save), 38 of them agreed for a later day, with a fee, clauses and a full contract. What a loan offer holds past
+`0xD0` is the next offer's there. So the editor goes by the class, `LOAN_OFFER` or `FULL_TRANSFER_OFFER`, and by the kind
+only where the class is not found.
 
 ## When the move is completed
 
@@ -166,6 +228,26 @@ From RootTourist's one case, Bilal El Khannouss from Stuttgart to Al Ittihad: th
 running contract, its start rewritten from the day of the offer to the day of the move, and Stuttgart's is gone. The
 offer stays in memory in state 20; a bid from Brighton that was turned down keeps state 2. His transfer value
 (`player +0x234`) was set on acceptance to 66,906,004: the fee and the instalments (66,905,972), within 32.
+
+## Changing a move agreed, and calling it off
+
+The transfer manager lists the moves due, each with the player, the day and the number of its offer. On the save of
+October 2033 the game had 132 of its own, for days from 10 November 2033 to 25 December 2034, among them free moves at
+the end of a contract (offer kind 8, with no fee).
+
+- **The day** is in the move due, in the offer (`+0x70`) and in the contract he is to have (its start, and the day he
+  joined). A day must be after the game's date, and while he is under contract with the club he leaves.
+- **The fee** is in the offer; a loan's monthly fee also in the loan contract. **The wage and the end** are in the
+  contract.
+- **What else the clubs agree** goes into a new payment record, which the offer then points at.
+- **Calling a move off** leaves it as the game leaves one it calls off: the offer in state 16 with the day at `+0x70`,
+  his entry in state 4, and the move out of the list of those due.
+
+Each is undone by writing the old bytes back, until the day. Checked on Steam 27314995: moves the editor arranged and
+the game's own, with the day, the fee, the wage and the clauses changed, were made on the new day on the new terms, and
+Nico Williams, called off, stayed at his club. Michael Olise's to Barcelona, agreed with one set of clauses and given
+another before its day, left Barcelona with the new ones: 20 % of his next sale (`db::NEXT_SALE_PERCENTAGE_INFO`),
+£1,000,000 after 50 league appearances and a buy-back price of £150,000,000.
 
 ## Sell-on clauses
 
@@ -213,10 +295,9 @@ players they bought (instalments or add-ons). What they are was not settled.
 
 - What holds the run of entries. They were found from the one pointer to a contract known to be an offer, then
   followed in both directions.
-- Kind 1 against kind 2, and kind 6. Offer states 3 and 16, entry state 4. The offer's `+0x6C` and `+0x78`, and its
-  `+0x30` (mostly `0x10000000`, `0x10000040` or `0x40`).
-- Which of the two add-on lists is which, and where a sell-on share and the solidarity payments are kept.
+- Kind 1 against kind 2, and kind 6. The offer's `+0x6C` and `+0x78`, and its `+0x30` (mostly `0x10000000`,
+  `0x10000040` or `0x40`).
+- Where the solidarity payments are kept.
 - A bid to the human manager's club while he decides: RootTourist found no contract for it, and thought of
   `db::TRANSFER_INFO` or `db::EXTRA_TRANSFER_PAYMENT_INFO` for the fee.
 - The kinds of contract 9 and 13, which only contracts not yet in force hold (see `fm27-contracts.md`).
-- Changing any of it: whether the game takes a changed fee, day or wage, or an entry taken out.

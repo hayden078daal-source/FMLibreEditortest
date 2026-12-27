@@ -95,6 +95,14 @@ import type {
   LoanDetails,
   Tie,
   Clause,
+  Clauses,
+  MoveRow,
+  MovesPreview,
+  PendingChange,
+  PendingRow,
+  Revision,
+  SeveralMoves,
+  TransferRequest,
   TieKind,
   PlayerDetails,
   PlayerFilter,
@@ -606,6 +614,7 @@ function loanOf(player: PlayerSummary): LoanDetails | null {
     from: { year: 2026, month: 6, day: 29 },
     until: { year: 2027, month: 6, day: 30 },
     squadNumber: 1 + (player.uid % 40),
+    squadStatus: player.positions[0] === "gk" ? 15 : 3,
     wage: 2_000 + (player.uid % 50) * 900,
     ends: "later",
     recalled: false,
@@ -1489,6 +1498,12 @@ function fieldTable(entity: EditEntity): EditField[] {
       { ...field("loan.expires", "date", 20000101, 21001231), mass: false },
       // Pounds; -1 is none, which a recall writes.
       { ...field("loan.option_fee", "i32", 0, 2_000_000_000), mass: false, blank: -1 },
+      {
+        ...field("loan.squad_status", "u8", 1, 40),
+        choices: OUTFIELD_STATUSES,
+        goalkeeperChoices: GOALKEEPER_STATUSES,
+        mass: false,
+      },
     ];
   }
   return [
@@ -1994,6 +2009,9 @@ function withWritten<D extends PlayerDetails | StaffDetails>(entity: Entity, d: 
         if (name === "option_fee" && loan?.terms) {
           loan.terms.optionFee = value < 0 ? null : value;
         }
+        if (name === "squad_status" && loan) {
+          loan.squadStatus = value;
+        }
         if (name === "expires" && loan) {
           loan.until = dateFromNumber(value);
           loan.ends = loanEnd(loan.until);
@@ -2185,6 +2203,9 @@ function currentValues(entity: EditEntity, uid: number): FieldValues {
         const loan = (person as PlayerDetails).loan;
         if (name === "option_fee") {
           return loan?.terms ? (loan.terms.optionFee ?? -1) : undefined;
+        }
+        if (name === "squad_status") {
+          return loan?.squadStatus;
         }
         return name === "expires" ? loan?.until && numberFromDate(loan.until!) : undefined;
       }
@@ -2904,19 +2925,11 @@ function roomMakers(clubUid: number): RoomMaker[] {
 }
 
 /**
- * Refuses moving any of the players `uids` while a transfer arranged for him waits for its day, as the app does: the
- * game makes it from the club he is at.
+ * Refuses moving any of the players `uids` while a move agreed for him waits for its day, the game's own too, as the
+ * app does: the game makes it from the club he is at.
  */
 function refuseWhileArranged(...uids: (number | undefined)[]) {
-  const waiting = changes.some(
-    (change) =>
-      change.entity === "player" &&
-      uids.includes(change.uid) &&
-      change.moved?.arranged !== undefined &&
-      change.undoneAt === null &&
-      numberFromDate(GAME_DATE) < change.moved.arranged,
-  );
-  if (waiting) {
+  if (agreed().some((row) => uids.includes(row.uid))) {
     throw failure("arrange.underWay", "the player already has a move agreed, or an offer not yet answered");
   }
 }
@@ -3017,6 +3030,7 @@ function planLoanPermanent(uid: number, terms: MoveTerms, fee?: number): ClubToC
   if (!player) {
     throw notFound("player", uid);
   }
+  refuseWhileArranged(uid);
   const loan = loanOf(player);
   const from = loan && clubs.find((c) => c.uid === loan.parentUid);
   const to = loan && clubs.find((c) => c.uid === loan.clubUid);
@@ -3134,14 +3148,9 @@ function movePlayer(uid: number, clubUid: number, terms: MoveTerms, fee?: number
  * `plan_arranged_transfer`: the checks of a move that the fixtures can have (the terms, the clubs' kinds), and what the
  * game would make on its next day: the contract is the terms given, or the player's own.
  */
-function planArranged(
-  uid: number,
-  clubUid: number,
-  terms: MoveTerms,
-  fee?: number,
-  sellOn?: number,
-  profitShare?: number,
-): ArrangedPreview {
+function planArranged(uid: number, clubUid: number, deal: TransferRequest): ArrangedPreview {
+  const { fee, day, clauses = {}, ...terms } = deal;
+  const { sellOn, profitShare } = clauses;
   if (sellOn !== undefined && profitShare !== undefined) {
     throw failure("move.bothShares", "The game pays one share of the next sale: give a share of the fee or of the profit, not both.");
   }
@@ -3158,17 +3167,23 @@ function planArranged(
   if (player.clubUid === null) {
     throw failure("move.freeAgent", "the player is a free agent, with no club to leave or swap");
   }
+  refuseWhileArranged(uid);
   const moved = planMove(uid, clubUid, terms, fee);
+  const moveDay = agreedDay(day);
+  const back = clauses.buyBack;
+  if (back?.from !== undefined && back.from <= moveDay) {
+    const earliest = numberFromDate(addDays(dateFromNumber(moveDay)!, 1));
+    throw failure("arrange.buyBackDays", "the buy-back price must run after the day of the move", { earliest });
+  }
   // His own contract, copied: the terms given change it.
   const own = currentValues("player", uid);
   const seasonEnds = GAME_DATE.month <= 6 ? GAME_DATE.year : GAME_DATE.year + 1;
   return {
     from: moved.from!,
     to: moved.to,
-    fee: fee ?? 0,
-    sellOn,
-    profitShare,
-    moveDay: numberFromDate(addDays(GAME_DATE, 1)),
+    fee,
+    clauses: namedClauses(clauses),
+    moveDay,
     contract: {
       wage: terms.wage ?? own["contract.wage"] ?? 0,
       expires: terms.expires ?? own["contract.expires"] ?? (seasonEnds + 1) * 10_000 + 630,
@@ -3177,21 +3192,236 @@ function planArranged(
   };
 }
 
+/** The day asked for of a move agreed, or the next one: the day after the game's at the earliest. */
+function agreedDay(day: number | undefined): number {
+  const earliest = numberFromDate(addDays(GAME_DATE, 1));
+  if (day !== undefined && (dateFromNumber(day) === null || day < earliest)) {
+    throw failure("arrange.day", "the day of the move must come after the game's", { earliest, latest: 0 });
+  }
+  return day ?? earliest;
+}
+
+/** `transfer_competitions`: the club's league first, then two cups, by the fixtures' own names. */
+function transferCompetitions(): ClubName[] {
+  return [
+    { uid: 11, name: "Premier League" },
+    { uid: 12, name: "FA Cup" },
+    { uid: 13, name: "Champions League" },
+  ];
+}
+
+/** The clauses with the names of the competitions their bonuses are for. */
+const namedClauses = (clauses: Clauses): Clauses => ({
+  ...clauses,
+  ...(clauses.bonuses && {
+    bonuses: clauses.bonuses.map((bonus) => {
+      const named = transferCompetitions().find((competition) => competition.uid === bonus.competition);
+      return { ...bonus, ...(named && { competitionName: named.name }) };
+    }),
+  }),
+});
+
+/** The moves agreed for a later day (`pending_moves`): some of the game's own, and those the editor arranged. */
+let agreedMoves: PendingRow[] | null = null;
+let nextOffer = 900;
+
+function agreed(): PendingRow[] {
+  if (agreedMoves === null) {
+    const men = players.filter((p) => p.clubUid !== null && !isWoman(p.uid) && !loanOf(p)).slice(20, 27);
+    const buyers = clubs.filter((c) => !c.women);
+    const months = [2, 5, 5, 9, 21, 40, 67];
+    agreedMoves = men.map((p, index) => {
+      const to = buyers.filter((c) => c.uid !== p.clubUid)[(index * 2) % (buyers.length - 1)];
+      const kind = index === 3 ? "loan" : index === 5 ? "endOfContract" : "transfer";
+      const day = numberFromDate(addDays(GAME_DATE, months[index] ?? 3));
+      const ends = numberFromDate(addDays(GAME_DATE, 700 + index * 30));
+      return {
+        number: nextOffer++,
+        uid: p.uid,
+        name: p.name,
+        from: { uid: p.clubUid!, name: p.club! },
+        to: { uid: to.uid, name: to.name },
+        day,
+        kind,
+        fee: kind === "transfer" ? 4_000_000 * (index + 1) : 0,
+        clauses: index === 0 ? { sellOn: 15, instalments: { amount: 6_000_000, months: 24 } } : {},
+        wage: 40_000 + index * 15_000,
+        expires: ends,
+        loan: kind === "loan" ? { wageShare: 100, optionFee: 12_000_000, mandatory: false } : null,
+        byEditor: false,
+        ofHumanClub: index === 1 || index === 4,
+      } satisfies PendingRow;
+    });
+  }
+  return agreedMoves;
+}
+
+/** `pending_moves`, soonest first. */
+const pendingMoves = (): PendingRow[] =>
+  structuredClone([...agreed()].sort((a, b) => a.day - b.day || a.name.localeCompare(b.name)));
+
+const agreedMove = (uid: number, number: number): PendingRow => {
+  const row = agreed().find((move) => move.uid === uid && move.number === number);
+  if (!row) {
+    throw failure("arrange.notPending", "the move is no longer waiting for its day", {});
+  }
+  return row;
+};
+
+/** Adds a move the editor arranged; an undo of the change `id` takes it out again. */
+function agree(id: number, row: Omit<PendingRow, "number" | "name" | "byEditor" | "ofHumanClub">): number {
+  agreed();
+  const number = nextOffer++;
+  const human = [row.from?.uid, row.to?.uid].some((club) => club !== undefined && humanClubs.has(club));
+  agreedMoves!.push({
+    ...row,
+    number,
+    name: players.find((p) => p.uid === row.uid)!.name,
+    byEditor: true,
+    ofHumanClub: human,
+  });
+  agreedUndo.set(id, { number, before: null });
+  return number;
+}
+
+/** The move agreed a change is of, and as it was before; null for one it arranged. By the change's id. */
+const agreedUndo = new Map<number, { number: number; before: PendingRow | null }>();
+
+/** Logs a change or a cancelling of a move agreed. */
+function logRevised(before: PendingRow, after: PendingRow | null): LoggedChange {
+  const id = changes.length + 1;
+  const shown = after ?? before;
+  const terms = ["day", "fee", "wage", "expires"] as const;
+  const revised: Revision[] =
+    after === null
+      ? []
+      : [
+          ...terms
+            .filter((term) => before[term] !== after[term])
+            .map((term) => ({ term, old: before[term] ?? undefined, new: after[term] ?? undefined })),
+          ...(JSON.stringify(before.clauses) !== JSON.stringify(after.clauses) ? [{ term: "clauses" as const }] : []),
+        ];
+  const logged: LoggedChange = {
+    id,
+    at: Date.now(),
+    name: before.name,
+    entity: "player",
+    uid: before.uid,
+    field: "club",
+    old: before.from?.uid ?? 0,
+    new: before.to?.uid ?? 0,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+    moved: {
+      ...(before.from && { from: before.from.name }),
+      ...(before.to && { to: before.to.name }),
+      arranged: shown.day,
+      ...(shown.kind === "loan" && shown.expires !== null && { loanUntil: shown.expires }),
+      offer: shown.number,
+      ...(revised.some(({ term }) => term === "clauses") && after?.clauses),
+      revised: after === null ? "calledOff" : { changed: revised },
+    },
+  };
+  changes.push(logged);
+  return { ...logged };
+}
+
+/** `change_pending_move`. */
+function changePendingMove(uid: number, number: number, change: PendingChange): LoggedChange {
+  const before = agreedMove(uid, number);
+  agreedDay(change.day);
+  const after: PendingRow = {
+    ...before,
+    ...change,
+    clauses: change.clauses ? namedClauses(change.clauses) : before.clauses,
+  };
+  agreedMoves = agreed().map((row) => (row === before ? after : row));
+  const logged = logRevised(before, after);
+  agreedUndo.set(logged.id, { number, before });
+  return logged;
+}
+
+/** `call_off_pending_move`. */
+function callOffPendingMove(uid: number, number: number): LoggedChange {
+  const before = agreedMove(uid, number);
+  agreedMoves = agreed().filter((row) => row !== before);
+  const logged = logRevised(before, null);
+  agreedUndo.set(logged.id, { number, before });
+  return logged;
+}
+
+/** `plan_moves`: each of the players with his fee, or why he cannot move. */
+function planMoves(uids: number[], clubUid: number, how: SeveralMoves): MovesPreview {
+  const to = clubs.find((c) => c.uid === clubUid);
+  if (!to) {
+    throw notFound("club", clubUid);
+  }
+  const moveDay = how.arranged ? agreedDay(how.day) : null;
+  const rows = uids.map((uid): MoveRow => {
+    const player = players.find((p) => p.uid === uid)!;
+    const from = player.clubUid === null ? null : { uid: player.clubUid, name: player.club! };
+    const fee =
+      how.fee.kind === "same"
+        ? how.fee.amount
+        : how.fee.kind === "value"
+          ? Math.floor(((player.value ?? 0) * how.fee.percent) / 100)
+          : 0;
+    try {
+      if (how.fee.kind === "value" && player.value === null) {
+        throw failure("move.noValue", "the game gives him no value");
+      }
+      if (how.arranged) {
+        planArranged(uid, clubUid, { fee, day: how.day });
+      } else {
+        planMove(uid, clubUid, {}, fee);
+      }
+      return { uid, name: player.name, from, fee };
+    } catch (error) {
+      return { uid, name: player.name, from, fee, error: error as Failure };
+    }
+  });
+  const total = rows.filter((row) => !row.error).reduce((sum, row) => sum + row.fee, 0);
+  return { to: { uid: to.uid, name: to.name }, moveDay, rows, total };
+}
+
+/** `make_moves`: those that can be made, as one batch. */
+function makeMoves(uids: number[], clubUid: number, how: SeveralMoves): MassReport {
+  const { rows } = planMoves(uids, clubUid, how);
+  const batch = nextMassId++;
+  let applied = 0;
+  for (const row of rows.filter((other) => !other.error)) {
+    const logged = how.arranged
+      ? arrangePlayer(row.uid, clubUid, { fee: row.fee, ...(how.day !== undefined && { day: how.day }) })
+      : movePlayer(row.uid, clubUid, {}, row.fee);
+    changes.find((change) => change.id === logged.id)!.batch = batch;
+    applied += 1;
+  }
+  const failed = rows.filter((row) => row.error).map(({ uid, name, error }) => ({ uid, name, field: "club", error: error! }));
+  return { batch, applied, failed };
+}
+
 /**
  * `arrange_transfer`: logs the transfer as a change of the player's `club`, as a move is logged, but leaves him where
- * he is: the game moves him on its next day.
+ * he is: the game moves him on the day.
  */
-function arrangePlayer(
-  uid: number,
-  clubUid: number,
-  terms: MoveTerms,
-  fee?: number,
-  sellOn?: number,
-  profitShare?: number,
-): LoggedChange {
-  const preview = planArranged(uid, clubUid, terms, fee, sellOn, profitShare);
+function arrangePlayer(uid: number, clubUid: number, deal: TransferRequest): LoggedChange {
+  const preview = planArranged(uid, clubUid, deal);
   const player = players.find((p) => p.uid === uid)!;
   const id = changes.length + 1;
+  const offer = agree(id, {
+    uid,
+    from: preview.from,
+    to: preview.to,
+    day: preview.moveDay,
+    kind: "transfer",
+    fee: preview.fee,
+    clauses: preview.clauses,
+    wage: preview.contract.wage,
+    expires: preview.contract.expires,
+    loan: null,
+  });
   moveUndo.set(id, {
     row: { club: player.club, clubUid: player.clubUid, contractExpires: player.contractExpires },
     written: written.get(`player:${uid}`),
@@ -3215,8 +3445,8 @@ function arrangePlayer(
       to: preview.to.name,
       ...(preview.fee > 0 && { fee: preview.fee }),
       arranged: preview.moveDay,
-      sellOn: preview.sellOn,
-      profitShare: preview.profitShare,
+      offer,
+      ...preview.clauses,
     },
   };
   changes.push(logged);
@@ -3274,8 +3504,9 @@ function planLoan(uid: number, clubUid: number, loan: LoanRequest): LoanPreview 
     }
   }
   const own = currentValues("player", uid);
-  const moveDay = numberFromDate(addDays(GAME_DATE, 1));
-  const earliest = numberFromDate(addDays(GAME_DATE, 2));
+  refuseWhileArranged(uid);
+  const moveDay = agreedDay(loan.day);
+  const earliest = numberFromDate(addDays(dateFromNumber(moveDay)!, 1));
   const latest = own["contract.expires"] ?? 0;
   if (loan.until < earliest || loan.until > latest) {
     throw failure(
@@ -3294,7 +3525,8 @@ function planLoan(uid: number, clubUid: number, loan: LoanRequest): LoanPreview 
     wageShare: loan.wageShare,
     monthlyFee: loan.monthlyFee,
     ...(loan.optionFee !== null && { optionFee: loan.optionFee }),
-    squadStatus: own["contract.squad_status"] ?? 4,
+    mandatory: loan.mandatory && loan.optionFee !== null,
+    squadStatus: loan.squadStatus ?? own["contract.squad_status"] ?? 4,
     // One fixture player in five moved this season, from the first club of the list that is not the one he joins.
     ...(uid % 5 === 1 && {
       movedFrom: (() => {
@@ -3328,7 +3560,24 @@ function arrangeLoan(uid: number, clubUid: number, loan: LoanRequest): LoggedCha
     earlier: false,
     undoable: true,
     batch: null,
-    moved: { from: preview.from.name, to: preview.to.name, arranged: preview.moveDay, loanUntil: preview.until },
+    moved: {
+      from: preview.from.name,
+      to: preview.to.name,
+      arranged: preview.moveDay,
+      loanUntil: preview.until,
+      offer: agree(id, {
+        uid,
+        from: preview.from,
+        to: preview.to,
+        day: preview.moveDay,
+        kind: "loan",
+        fee: preview.monthlyFee,
+        clauses: {},
+        wage: preview.wage,
+        expires: preview.until,
+        loan: { wageShare: preview.wageShare, optionFee: preview.optionFee ?? null, mandatory: preview.mandatory },
+      }),
+    },
   };
   changes.push(logged);
   return { ...logged };
@@ -3448,6 +3697,21 @@ function unmoved(uid: number): void {
  * release logged 0 as his new club: he has none. A move that made room brings the player it released back too.
  */
 function undoMove(entry: LoggedChange): void {
+  const of = agreedUndo.get(entry.id);
+  if (of) {
+    // Of a move agreed for a later day: he never left.
+    agreedMoves = agreed().filter((row) => row.number !== of.number);
+    if (of.before) {
+      agreedMoves.push(of.before);
+    }
+    agreedUndo.delete(entry.id);
+    moveUndo.delete(entry.id);
+    return;
+  }
+  undoMoveMade(entry);
+}
+
+function undoMoveMade(entry: LoggedChange): void {
   const player = players.find((p) => p.uid === entry.uid);
   const before = moveUndo.get(entry.id);
   const other = before?.other && players.find((p) => p.uid === before.other!.uid);
@@ -6430,6 +6694,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         arrangesLoans: true,
         arrangesSellOn: true,
         arrangesProfitShare: true,
+        arrangesClauses: true,
         health: mockHealth(),
       };
       mockConnection = info;
@@ -6991,28 +7256,22 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       const terms = (args?.terms ?? {}) as MoveTerms;
       return planMove(Number(args?.uid), Number(args?.club), terms, args?.fee as number, args?.release as number) as T;
     }
-    case "plan_arranged_transfer": {
-      const terms = (args?.terms ?? {}) as MoveTerms;
-      return planArranged(
-        Number(args?.uid),
-        Number(args?.club),
-        terms,
-        args?.fee as number,
-        args?.sellOn as number,
-        args?.profitShare as number,
-      ) as T;
-    }
-    case "arrange_transfer": {
-      const terms = (args?.terms ?? {}) as MoveTerms;
-      return arrangePlayer(
-        Number(args?.uid),
-        Number(args?.club),
-        terms,
-        args?.fee as number,
-        args?.sellOn as number,
-        args?.profitShare as number,
-      ) as T;
-    }
+    case "plan_arranged_transfer":
+      return planArranged(Number(args?.uid), Number(args?.club), args?.deal as TransferRequest) as T;
+    case "arrange_transfer":
+      return arrangePlayer(Number(args?.uid), Number(args?.club), args?.deal as TransferRequest) as T;
+    case "transfer_competitions":
+      return transferCompetitions() as T;
+    case "pending_moves":
+      return pendingMoves() as T;
+    case "change_pending_move":
+      return changePendingMove(Number(args?.uid), Number(args?.number), args?.change as PendingChange) as T;
+    case "call_off_pending_move":
+      return callOffPendingMove(Number(args?.uid), Number(args?.number)) as T;
+    case "plan_moves":
+      return planMoves(args?.uids as number[], Number(args?.club), args?.how as SeveralMoves) as T;
+    case "make_moves":
+      return makeMoves(args?.uids as number[], Number(args?.club), args?.how as SeveralMoves) as T;
     case "season_loan_end":
       return seasonLoanEnd(Number(args?.uid)) as T;
     case "plan_arranged_loan":

@@ -8,7 +8,7 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toPounds, toShown } from "./currency";
-import { addReleaseClause, changeClause, removeClause } from "./editing";
+import { addReleaseClause, changeClause, plusDays, removeClause } from "./editing";
 import { describeError, formatAmount, formatDate, formatMoney, formatNumber, formatWage } from "./format";
 import { clauseText as text, profileText, wageWithPeriod } from "./labels";
 import { ClubLink } from "./Picture";
@@ -54,12 +54,6 @@ const SELL_ON = 8;
 
 /** The clauses whose amount is the wage they give a week from then on. */
 const WAGE_CLAUSES = new Set([13, 19]);
-
-/** The day `days` after `date`. */
-function plusDays(date: FmDate, days: number): FmDate {
-  const day = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
-  return { year: day.getUTCFullYear(), month: day.getUTCMonth() + 1, day: day.getUTCDate() };
-}
 
 /**
  * What a clause depends on, in words: the day a release clause expires, counted from `signed` (the contract's start)

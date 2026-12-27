@@ -24,12 +24,14 @@ const TEAM_CLASSES: [&str; 2] = ["db::TEAM", "db::NATIONAL_TEAM"];
 /// How many matches are checked to point at two teams: where most do not, the layout is not this build's.
 const CHECKED: usize = 16;
 
-/// A match: its home team and its away team, where they are in the game's memory, and the day it is played on.
+/// A match: its home team and its away team, where they are in the game's memory, the day it is played on, and where
+/// the competition it is of is; none where the layout does not lead there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Match {
     pub home: u64,
     pub away: u64,
     pub day: FmDate,
+    pub competition: Option<u64>,
 }
 
 /// The game's matches, with the days each team plays on.
@@ -43,7 +45,7 @@ impl Fixtures {
     /// The matches `matches`, each once, with the days each of their teams plays on.
     pub fn new(mut matches: Vec<Match>) -> Self {
         // A block the game has taken back may hold a copy of a match.
-        matches.sort_by_key(|found| (found.day, found.home, found.away));
+        matches.sort_by_key(|found| (found.day, found.home, found.away, found.competition));
         matches.dedup();
         let mut days: HashMap<u64, BTreeSet<FmDate>> = HashMap::new();
         for found in &matches {
@@ -71,6 +73,12 @@ impl Fixtures {
     /// The first match the team at `team` plays on `day` or after it; `None` when the game has arranged it none.
     pub fn next_match(&self, team: u64, day: FmDate) -> Option<&Match> {
         self.matches.iter().find(|found| found.day >= day && (found.home == team || found.away == team))
+    }
+
+    /// The competitions the team at `team` plays a match of, each once.
+    pub fn competitions_of(&self, team: u64) -> BTreeSet<u64> {
+        let of = |found: &&Match| found.home == team || found.away == team;
+        self.matches.iter().filter(of).filter_map(|found| found.competition).collect()
     }
 
     /// The days the team at `team` plays a match on, in order.
@@ -124,8 +132,9 @@ impl Session {
         let mut matches = Vec::new();
         for object in rtti::objects(&self.process, &self.plugin, vtables)?.into_values().flatten() {
             if let Ok(bytes) = self.process.read_bytes(object, len)
-                && let Some(found) = read_match(&bytes, layout)
+                && let Some(mut found) = read_match(&bytes, layout)
             {
+                found.competition = self.match_competition(object, layout);
                 matches.push(found);
             }
         }
@@ -139,6 +148,12 @@ impl Session {
             return Err(FixtureError::Unread);
         }
         Ok(Fixtures::new(matches))
+    }
+
+    /// Where the competition is that the match at `object` is of.
+    fn match_competition(&self, object: u64, layout: &FixtureLayout) -> Option<u64> {
+        let follow = |at: u64| self.process.read_u64(at).ok().filter(|&found| is_user_pointer(found));
+        follow(follow(object + layout.competition_entry?)? + layout.entry_competition?)
     }
 }
 
@@ -158,7 +173,7 @@ fn read_match(bytes: &[u8], layout: &FixtureLayout) -> Option<Match> {
         return None;
     }
     let day = FmDate::from_raw(half(layout.day)?, half(layout.day + 2)?)?;
-    Some(Match { home, away, day })
+    Some(Match { home, away, day, competition: None })
 }
 
 #[cfg(test)]
@@ -196,7 +211,15 @@ mod tests {
     fn a_match_reads_its_teams_and_its_day() {
         // 0x36E2: day 226 of 2027 (14 August), with flags 27 above it.
         let found = read_match(&object(ARSENAL, BRIGHTON, 0x36E2, 2027), &layout());
-        assert_eq!(found, Some(Match { home: ARSENAL, away: BRIGHTON, day: FmDate { year: 2027, month: 8, day: 14 } }));
+        assert_eq!(
+            found,
+            Some(Match {
+                home: ARSENAL,
+                away: BRIGHTON,
+                day: FmDate { year: 2027, month: 8, day: 14 },
+                competition: None
+            })
+        );
     }
 
     #[test]
@@ -212,9 +235,9 @@ mod tests {
     fn a_team_plays_on_the_days_of_its_matches() {
         let day = |month, day| FmDate { year: 2027, month, day };
         let fixtures = Fixtures::new(vec![
-            Match { home: ARSENAL, away: BRIGHTON, day: day(8, 14) },
-            Match { home: BRIGHTON, away: ARSENAL, day: day(12, 26) },
-            Match { home: 0x7b_0000_1000, away: ARSENAL, day: day(7, 22) },
+            Match { home: ARSENAL, away: BRIGHTON, day: day(8, 14), competition: None },
+            Match { home: BRIGHTON, away: ARSENAL, day: day(12, 26), competition: None },
+            Match { home: 0x7b_0000_1000, away: ARSENAL, day: day(7, 22), competition: None },
         ]);
         assert!(fixtures.plays_on(ARSENAL, day(7, 22)) && fixtures.plays_on(BRIGHTON, day(12, 26)));
         assert!(!fixtures.plays_on(BRIGHTON, day(7, 22)) && !fixtures.plays_on(ARSENAL, day(7, 18)));
@@ -231,8 +254,8 @@ mod tests {
     #[test]
     fn a_teams_next_match_is_its_first_on_or_after_the_day() {
         let day = |month, day| FmDate { year: 2027, month, day };
-        let first = Match { home: 0x7b_0000_1000, away: ARSENAL, day: day(7, 22) };
-        let second = Match { home: ARSENAL, away: BRIGHTON, day: day(8, 14) };
+        let first = Match { home: 0x7b_0000_1000, away: ARSENAL, day: day(7, 22), competition: None };
+        let second = Match { home: ARSENAL, away: BRIGHTON, day: day(8, 14), competition: None };
         let fixtures = Fixtures::new(vec![second, first]);
         assert_eq!(fixtures.next_match(ARSENAL, day(7, 18)), Some(&first));
         // Today's match counts.
@@ -245,7 +268,8 @@ mod tests {
 
     #[test]
     fn a_copy_of_a_match_counts_once() {
-        let found = Match { home: ARSENAL, away: BRIGHTON, day: FmDate { year: 2027, month: 8, day: 14 } };
+        let found =
+            Match { home: ARSENAL, away: BRIGHTON, day: FmDate { year: 2027, month: 8, day: 14 }, competition: None };
         assert_eq!(Fixtures::new(vec![found, found]).matches(), &[found]);
     }
 }

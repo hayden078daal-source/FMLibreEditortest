@@ -88,6 +88,38 @@ game takes a new chunk only when it makes a contract itself.
 A full squad list is grown the same way for a transfer and a swap now. Where the editor cannot grow it, the dialog
 still offers to make room.
 
+## The database's tables
+
+The records of the game's database are named by their rows in many places: a competition in a bonus of a transfer, a
+language, a nation. For each kind the game keeps a table, an object of the class `db::DATABASE_TABLE<db::COMP>` that a
+static of the plugin points at (Steam 27314995: `+0x58D95C8` to `+0x58D9680`). Its `+0x80` (`[database]` in
+`layout.toml`) points at a list `(begin, end, capacity)` of pointers to the records, one per row, and a record holds its
+row at `+0x08` and its UID at `+0x0C`. On a save of October 2033, by the class of the record:
+
+| Records | Class | Records | Class |
+|---|---|---|---|
+| 193,987 | `PERSON` | 1,681 | `DERBY` |
+| 75,396 | `TEAM_BASE` | 924 | `PLAYER_TYPE` |
+| 66,254 | `REMOVED_RECORD` | 502 | `NATIONAL_TEAM_CONTAINER` |
+| 58,475 | `CITY` | 454 | `MEDIA_SOURCE` |
+| 34,638 | `CLUB` | 398 | `WEATHER` |
+| 29,308 | `STADIUM` | 288 | `STAGE_NAME` |
+| 8,331 | `COMP` | 251 | `NATION` |
+| 6,552 | `FIXTURE_NAME` | 173 | `CURRENCY_RECORD` |
+| 3,902 | `AWARD` | 136 | `INJURY` |
+| 2,532 | `LOCAL_REGION` | 126 | `LANGUAGE` |
+
+and 39 `STADIUM_CHANGE`, 28 `REGION`, 7 `CONTINENT` and 6 `AGREEMENT`.
+
+The records lie in the order the game had room for them. In the first save a game loads that is the order of their rows,
+0x1B0 bytes apart for competitions; in a save loaded after another they lie anywhere, so counting from the first one
+finds the wrong record. The editor asks the table (`crates/fmlibre-core/src/tables.rs`).
+
+The same build on the Mac (Apple silicon) keeps the same 24 tables side by side (`game_plugin+0x580EFB8` to
+`+0x580F070`), of the class `N2db14DATABASE_TABLEINS_4COMPEEE`, and points at the list from `+0x88`. On a save of 5
+October 2026 every record of each held the row it was at: 8,217 competitions, 7 the Premier League and 637 the Champions
+League as on Windows.
+
 ## On the Mac
 
 The Mac Steam build (26340721, arm64) keeps its pools the same way, laid out as on Windows (`[pool]` in

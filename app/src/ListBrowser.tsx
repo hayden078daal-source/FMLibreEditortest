@@ -218,6 +218,8 @@ export interface RowMenuSetup<Row> {
   name: (row: Row) => string;
   /** The players' comparison, which the menu adds to and takes from. */
   comparison?: Comparison;
+  /** Moves the rows picked to one club, asked for where several are: up to `most` of them. */
+  moveSeveral?: { most: number; run: (rows: { uid: number; name: string }[]) => void };
 }
 
 /** A row's menu while it is open: where, on which row, and the rows it is for (that row, or all those picked). */
@@ -1374,6 +1376,18 @@ export function ListBrowser<Row extends { uid: number; name: string }>(props: Li
       title: editable ? undefined : readOnlyNote,
       run: () => setMassAsk({ uids }),
     });
+    const { moveSeveral } = setup;
+    if (moveSeveral !== undefined && open.rows.length > 1) {
+      const over = open.rows.length > moveSeveral.most;
+      items.push({
+        id: "transfer",
+        label: text.transfer,
+        dialog: true,
+        waiting: !editable || over,
+        title: !editable ? readOnlyNote : over ? text.transferMost(moveSeveral.most) : undefined,
+        run: () => moveSeveral.run(open.rows),
+      });
+    }
     return items;
   };
 

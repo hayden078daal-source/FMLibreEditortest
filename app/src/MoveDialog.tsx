@@ -4,9 +4,10 @@
 // change, and one undo from the Changes view takes back the move and the fee.
 //
 // A switch at the top of the dialog chooses what it makes. Transfer arranges the move for the game to make on its next
-// day, as it makes its own: the player's history keeps this season's matches with his old club and lists the new club
-// with the fee, and the game pays the fee, so the dialog shows no money and offers no room to make. It is there only
-// for a player who has a club, and where the editor can arrange it. Move now makes the move at once, as described
+// day or a later one, as it makes its own: the player's history keeps this season's matches with his old club and lists
+// the new club with the fee, and the game pays the fee, so the dialog shows no money and offers no room to make. What
+// else the clubs agree is under More terms (see ClausesForm.tsx). Loan arranges a loan the same way. Both are there
+// only for a player who has a club, and where the editor can arrange it. Move now makes the move at once, as described
 // above. Swap picks after the club one of the club's players, who goes the other way, and each keeps his own contract.
 //
 // A full squad list is made bigger. Where the editor cannot make it bigger (see `Session::growth`), a club whose squad
@@ -39,10 +40,13 @@ import {
   planClubMove,
   planClubSwap,
   planStaffMove,
+  plusDays,
   roomMakers,
   seasonLoanEnd,
   swapPlayers,
 } from "./editing";
+import { fieldFor } from "./editDraft";
+import { fieldTable } from "./fieldTables";
 import { toPounds } from "./currency";
 import { currencySymbol, describeError, errorCode, formatAmount, formatDate, formatMoney, formatWage } from "./format";
 import { InfoTip } from "./InfoTip";
@@ -69,9 +73,10 @@ import {
   PLAN_DELAY,
   termNote,
   termsOf,
-  type Verdict,
 } from "./moveTerms";
 import { ReputationMeter } from "./ProfileParts";
+import { clauseLines, judgeClauses, NO_CLAUSES, type ClausesDraft } from "./transferClauses";
+import { MoreTerms, ShareTerms, useTransferCompetitions } from "./ClausesForm";
 import type {
   ArrangedPreview,
   ClubPage,
@@ -84,6 +89,7 @@ import type {
   PlayerPage,
   PlayerSummary,
   RoomMaker,
+  TransferRequest,
 } from "./types";
 import { useModal } from "./useModal";
 import { EditorContext } from "./useProfileEditing";
@@ -97,6 +103,8 @@ interface MovingPlayer {
   clubUid: number | null;
   /** For a member of staff, their job's code; null for one with no job. */
   job?: number | null;
+  /** Whether a player is a goalkeeper: the playing times the game agrees with one are his own. */
+  goalkeeper?: boolean;
 }
 
 /** Who the dialog moves: a player, or a member of staff, who keeps his contract's terms and his job, or takes another. */
@@ -163,7 +171,7 @@ const PARTNER_LIMIT = 50;
 /** How long the search waits after the last key, so that a burst of keys asks the game once. */
 const SEARCH_DELAY = 150;
 
-/** What the dialog makes: a transfer the game makes on its next day, a move to a club now, or a swap with one of its players. */
+/** What the dialog makes: a transfer or a loan the game makes on a later day, a move to a club now, or a swap with one of its players. */
 type Mode = "arrange" | "loan" | "move" | "swap";
 
 /** The choices of the switch at the top of the dialog. */
@@ -224,18 +232,11 @@ const makerLabel = (row: RoomMaker) =>
     .filter(Boolean)
     .join(" · ");
 
-/** The club and all the terms of an arranged transfer, under a prefix that no move plan has. */
-const arrangeKey = (
-  club: number,
-  terms: MoveTerms,
-  fee: number | undefined,
-  sellOn: number | undefined,
-  profitShare: number | undefined,
-) => `arrange:${planKey(club, terms, fee, undefined)}:${sellOn ?? ""}:${profitShare ?? ""}`;
+/** The club and all the terms of an arranged transfer, written out, under a prefix that no move plan has. */
+const arrangeKey = (club: number, deal: string) => `arrange:${club}:${deal}`;
 
-/** The same for an arranged loan: the club and the loan's terms, under a prefix of its own. */
-const loanKey = (club: number, loan: LoanRequest) =>
-  `loan:${club}:${loan.until}:${loan.wageShare}:${loan.monthlyFee}:${loan.optionFee ?? ""}`;
+/** The same for an arranged loan, under a prefix of its own. */
+const loanKey = (club: number, loan: string) => `loan:${club}:${loan}`;
 
 /** The most a share of the wage can be, in percent. */
 const MAX_SHARE = 100;
@@ -504,7 +505,8 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   const staff = kind === "staff";
   const signing = player.club === null;
   // Only a player who has a club can be transferred by the game, and only where the editor can arrange it.
-  const { arrangesTransfers, arrangesLoans, arrangesSellOn, arrangesProfitShare } = useContext(EditorContext);
+  const { arrangesTransfers, arrangesLoans, arrangesSellOn, arrangesProfitShare, arrangesClauses, gameDate } =
+    useContext(EditorContext);
   const canArrange = !staff && !signing && arrangesTransfers;
   const canLoan = !staff && !signing && arrangesLoans;
   // The job a member of staff has now, if any.
@@ -542,16 +544,21 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   const [wageText, setWageText] = useState(wasWageShown === null ? "" : String(wasWageShown));
   const [expiresText, setExpiresText] = useState(wasExpires === null ? "" : isoFromNumber(wasExpires));
   const [feeText, setFeeText] = useState("");
-  const [sellOnText, setSellOnText] = useState("");
-  const [badSellOnInput, setBadSellOnInput] = useState(false);
-  const [profitShareText, setProfitShareText] = useState("");
-  const [badProfitShareInput, setBadProfitShareInput] = useState(false);
+  // The day picked for an arranged move, as a date input holds it; none while it is the game's next one.
+  const nextDay = gameDate === null ? "" : isoFromNumber(numberFromDate(plusDays(gameDate, 1)));
+  const [dayPicked, setDayPicked] = useState<string | null>(null);
+  // What the clubs agree besides the fee.
+  const [draft, setDraft] = useState<ClausesDraft>(NO_CLAUSES);
   // A loan's inputs: the last day (from the game's own loans once the mode is shown), the share of the wage the club
-  // pays in percent, the monthly fee and the option to buy, both in the chosen currency.
+  // pays in percent, the monthly fee and the option to buy, both in the chosen currency, whether it must, and the
+  // playing time agreed: his squad status now until another is picked.
   const [untilText, setUntilText] = useState("");
   const [shareText, setShareText] = useState(String(MAX_SHARE));
   const [monthlyText, setMonthlyText] = useState("");
   const [optionText, setOptionText] = useState("");
+  const [mustBuy, setMustBuy] = useState(false);
+  const [playingTime, setPlayingTime] = useState<number | null>(null);
+  const [playingTimes, setPlayingTimes] = useState<number[]>([]);
   const [planned, setPlanned] = useState<Planned | null>(null);
   // How often the plan was asked again with nothing changed: after a move the game refused.
   const [replans, setReplans] = useState(0);
@@ -584,33 +591,60 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
     };
   }, [staff]);
 
+  // The playing times a loan can be agreed with: those of an outfield player, or a goalkeeper's own.
+  const goalkeeper = player.goalkeeper === true;
+  useEffect(() => {
+    if (!canLoan) {
+      return;
+    }
+    let cancelled = false;
+    fieldTable("player").then(
+      (table) => {
+        const field = table.find((other) => other.key === "contract.squad_status");
+        if (!cancelled && field) {
+          setPlayingTimes(fieldFor(field, goalkeeper).choices ?? []);
+        }
+      },
+      // Without them he keeps the one he has.
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [canLoan, goalkeeper]);
+
   // A member of staff's contract keeps its terms in a move: only one signed has terms to set.
   const hasTerms = !staff || signing;
   // The inputs, and the terms they stand for.
   const wageVerdict = judgeWage(wageText, wasWageShown);
   const expiresVerdict = judgeExpires(expiresText, wasExpires);
   const feeVerdict = judgeFee(feeText);
-  const showSellOn = mode === "arrange" && canArrange && arrangesSellOn;
-  const sellOn = showSellOn && sellOnText !== "" ? Number(sellOnText) : undefined;
-  const invalidSellOn =
-    showSellOn && (badSellOnInput || (sellOn !== undefined && (!Number.isInteger(sellOn) || sellOn < 1 || sellOn > 50)));
-  const showProfitShare = mode === "arrange" && canArrange && arrangesProfitShare;
-  const profitShare = showProfitShare && profitShareText !== "" ? Number(profitShareText) : undefined;
-  const invalidProfitShare =
-    showProfitShare &&
-    (badProfitShareInput ||
-      (profitShare !== undefined && (!Number.isInteger(profitShare) || profitShare < 1 || profitShare > 50)));
+  const arranging = mode === "arrange" && canArrange;
+  const competitions = useTransferCompetitions(arranging && arrangesClauses ? (club?.uid ?? null) : null);
+  const judged = judgeClauses(draft, competitions[0]?.uid ?? null);
   const valid =
     !hasTerms ||
     (wageVerdict.status !== "invalid" &&
       expiresVerdict.status !== "invalid" &&
       feeVerdict.status !== "invalid" &&
-      !invalidSellOn &&
-      !invalidProfitShare);
+      (!arranging || judged.clauses !== null));
+  // The day asked for; none for the game's next one, whichever that is by then.
+  const day = dayPicked === null || dayPicked === nextDay ? undefined : (numberFromIso(dayPicked) ?? undefined);
   const wage = hasTerms && wageVerdict.status === "changed" ? wageToPounds(wageVerdict.value) : undefined;
   const expires = hasTerms && expiresVerdict.status === "changed" ? expiresVerdict.value : undefined;
   const fee = !staff && !signing && feeVerdict.status === "changed" ? toPounds(feeVerdict.value) : undefined;
   const terms = termsOf(wage, expires);
+  // The arranged transfer's terms as one string, so that an effect asks again only for a change; null while something
+  // cannot be sent.
+  const dealSpec =
+    arranging && valid && judged.clauses !== null
+      ? JSON.stringify({
+          ...terms,
+          fee: fee ?? 0,
+          ...(day !== undefined && { day }),
+          clauses: judged.clauses,
+        } satisfies TransferRequest)
+      : null;
   // The job asked for: none to keep their own; for one signed, the one picked, which they need.
   const askedJob = staff && job !== null && job !== ownJob ? job : undefined;
   const needsJob = staff && signing && job === null;
@@ -626,6 +660,8 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   const monthlyVerdict = judgeFee(monthlyText);
   const optionVerdict = judgeFee(optionText);
   const optionEmpty = optionText.trim() === "";
+  // The game ends a loan whose fee is mandatory with the season, whatever day it is given: the app sets the day.
+  const mandatory = mustBuy && !optionEmpty;
   const loanRequest: LoanRequest | null =
     untilValue !== null &&
     shareValue !== null &&
@@ -636,6 +672,9 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
           wageShare: shareValue,
           monthlyFee: monthlyVerdict.status === "changed" ? toPounds(monthlyVerdict.value) : 0,
           optionFee: optionEmpty ? null : optionVerdict.status === "changed" ? toPounds(optionVerdict.value) : 0,
+          mandatory,
+          ...(playingTime !== null && { squadStatus: playingTime }),
+          ...(day !== undefined && { day }),
         }
       : null;
   // The same values as one string, so that an effect asks again only for a change.
@@ -678,17 +717,19 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
       ? swapKey(partner.uid)
       : null
     : loanMode
-      ? club !== null && loanRequest !== null
-        ? loanKey(club.uid, loanRequest)
+      ? club !== null && loanSpec !== null
+        ? loanKey(club.uid, loanSpec)
         : null
       : arrange
-        ? club !== null && valid
-          ? arrangeKey(club.uid, terms, fee, sellOn, profitShare)
+        ? club !== null && dealSpec !== null
+          ? arrangeKey(club.uid, dealSpec)
           : null
         : club !== null && valid && !needsJob && (fullClub === null || release !== undefined)
           ? planKey(club.uid, terms, fee, release, askedJob)
           : null;
   const outcome = key !== null && planned?.key === key ? planned.outcome : null;
+  // The last day shown for a loan whose fee is mandatory: the one the plan has, once it is there.
+  const seasonEnds = mandatory && outcome !== null && "loan" in outcome ? isoFromNumber(outcome.loan.until) : null;
   const planMade = outcome !== null && ("preview" in outcome || "arranged" in outcome || "loan" in outcome);
   const canMove = planMade && !moving;
 
@@ -702,7 +743,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
         loanMode
           ? arrangeLoan(player.uid, club.uid, loanRequest as LoanRequest)
           : arrange
-            ? arrangeTransfer(player.uid, club.uid, terms, fee, sellOn, profitShare)
+            ? arrangeTransfer(player.uid, club.uid, JSON.parse(dealSpec as string) as TransferRequest)
             : staff
               ? moveStaff(player.uid, club.uid, askedJob, staffTerms)
               : movePlayer(player.uid, club.uid, terms, fee, release));
@@ -796,20 +837,19 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
   }, [swap, arrange, loanMode, staff, signing, player.uid, club, valid, needsJob, askedJob, wage, expires, fee, release, waitingForLeaver, replans]);
 
   // The same for a transfer arranged for the game, which has no room to make: the plan is asked again only for a
-  // change of the club, the terms or the fee.
+  // change of the club or the terms.
   useEffect(() => {
-    if (!arrange || club === null || !valid) {
+    if (!arrange || club === null || dealSpec === null) {
       return;
     }
     let cancelled = false;
-    const asked = termsOf(wage, expires);
     const answer = (result: Planned["outcome"]) => {
       if (!cancelled) {
-        setPlanned({ key: arrangeKey(club.uid, asked, fee, sellOn, profitShare), outcome: result });
+        setPlanned({ key: arrangeKey(club.uid, dealSpec), outcome: result });
       }
     };
     const timer = setTimeout(() => {
-      planArrangedTransfer(player.uid, club.uid, asked, fee, sellOn, profitShare).then(
+      planArrangedTransfer(player.uid, club.uid, JSON.parse(dealSpec) as TransferRequest).then(
         (made) => answer({ arranged: made }),
         (e) => answer({ error: describeError(e) }),
       );
@@ -818,22 +858,21 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [arrange, player.uid, club, valid, wage, expires, fee, sellOn, profitShare, replans]);
+  }, [arrange, player.uid, club, dealSpec, replans]);
 
   // The same for a loan arranged for the game: asked again only for a change of the club or the loan's terms.
   useEffect(() => {
     if (!loanMode || club === null || loanSpec === null) {
       return;
     }
-    const asked = JSON.parse(loanSpec) as LoanRequest;
     let cancelled = false;
     const answer = (result: Planned["outcome"]) => {
       if (!cancelled) {
-        setPlanned({ key: loanKey(club.uid, asked), outcome: result });
+        setPlanned({ key: loanKey(club.uid, loanSpec), outcome: result });
       }
     };
     const timer = setTimeout(() => {
-      planArrangedLoan(player.uid, club.uid, asked).then(
+      planArrangedLoan(player.uid, club.uid, JSON.parse(loanSpec) as LoanRequest).then(
         (made) => answer({ loan: made }),
         (e) => answer({ error: describeError(e) }),
       );
@@ -1006,38 +1045,6 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
     contract?.expires ? formatDate(contract.expires) : null,
   );
 
-  // The game pays one share of the next sale (where an offer holds both, the share of the profit alone): while one input
-  // holds something, the other is off.
-  const sellOnGiven = sellOnText !== "" || badSellOnInput;
-  const profitShareGiven = profitShareText !== "" || badProfitShareInput;
-  const shareInputs = [
-    {
-      key: "sell-on",
-      show: showSellOn,
-      label: text.sellOn,
-      tip: text.sellOnTip,
-      note: text.sellOnInvalid,
-      percent: sellOn,
-      value: sellOnText,
-      invalid: invalidSellOn,
-      off: profitShareGiven && !sellOnGiven,
-      setValue: setSellOnText,
-      setBadInput: setBadSellOnInput,
-    },
-    {
-      key: "profit-share",
-      show: showProfitShare,
-      label: text.profitShare,
-      tip: text.profitShareTip,
-      note: text.profitShareInvalid,
-      percent: profitShare,
-      value: profitShareText,
-      invalid: invalidProfitShare,
-      off: sellOnGiven && !profitShareGiven,
-      setValue: setProfitShareText,
-      setBadInput: setBadProfitShareInput,
-    },
-  ];
   const feeNote =
     feeVerdict.status === "invalid" ? { message: text.feeInvalid(formatAmount(MAX_FEE_SHOWN)), invalid: true } : null;
 
@@ -1047,12 +1054,7 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
     if (made.fee > 0) {
       lines.push(text.arrangeFee(formatMoney(made.fee)));
     }
-    if (made.sellOn !== undefined) {
-      lines.push(text.sellOnSummary(made.sellOn));
-    }
-    if (made.profitShare !== undefined) {
-      lines.push(text.profitShareSummary(made.profitShare));
-    }
+    lines.push(...clauseLines(made.clauses));
     const { wage: pounds, expires: end } = made.contract;
     lines.push(text.arrangeContract(wageWithPeriod(formatWage(pounds)), formatDate(dateFromNumber(end))));
     return lines.join("\n");
@@ -1070,8 +1072,9 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
       lines.push(text.loanMonthlyFee(formatMoney(made.monthlyFee)));
     }
     if (made.optionFee !== undefined) {
-      lines.push(text.loanOption(formatMoney(made.optionFee)));
+      lines.push((made.mandatory ? text.loanMandatory : text.loanOption)(formatMoney(made.optionFee)));
     }
+    lines.push(text.loanPlayingTimeLine(profileText.squadStatusName(made.squadStatus)));
     if (made.movedFrom) {
       lines.push(text.loanThirdClub(made.movedFrom.name, formatDate(dateFromNumber(made.movedFrom.left))));
     }
@@ -1120,6 +1123,26 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
     }
     return lines.join("\n");
   };
+
+  // The day of an arranged move: the game's next one or a later one.
+  const dayTerm = (part: string, label: string) => (
+    <div className="move-term">
+      <label htmlFor={id(part)}>{label}</label>
+      <input
+        id={id(part)}
+        className={day === undefined ? "move-input" : "move-input changed"}
+        type="date"
+        min={nextDay || undefined}
+        value={dayPicked ?? nextDay}
+        readOnly={moving}
+        aria-describedby={id(`${part}-note`)}
+        onChange={(e) => setDayPicked(e.currentTarget.value)}
+      />
+      <p id={id(`${part}-note`)} className="move-note">
+        {day === undefined ? text.moveDayNext : text.moveDayLater}
+      </p>
+    </div>
+  );
 
   // What the move or the swap comes to, or why it cannot be made. The plan line is a live region that is always there.
   // For a full squad list it says why no player can be released, when none can: the game's refusal.
@@ -1367,47 +1390,18 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
                     {feeNote ? feeNote.message : text.feeHint}
                   </p>
                 </div>
-                {(showSellOn || showProfitShare) && (
-                  <div className="move-terms move-shares">
-                    {shareInputs.filter((share) => share.show).map((share) => {
-                      const verdict: Verdict = share.invalid
-                        ? { status: "invalid" }
-                        : share.percent === undefined
-                          ? { status: "same" }
-                          : { status: "changed", value: share.percent };
-                      return (
-                        <div key={share.key} className="move-term" data-tip={share.off ? text.oneShare : share.tip}>
-                          <label htmlFor={id(share.key)}>{share.label}</label>
-                          <span className="move-money">
-                            <input
-                              id={id(share.key)}
-                              className={`${inputClass(verdict)} move-sell-on`}
-                              type="number"
-                              min={1}
-                              max={50}
-                              step={1}
-                              value={share.value}
-                              readOnly={moving}
-                              disabled={share.off}
-                              aria-invalid={share.invalid || undefined}
-                              aria-describedby={share.invalid ? id(share.key + "-note") : undefined}
-                              onChange={(e) => {
-                                share.setValue(e.currentTarget.value);
-                                share.setBadInput(e.currentTarget.validity.badInput);
-                              }}
-                              onWheel={(e) => e.currentTarget.blur()}
-                            />
-                            <span className="move-unit" aria-hidden="true">
-                              %
-                            </span>
-                          </span>
-                          {share.invalid && (
-                            <p id={id(share.key + "-note")} className="move-note invalid">{share.note}</p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                {arranging && dayTerm("day", text.moveDay)}
+                {arranging && (arrangesSellOn || arrangesProfitShare) && (
+                  <ShareTerms
+                    id={id}
+                    draft={draft}
+                    was={NO_CLAUSES}
+                    judged={judged}
+                    busy={moving}
+                    sellOn={arrangesSellOn}
+                    profitShare={arrangesProfitShare}
+                    onChange={setDraft}
+                  />
                 )}
               </div>
             </section>
@@ -1448,14 +1442,19 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
                     id={id("loan-until")}
                     className={untilValue === null ? "move-input invalid" : "move-input"}
                     type="date"
-                    value={untilText}
+                    value={seasonEnds ?? untilText}
                     readOnly={moving}
+                    disabled={mandatory && untilValue !== null}
                     aria-invalid={untilValue === null || undefined}
                     aria-describedby={id("loan-until-note")}
                     onChange={(e) => setUntilText(e.currentTarget.value)}
                   />
                   <p id={id("loan-until-note")} className={untilValue === null ? "move-note invalid" : "move-note"}>
-                    {untilValue === null ? text.expiresInvalid : text.loanLastDayHint}
+                    {untilValue === null
+                      ? text.expiresInvalid
+                      : mandatory
+                        ? text.loanLastDayMust
+                        : text.loanLastDayHint}
                   </p>
                 </div>
 
@@ -1543,7 +1542,47 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
                       ? text.feeInvalid(formatAmount(MAX_FEE_SHOWN))
                       : text.loanOptionFeeHint}
                   </p>
+                  <label className="move-check" data-tip={text.loanMustTip}>
+                    <input
+                      id={id("loan-must")}
+                      type="checkbox"
+                      checked={mustBuy && !optionEmpty}
+                      disabled={moving || optionEmpty}
+                      onChange={(e) => setMustBuy(e.currentTarget.checked)}
+                    />
+                    {text.loanMust}
+                  </label>
                 </div>
+
+                {dayTerm("loan-day", text.loanDay)}
+
+                {playingTimes.length > 0 && (
+                  <div className="move-term">
+                    <label htmlFor={id("loan-status")}>{text.loanPlayingTime}</label>
+                    <select
+                      id={id("loan-status")}
+                      className="move-input"
+                      value={playingTime ?? ""}
+                      disabled={moving}
+                      onChange={(e) =>
+                        setPlayingTime(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))
+                      }
+                    >
+                      {contract !== null && (
+                        <option value="">
+                          {text.loanPlayingTimeKept(profileText.squadStatusName(contract.squadStatus))}
+                        </option>
+                      )}
+                      {playingTimes
+                        .filter((status) => status !== contract?.squadStatus)
+                        .map((status) => (
+                          <option key={status} value={status}>
+                            {profileText.squadStatusName(status)}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
               </div>
             </section>
           )}
@@ -1607,6 +1646,18 @@ function MoveDialog({ player, kind, contract, onMoved, onClose }: MoveDialogProp
             )}
             {signing && <p className="move-note">{staff ? text.staffSignTerms : text.signTerms}</p>}
           </section>
+          )}
+
+          {arranging && arrangesClauses && (
+            <MoreTerms
+              id={id}
+              draft={draft}
+              was={NO_CLAUSES}
+              judged={judged}
+              busy={moving}
+              competitions={competitions}
+              onChange={setDraft}
+            />
           )}
 
           {offerRoom && club !== null && (

@@ -111,6 +111,8 @@ export interface ConnectionInfo {
   /** Whether an arranged transfer can include a share of the next sale. */
   arrangesSellOn: boolean;
   arrangesProfitShare: boolean;
+  /** Whether it can include the rest of what clubs agree: instalments, bonuses, a buy-back price, a part of his wage. */
+  arrangesClauses: boolean;
   /** What the checks the editor makes before it writes found on this game. */
   health: Health;
   /** Only from `connect`: what it froze again of what was frozen in this save before, when there was any. */
@@ -1330,6 +1332,8 @@ export interface LoanDetails {
    * day on); `passed` means the game has not done so when that day was over.
    */
   ends: LoanEnd;
+  /** The playing time agreed there, as a squad status. */
+  squadStatus: number;
   /** Whether the editor brought its end forward this session (Recall from loan, not undone). */
   recalled: boolean;
   /** What the clubs agreed, as the game's Loan Club tab shows it; null where the editor cannot read it. */
@@ -1561,9 +1565,11 @@ export interface LoggedChange {
     arranged?: number;
     /** For a loan arranged for the game to make (`arrange_loan`): its last day, as a number like 20280629. */
     loanUntil?: number;
-    sellOn?: number;
-    profitShare?: number;
-  };
+    /** The number of the game's offer an arranged move goes by (see `PendingRow`). */
+    offer?: number;
+    /** What became of a move agreed for a later day: called off, or changed in these terms. */
+    revised?: "calledOff" | { changed: Revision[] };
+  } & Clauses;
   /**
    * Set for a change to a player's ties, which is logged as a change of his field `tie.nationality`,
    * `tie.trainedInNation`, `tie.trainedAtClub` or `tie.workPermit` from one nation's or club's UID to the other's (0 for none): the
@@ -1807,14 +1813,64 @@ export interface MovePreview {
   staffContract?: NewStaffContract;
 }
 
-/** A transfer the game is to make the next day, as the plan has it (`plan_arranged_transfer`). */
-export interface ArrangedPreview {
+/** What a bonus of a transfer is paid for: after a count of something, or for what the club does in a competition. */
+export type BonusKind =
+  | "leagueAppearances"
+  | "caps"
+  | "eachAppearance"
+  | "leagueGoals"
+  | "winning"
+  | "promotion"
+  | "survival";
+
+/** An amount the buying club pays the selling one once, in pounds. */
+export interface TransferBonus {
+  amount: number;
+  for: BonusKind;
+  /** After how many of them; absent for a competition's. */
+  count?: number;
+  /** The competition's UID, and its name as the game has it. */
+  competition?: number;
+  competitionName?: string;
+}
+
+/** What two clubs agree besides a transfer's fee; what is absent is not agreed. */
+export interface Clauses {
+  /** The selling club's share of his next sale, in percent, or of the profit on it. */
   sellOn?: number;
   profitShare?: number;
+  /** Pounds paid in equal parts over so many months, on top of the fee. */
+  instalments?: { amount: number; months: number };
+  bonuses?: TransferBonus[];
+  /** Pounds for which the selling club may sign him again, between two days (numbers like 20281015) or on any. */
+  buyBack?: { fee: number; from?: number; until?: number };
+  /** Pounds a week of his wage the selling club goes on paying. */
+  wageContribution?: number;
+}
+
+/** One term of a move agreed that was changed, with its values before and after; the clauses' are not told. */
+export interface Revision {
+  term: "day" | "fee" | "wage" | "expires" | "clauses";
+  old?: number;
+  new?: number;
+}
+
+/** A transfer's terms, as the dialog sends them (`plan_arranged_transfer`, `arrange_transfer`). */
+export interface TransferRequest extends MoveTerms {
+  /** Pounds, paid as he moves. */
+  fee: number;
+  /** The day of the move, as a number like 20270701; the game's next day when absent. */
+  day?: number;
+  clauses?: Clauses;
+}
+
+/** A transfer the game is to make on a later day, as the plan has it (`plan_arranged_transfer`). */
+export interface ArrangedPreview {
   from: ClubName;
   to: ClubName;
   /** Pounds; the game pays it on the day. */
   fee: number;
+  clauses: Clauses;
   /** The day the game makes the move, as a number like 20261019. */
   moveDay: number;
   /** The contract he is to have. */
@@ -1831,9 +1887,15 @@ export interface LoanRequest {
   monthlyFee: number;
   /** Pounds for which the club he joins signs him for good when the loan ends; null for none. */
   optionFee: number | null;
+  /** Whether it must: he signs whatever comes. */
+  mandatory: boolean;
+  /** The playing time agreed: his squad status there; the one he has when absent. */
+  squadStatus?: number;
+  /** The day the loan begins, as a number like 20270701; the game's next day when absent. */
+  day?: number;
 }
 
-/** A loan the game is to make the next day, as the plan has it (`plan_arranged_loan`). */
+/** A loan the game is to make on a later day, as the plan has it (`plan_arranged_loan`). */
 export interface LoanPreview {
   from: ClubName;
   to: ClubName;
@@ -1847,6 +1909,8 @@ export interface LoanPreview {
   monthlyFee: number;
   /** Pounds for which the club he joins signs him when the loan ends; absent for none. */
   optionFee?: number;
+  /** Whether it must. */
+  mandatory: boolean;
   /** His squad status at the club he joins. */
   squadStatus: number;
   /**
@@ -1854,6 +1918,67 @@ export interface LoanPreview {
    * loan off (a player plays for at most two clubs a season). Absent otherwise.
    */
   movedFrom?: { uid: number; name: string; left: number };
+}
+
+/** A move the game is to make on a later day, its own or one the editor arranged (`pending_moves`). */
+export interface PendingRow {
+  /** The game's number for the offer: with his UID, what names the move. */
+  number: number;
+  uid: number;
+  name: string;
+  /** Null for a player without a club. */
+  from: ClubName | null;
+  to: ClubName | null;
+  /** As a number like 20270701. */
+  day: number;
+  /** `endOfContract`: he joins for nothing once his contract has run out. */
+  kind: "transfer" | "endOfContract" | "loan";
+  /** Pounds; for a loan, pounds a month. */
+  fee: number;
+  clauses: Clauses;
+  /** The contract he is to have: pounds a week, and its last day, for a loan the loan's. */
+  wage: number | null;
+  expires: number | null;
+  loan: { wageShare: number; optionFee: number | null; mandatory: boolean } | null;
+  /** Whether the editor arranged it, as far as this connection knows. */
+  byEditor: boolean;
+  /** Whether one of the two clubs is a human manager's. */
+  ofHumanClub: boolean;
+}
+
+/** What to change of a move agreed (`change_pending_move`): what is absent stays. */
+export interface PendingChange {
+  day?: number;
+  fee?: number;
+  wage?: number;
+  expires?: number;
+  clauses?: Clauses;
+}
+
+/** How several players move at once (`plan_moves`, `make_moves`). */
+export interface SeveralMoves {
+  /** Whether the game makes the moves, on `day` or its next one; otherwise the editor makes them now. */
+  arranged: boolean;
+  day?: number;
+  fee: { kind: "none" } | { kind: "same"; amount: number } | { kind: "value"; percent: number };
+}
+
+/** What `plan_moves` says of each player: the fee, or why he cannot move. */
+export interface MoveRow {
+  uid: number;
+  name: string;
+  from: ClubName | null;
+  fee: number;
+  error?: Failure;
+}
+
+export interface MovesPreview {
+  to: ClubName;
+  /** The day the game makes them; null for moves made now. */
+  moveDay: number | null;
+  rows: MoveRow[];
+  /** The fees of those who can move, in pounds. */
+  total: number;
 }
 
 /** The contract the editor makes for a member of staff who has no club, as the plan has it. */

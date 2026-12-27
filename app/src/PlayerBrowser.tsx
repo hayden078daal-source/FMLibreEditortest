@@ -15,6 +15,7 @@ import { useKept } from "./kept";
 import { playerListText } from "./labels";
 import { ListBrowser, type ListRequest } from "./ListBrowser";
 import { MassEditButton } from "./MassEditDialog";
+import { MOST_MOVED, MoveSeveralDialog } from "./MoveSeveralDialog";
 import { countFilters, PlayerFilterBar, toPlayerFilter, type PlayerFilterFields } from "./PlayerFilters";
 import { PlayerProfile } from "./PlayerProfile";
 import { restored, useSnapshot } from "./restore";
@@ -104,67 +105,77 @@ function PlayerBrowserView({
   };
   const layout = useTableLayout(LAYOUT_KEY, PLAYER_COLUMNS, PLAYER_DEFAULT_COLUMNS, LAYOUTS);
   const asked = { filter, orders: orders.length > 0 ? orders : undefined };
+  // The players picked that go to one club, while the dialog that moves them is up.
+  const [moved, setMoved] = useState<{ uid: number; name: string }[] | null>(null);
   // Rows picked several at a time, and the menu of a row, which adds to the comparison too.
   const rowMenu = useMemo(
-    () => ({ entity: "player" as const, name: (p: PlayerSummary) => p.name, comparison }),
+    () => ({
+      entity: "player" as const,
+      name: (p: PlayerSummary) => p.name,
+      comparison,
+      moveSeveral: { most: MOST_MOVED, run: setMoved },
+    }),
     [comparison],
   );
 
   return (
-    <ListBrowser<PlayerSummary>
-      name="players"
-      command="search_players"
-      requestArgs={asked}
-      request={request}
-      version={version}
-      active={active}
-      placeholder={text.search}
-      summary={(total) =>
-        text.summary(total, order && { by: sortedName(order.by), ascending: order.ascending })
-      }
-      empty={(query) => text.empty(query, filterCount > 0)}
-      filterBar={
-        <PlayerFilterBar
-          fields={fields}
-          onChange={setFields}
-          active={filterCount}
-          genderKnown={genderKnown}
-          madeByGameKnown={madeByGameKnown}
-          ownsClubs={ownsClubs}
-          actions={
-            <SavedFilterControls
-              kind={PLAYER_FILTERS}
-              fields={fields}
-              order={order}
-              filtered={filterCount > 0}
-              onApply={(savedFields, savedOrder) => {
-                setFields(savedFields);
-                setOrders(savedOrder ? [savedOrder] : []);
-              }}
-            />
-          }
-        />
-      }
-      toolbarActions={(list) => (
-        <>
-          <ExportButton entity="player" list={list} args={asked} />
-          <MassEditButton entity="player" filters={{ playerFilter: filter }} list={list} />
-        </>
-      )}
-      footer={<ComparisonTray comparison={comparison} />}
-      tableClass="player-grid"
-      rowMenu={rowMenu}
-      columns={{
-        layout,
-        orders,
-        defaultOrder: DEFAULT_ORDER,
-        onSort: sortBy,
-        onOrders: (keys) => setOrders(keys as PlayerOrder[]),
-      }}
-      profile={(p, panel) => (
-        <PlayerProfile player={p} version={panel.version} onClose={panel.onClose} comparison={comparison} />
-      )}
-    />
+    <>
+      <ListBrowser<PlayerSummary>
+        name="players"
+        command="search_players"
+        requestArgs={asked}
+        request={request}
+        version={version}
+        active={active}
+        placeholder={text.search}
+        summary={(total) =>
+          text.summary(total, order && { by: sortedName(order.by), ascending: order.ascending })
+        }
+        empty={(query) => text.empty(query, filterCount > 0)}
+        filterBar={
+          <PlayerFilterBar
+            fields={fields}
+            onChange={setFields}
+            active={filterCount}
+            genderKnown={genderKnown}
+            madeByGameKnown={madeByGameKnown}
+            ownsClubs={ownsClubs}
+            actions={
+              <SavedFilterControls
+                kind={PLAYER_FILTERS}
+                fields={fields}
+                order={order}
+                filtered={filterCount > 0}
+                onApply={(savedFields, savedOrder) => {
+                  setFields(savedFields);
+                  setOrders(savedOrder ? [savedOrder] : []);
+                }}
+              />
+            }
+          />
+        }
+        toolbarActions={(list) => (
+          <>
+            <ExportButton entity="player" list={list} args={asked} />
+            <MassEditButton entity="player" filters={{ playerFilter: filter }} list={list} />
+          </>
+        )}
+        footer={<ComparisonTray comparison={comparison} />}
+        tableClass="player-grid"
+        rowMenu={rowMenu}
+        columns={{
+          layout,
+          orders,
+          defaultOrder: DEFAULT_ORDER,
+          onSort: sortBy,
+          onOrders: (keys) => setOrders(keys as PlayerOrder[]),
+        }}
+        profile={(p, panel) => (
+          <PlayerProfile player={p} version={panel.version} onClose={panel.onClose} comparison={comparison} />
+        )}
+      />
+      {moved !== null && <MoveSeveralDialog players={moved} onClose={() => setMoved(null)} />}
+    </>
   );
 }
 

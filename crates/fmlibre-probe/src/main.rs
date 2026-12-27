@@ -18,10 +18,13 @@ use fmlibre_core::{
     PERSONALITY, POSITIONS, PersonNames, Picture, PlanRequest, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort,
     PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes, Prospect, Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX,
     SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season, Session, SessionError,
-    SponsorshipReadError, SquadLimits, SquadRule, StaffIndex, StrongFoot, Target, Tie, TieTarget, TransferShares,
-    ValueModel, WonderkidOrder, WonderkidRequest, date_line, diagnostics_report, finance_line, find_game,
-    future_profile, job_name, layout_line, manager_line, nations, profile_text, retirement_line, saves_loaded_line,
-    scan_object_arrays, secondary_nation_names, sort_players, trained_names,
+    SponsorshipReadError, SquadLimits, SquadRule, StaffIndex, StrongFoot, Target, Tie, TieTarget, ValueModel,
+    WonderkidOrder, WonderkidRequest, date_line, diagnostics_report, finance_line, find_game, future_profile, job_name,
+    layout_line, manager_line, nations, profile_text, retirement_line, saves_loaded_line, scan_object_arrays,
+    secondary_nation_names, sort_players, trained_names,
+};
+use fmlibre_core::{
+    Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, PendingMove, TransferClauses, TransferDeal,
 };
 #[cfg(target_os = "macos")]
 use fmlibre_mem::MachImage;
@@ -40,6 +43,76 @@ const KEY_MODULES: [&str; 4] = [GAME_EXE, "UnityPlayer.dylib", "GameAssembly.dyl
 const ELEVATED: &str = "Running as administrator";
 #[cfg(target_os = "macos")]
 const ELEVATED: &str = "Running as root";
+
+/// What the clubs agree about a transfer besides its fee.
+#[derive(Args)]
+struct ClauseArgs {
+    /// The selling club's share of the next sale, from 1 to 50 percent. Not with --profit-share: the game pays one.
+    #[arg(long, value_name = "PERCENT", conflicts_with = "profit_share")]
+    sell_on: Option<u8>,
+    /// The selling club’s share of the profit on the next sale, from 1 to 50 percent.
+    #[arg(long, value_name = "PERCENT")]
+    profit_share: Option<u8>,
+    /// Pounds paid on top of the fee in instalments, and over how many months (12, 24 or 36), as 9000000/36.
+    #[arg(long, value_name = "POUNDS/MONTHS")]
+    instalments: Option<String>,
+    /// A bonus as WHAT:NUMBER:POUNDS, more than once for more: apps, caps, each or goals and how many, or win, promotion
+    /// or survival and the competition's UID, as apps:50:1000000 or win:637:2000000.
+    #[arg(long = "bonus", value_name = "WHAT:NUMBER:POUNDS")]
+    bonuses: Vec<String>,
+    /// A price the selling club may buy him back for, with the days it holds between if not as long as the game likes: as
+    /// 40000000 or 40000000,2028-07-01,2030-06-30.
+    #[arg(long, value_name = "POUNDS[,FROM,UNTIL]")]
+    buy_back: Option<String>,
+    /// Pounds a week the selling club goes on paying of his wage.
+    #[arg(long)]
+    wage_contribution: Option<i64>,
+}
+
+impl ClauseArgs {
+    fn read(&self) -> Result<TransferClauses> {
+        let instalments = self.instalments.as_deref().map(|text| -> Result<Instalments> {
+            let (amount, months) = text.split_once('/').context("instalments are POUNDS/MONTHS")?;
+            Ok(Instalments { amount: amount.parse()?, months: months.parse()? })
+        });
+        let bonus = |text: &String| -> Result<Bonus> {
+            let parts: Vec<&str> = text.split(':').collect();
+            let &[what, number, amount] = parts.as_slice() else {
+                bail!("a bonus is WHAT:NUMBER:POUNDS, not {text}");
+            };
+            let competition =
+                |feat: Feat| -> Result<BonusFor> { Ok(BonusFor::Competition { competition: number.parse()?, feat }) };
+            let paid_for = match what {
+                "apps" => BonusFor::LeagueAppearances(number.parse()?),
+                "caps" => BonusFor::Caps(number.parse()?),
+                "each" => BonusFor::EachAppearance(number.parse()?),
+                "goals" => BonusFor::LeagueGoals(number.parse()?),
+                "win" => competition(Feat::Winning)?,
+                "promotion" => competition(Feat::Promotion)?,
+                "survival" => competition(Feat::Survival)?,
+                _ => bail!("no bonus for {what}"),
+            };
+            Ok(Bonus { amount: amount.parse()?, paid_for })
+        };
+        let buy_back = self.buy_back.as_deref().map(|text| -> Result<BuyBack> {
+            let parts: Vec<&str> = text.split(',').collect();
+            let between = match parts.as_slice() {
+                [_] => None,
+                [_, from, until] => Some((parse_iso_date(from)?.to_number(), parse_iso_date(until)?.to_number())),
+                _ => bail!("a buy-back price is POUNDS or POUNDS,FROM,UNTIL"),
+            };
+            Ok(BuyBack { fee: parts[0].parse()?, between })
+        });
+        Ok(TransferClauses {
+            sell_on: self.sell_on,
+            profit_share: self.profit_share,
+            instalments: instalments.transpose()?,
+            bonuses: self.bonuses.iter().map(bonus).collect::<Result<_>>()?,
+            buy_back: buy_back.transpose()?,
+            wage_contribution: self.wage_contribution,
+        })
+    }
+}
 
 #[derive(Parser)]
 #[command(
@@ -317,12 +390,11 @@ enum Command {
         /// The fee in pounds.
         #[arg(long, default_value_t = 0)]
         fee: i64,
-        /// The selling club's share of the next sale, from 1 to 50 percent. Not with --profit-share: the game pays one.
-        #[arg(long, value_name = "PERCENT", conflicts_with = "profit_share")]
-        sell_on: Option<u8>,
-        /// The selling club’s share of the profit on the next sale, from 1 to 50 percent.
-        #[arg(long, value_name = "PERCENT")]
-        profit_share: Option<u8>,
+        /// The day of the move as YYYY-MM-DD; the next day otherwise.
+        #[arg(long)]
+        day: Option<String>,
+        #[command(flatten)]
+        clauses: ClauseArgs,
         /// A new wage in pounds per week; his contract's otherwise.
         #[arg(long)]
         wage: Option<i64>,
@@ -355,6 +427,15 @@ enum Command {
         /// An option to buy: pounds for which the club he joins may sign him for good when the loan ends, if it wants.
         #[arg(long)]
         option_fee: Option<i64>,
+        /// The club he joins must pay the option's fee: he signs for good when the loan ends.
+        #[arg(long, requires = "option_fee")]
+        mandatory: bool,
+        /// His squad status there, which is the playing time agreed for him; the one he has otherwise.
+        #[arg(long)]
+        status: Option<u8>,
+        /// The day the loan begins as YYYY-MM-DD; the next day otherwise.
+        #[arg(long)]
+        day: Option<String>,
         /// Only work it out and say what it would be (or why the editor refuses it): nothing is written.
         #[arg(long)]
         plan: bool,
@@ -364,6 +445,39 @@ enum Command {
         /// With --restore, how many seconds to wait before taking it back.
         #[arg(long, default_value_t = 0)]
         hold: u64,
+    },
+    /// The moves agreed for a later day in the running game, the game's own and the editor's: lists them, or changes one
+    /// or calls it off, with --player.
+    Pending {
+        /// Only the moves of the player with this UID.
+        #[arg(long)]
+        player: Option<u32>,
+        /// Only the moves from or to the club with this UID.
+        #[arg(long)]
+        club: Option<u32>,
+        /// Call the player's move off.
+        #[arg(long, requires = "player")]
+        off: bool,
+        /// Another day for the player's move, as YYYY-MM-DD.
+        #[arg(long, requires = "player")]
+        day: Option<String>,
+        /// Another fee in pounds; for a loan, pounds a month.
+        #[arg(long, requires = "player")]
+        fee: Option<i64>,
+        /// Another wage in pounds per week.
+        #[arg(long, requires = "player")]
+        wage: Option<i64>,
+        /// Another end of his contract, or of the loan, as YYYY-MM-DD.
+        #[arg(long, requires = "player")]
+        expires: Option<String>,
+        /// Give it the clauses named below, instead of those it has.
+        #[arg(long, requires = "player")]
+        clauses: bool,
+        #[command(flatten)]
+        named: ClauseArgs,
+        /// Take the change back afterwards and check it.
+        #[arg(long)]
+        restore: bool,
     },
     /// Make the loan of a player permanent in the running game: he stays at the club he is on loan to, now under
     /// contract with it, and leaves his own club.
@@ -1479,6 +1593,12 @@ fn run(cli: Cli) -> Result<()> {
                 | Command::Move { .. }
                 | Command::Arrange { .. }
                 | Command::ArrangeLoan { .. }
+                | Command::Pending { off: true, .. }
+                | Command::Pending { day: Some(_), .. }
+                | Command::Pending { fee: Some(_), .. }
+                | Command::Pending { wage: Some(_), .. }
+                | Command::Pending { expires: Some(_), .. }
+                | Command::Pending { clauses: true, .. }
                 | Command::Permanent { .. }
                 | Command::StadiumName { name: Some(_), .. }
                 | Command::Rename { first: Some(_), .. }
@@ -1619,24 +1739,51 @@ fn run(cli: Cli) -> Result<()> {
             let session = connect(process, ArraySource::ProfileFirst)?;
             move_player(&session, uid, club, terms, fee, release, restore.then_some(hold))
         }
-        Command::Arrange { uid, club, fee, sell_on, profit_share, wage, expires, restore, hold } => {
+        Command::Arrange { uid, club, fee, day, clauses, wage, expires, restore, hold } => {
             let expires = expires.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number);
+            let day = day.as_deref().map(parse_iso_date).transpose()?;
+            let deal = TransferDeal { terms: MoveTerms { wage, expires }, fee, clauses: clauses.read()?, day };
             let session = connect(process, ArraySource::ProfileFirst)?;
-            arrange_transfer(
-                &session,
-                uid,
-                club,
-                MoveTerms { wage, expires },
-                fee,
-                TransferShares { sell_on, profit_share },
-                restore.then_some(hold),
-            )
+            arrange_transfer(&session, uid, club, deal, restore.then_some(hold))
         }
-        Command::ArrangeLoan { uid, club, until, share, monthly_fee, option_fee, plan, restore, hold } => {
+        Command::ArrangeLoan {
+            uid,
+            club,
+            until,
+            share,
+            monthly_fee,
+            option_fee,
+            mandatory,
+            status,
+            day,
+            plan,
+            restore,
+            hold,
+        } => {
             let until = until.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number);
+            let day = day.as_deref().map(parse_iso_date).transpose()?;
             let session = connect(process, ArraySource::ProfileFirst)?;
-            let terms = (until, share, monthly_fee, option_fee);
-            arrange_loan(&session, uid, club, terms, plan, restore.then_some(hold))
+            let loan = LoanDeal {
+                until: until.unwrap_or_default(),
+                wage_share: share,
+                monthly_fee,
+                option_fee,
+                mandatory,
+                status,
+                day,
+            };
+            arrange_loan(&session, uid, club, loan, plan, restore.then_some(hold))
+        }
+        Command::Pending { player, club, off, day, fee, wage, expires, clauses, named, restore } => {
+            let change = MoveChange {
+                day: day.as_deref().map(parse_iso_date).transpose()?,
+                fee,
+                wage,
+                expires: expires.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number),
+                clauses: clauses.then(|| named.read()).transpose()?,
+            };
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            pending_moves(&session, (player, club), off, &change, restore)
         }
         Command::Permanent { uid, wage, expires, restore, hold } => {
             let expires = expires.as_deref().map(parse_iso_date).transpose()?.map(FmDate::to_number);
@@ -5615,9 +5762,7 @@ fn arrange_transfer(
     session: &Session,
     uid: u32,
     club: u32,
-    terms: MoveTerms,
-    fee: i64,
-    shares: TransferShares,
+    deal: TransferDeal,
     restore_after: Option<u64>,
 ) -> Result<()> {
     let players = PlayerIndex::new(session.players()?);
@@ -5626,7 +5771,7 @@ fn arrange_transfer(
     let to = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
     let human: Vec<u32> = session.staff()?.iter().filter(|s| s.is_human).filter_map(|s| s.club_uid).collect();
     let started = std::time::Instant::now();
-    let plan = session.plan_arranged_transfer(player, to, terms, fee, shares, &human)?;
+    let plan = session.plan_arranged_transfer(player, to, deal, &human)?;
     let from = clubs.get(plan.from_club).map_or("?", |club| club.name.as_str());
     println!(
         "{} (UID {uid}): {from} -> {}, fee £{}, offer {}, moves on {} (planned in {:.1} s)",
@@ -5644,11 +5789,8 @@ fn arrange_transfer(
         done.contract,
         done.move_day.to_number()
     );
-    if let Some(percent) = done.sell_on {
-        println!("  percentage of next sale: {percent}%");
-    }
-    if let Some(percent) = done.profit_share {
-        println!("  percentage of profit from next sale: {percent}%");
+    for line in clause_lines(&done.clauses) {
+        println!("  {line}");
     }
     if let Some(hold) = restore_after {
         if hold > 0 {
@@ -5661,33 +5803,149 @@ fn arrange_transfer(
     Ok(())
 }
 
-/// Arranges the loan of the player `uid` to the club `club` from the next day on `terms` (the loan's last day, the end
-/// of the season by default; the part of his wage the club pays; the monthly fee; an option to buy, if any), shows
-/// what it would write with `plan_only`, else writes it, and with `restore_after` takes it back and checks it.
+/// What else the clubs agreed, a line each.
+fn clause_lines(clauses: &TransferClauses) -> Vec<String> {
+    let mut lines = Vec::new();
+    if let Some(percent) = clauses.sell_on {
+        lines.push(format!("percentage of next sale: {percent}%"));
+    }
+    if let Some(percent) = clauses.profit_share {
+        lines.push(format!("percentage of profit from next sale: {percent}%"));
+    }
+    if let Some(plan) = clauses.instalments {
+        lines.push(format!("instalments: £{} over {} months", plan.amount, plan.months));
+    }
+    for bonus in &clauses.bonuses {
+        let paid_for = match bonus.paid_for {
+            BonusFor::LeagueAppearances(count) => format!("after {count} league appearances"),
+            BonusFor::Caps(count) => format!("after {count} international appearances"),
+            BonusFor::EachAppearance(count) => format!("for each of the first {count} league appearances"),
+            BonusFor::LeagueGoals(count) => format!("after {count} league goals"),
+            BonusFor::Competition { competition, feat } => format!("{feat:?} competition {competition}"),
+        };
+        lines.push(format!("£{} {paid_for}", bonus.amount));
+    }
+    if let Some(back) = &clauses.buy_back {
+        let days = back.between.map_or_else(String::new, |(from, until)| format!(" from {from} to {until}"));
+        lines.push(format!("buy-back price: £{}{days}", back.fee));
+    }
+    if let Some(wage) = clauses.wage_contribution {
+        lines.push(format!("the club he leaves goes on paying £{wage} a week of his wage"));
+    }
+    lines
+}
+
+/// Lists the moves agreed for a later day, those of a player or a club with `of`; or, for the player, changes his move
+/// or calls it off, and with `restore` takes that back and checks it.
+fn pending_moves(
+    session: &Session,
+    of: (Option<u32>, Option<u32>),
+    off: bool,
+    change: &MoveChange,
+    restore: bool,
+) -> Result<()> {
+    let players = PlayerIndex::new(session.players()?);
+    let clubs = ClubIndex::new(session.clubs()?);
+    let (uid, club) = of;
+    let show = |pending: &PendingMove| {
+        let club = |uid: Option<u32>| uid.and_then(|uid| clubs.get(uid)).map_or("?", |club| club.name.as_str());
+        println!(
+            "{} {} (UID {}): {} -> {}, {:?}, fee £{}, offer {}, wage {}, ends {}{}",
+            pending.day.to_number(),
+            players.get(pending.player).map_or("?", |player| player.name.as_str()),
+            pending.player,
+            club(pending.from_club),
+            club(pending.to_club),
+            pending.kind,
+            pending.fee,
+            pending.number,
+            pending.wage.map_or("-".to_owned(), |wage| format!("£{wage}")),
+            pending.expires.map_or("-".to_owned(), |day| day.to_string()),
+            pending.loan.map_or_else(String::new, |loan| format!(
+                ", {}% of his wage, {}",
+                loan.wage_share,
+                loan.option_fee.map_or("no future fee".to_owned(), |fee| format!(
+                    "{} future fee £{fee}",
+                    if loan.mandatory { "mandatory" } else { "optional" }
+                ))
+            )),
+        );
+        for line in clause_lines(&pending.clauses) {
+            println!("    {line}");
+        }
+    };
+    let list = || -> Result<Vec<PendingMove>> {
+        let all = session.pending_moves()?;
+        Ok(all
+            .into_iter()
+            .filter(|pending| uid.is_none_or(|uid| pending.player == uid))
+            .filter(|pending| club.is_none_or(|club| [pending.from_club, pending.to_club].contains(&Some(club))))
+            .collect())
+    };
+    let started = std::time::Instant::now();
+    let moves = list()?;
+    println!("{} moves agreed (read in {} ms)", moves.len(), started.elapsed().as_millis());
+    moves.iter().for_each(show);
+    let changes = off
+        || change.day.is_some()
+        || change.fee.is_some()
+        || change.wage.is_some()
+        || change.expires.is_some()
+        || change.clauses.is_some();
+    if !changes {
+        return Ok(());
+    }
+    let pending = moves.first().context("he has no move agreed")?;
+    let plan = if off {
+        session.plan_call_off(pending.player, pending.number)?
+    } else {
+        session.plan_pending_change(pending.player, pending.number, change)?
+    };
+    let done = session.apply_pending_change(&plan)?;
+    println!("{}", if off { "called off; now:" } else { "changed; now:" });
+    list()?.iter().for_each(show);
+    if restore {
+        session.undo_pending_change(&done)?;
+        println!("taken back; now:");
+        list()?.iter().for_each(show);
+    }
+    Ok(())
+}
+
+/// Arranges the loan of the player `uid` to the club `club` on the terms `loan` (until the end of the season where no
+/// last day is given), shows what it would write with `plan_only`, else writes it, and with `restore_after` takes it
+/// back and checks it.
 fn arrange_loan(
     session: &Session,
     uid: u32,
     club: u32,
-    terms: (Option<i64>, u8, i64, Option<i64>),
+    loan: LoanDeal,
     plan_only: bool,
     restore_after: Option<u64>,
 ) -> Result<()> {
-    let (until, wage_share, monthly_fee, option_fee) = terms;
+    let LoanDeal { until, wage_share, monthly_fee, option_fee, mandatory, .. } = loan;
     let players = PlayerIndex::new(session.players()?);
     let clubs = ClubIndex::new(session.clubs()?);
     let player = players.get(uid).with_context(|| format!("no player with UID {uid}"))?;
     let to = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
     let human: Vec<u32> = session.staff()?.iter().filter(|s| s.is_human).filter_map(|s| s.club_uid).collect();
     let until = match until {
-        Some(until) => until,
-        None => session.season_loan_end(player).context("no in-game date to count the season from")?,
+        0 => session.season_loan_end(player).context("no in-game date to count the season from")?,
+        until => until,
     };
-    let loan = LoanDeal { until, wage_share, monthly_fee, option_fee };
+    let loan = LoanDeal { until, ..loan };
     let started = std::time::Instant::now();
     let plan = session.plan_arranged_loan(player, to, loan, &human)?;
+    // One whose fee is mandatory runs to the end of the season, whatever day it was given.
+    let until = plan.loan.map_or(until, |loan| loan.until);
     let from = clubs.get(plan.from_club).map_or("?", |club| club.name.as_str());
-    let option =
-        option_fee.map_or_else(|| "no option to buy".to_string(), |fee| format!("an option to buy for £{fee}"));
+    let option = option_fee.map_or_else(
+        || "no option to buy".to_string(),
+        |fee| {
+            let kind = if mandatory { "a mandatory fee of" } else { "an option to buy for" };
+            format!("{kind} £{fee}")
+        },
+    );
     println!(
         "{} (UID {uid}): {from} -> {} on loan from {} until {until}: the club pays £{} a week ({wage_share}%) and \
          £{monthly_fee} a month, {option}, squad status {}, offer {} (planned in {:.1} s)",
@@ -8053,6 +8311,10 @@ fn matches(session: &Session, uid: Option<u32>) -> Result<()> {
             for (index, team) in session.team_objects(club)?.into_iter().enumerate() {
                 let own: Vec<_> = fixtures.matches().iter().filter(|m| m.home == team || m.away == team).collect();
                 println!("{} team {index}: {} matches", club.name, own.len());
+                let named: Vec<String> = (session.team_competitions(team, Some(&fixtures)).into_iter())
+                    .map(|competition| format!("{} ({})", competition.name, competition.uid))
+                    .collect();
+                println!("  plays in: {}", named.join(", "));
                 for found in own {
                     let (place, other) = if found.home == team { ("home", found.away) } else { ("away", found.home) };
                     println!("  {}  {place}  {}", iso_date(Some(found.day)), team_name(other));

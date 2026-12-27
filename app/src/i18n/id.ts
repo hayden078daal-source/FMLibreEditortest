@@ -195,7 +195,7 @@ const errors: ErrorTexts = {
   "sign.poolFull": () =>
     "Game tidak punya tempat untuk kontrak lain; tempat akan terbuka saat game membuat kontraknya sendiri seiring berjalannya hari. Lanjutkan satu hari di game lalu coba lagi.",
   "arrange.unknown": () => "Editor tidak menemukan tempat game menyimpan transfernya di versi game ini.",
-  "arrange.underWay": () => "Pemain sudah punya perpindahan yang disepakati, atau tawaran yang belum dijawab.",
+  "arrange.underWay": () => "Pemain sudah punya perpindahan yang disepakati, atau tawaran yang belum dijawab. Yang sudah disepakati bisa dibatalkan di “Transfer mendatang”.",
   "arrange.noMemory": () =>
     "Editor tidak bisa mengambil memori di game untuk ini: sistem tidak mengizinkannya menjalankan fungsi game " +
     "sendiri untuknya.",
@@ -204,6 +204,19 @@ const errors: ErrorTexts = {
   "sign.noModel": () => "Tim senior klub tidak punya pemain dengan kontrak biasa untuk dijadikan contoh kontrak baru.",
   "sign.noDate": () => "Editor tidak bisa membaca tanggal dalam game; kontrak baru dimulai pada tanggal itu.",
   "loan.end": (p) => `Peminjaman harus berakhir setelah ia bergabung dan paling lambat saat kontraknya habis: antara ${dayText(p.earliest)} dan ${dayText(p.latest)}.`,
+  "arrange.day": (p) =>
+    p.latest === "0"
+      ? `Transfer paling cepat bisa pada ${dayText(p.earliest)}.`
+      : `Transfer harus di antara ${dayText(p.earliest)} dan ${dayText(p.latest)}: setelah hari ini, dan selama ia masih terikat kontrak dengan klub yang ditinggalkan.`,
+  "arrange.leftClub": () => "Ia sudah meninggalkan klub yang menyepakati transfer ini.",
+  "arrange.dayOver": (p) => `Harinya, ${dayText(p.day)}, sudah lewat: atur lagi perpindahan ini.`,
+  "move.noValue": () => "Game tidak memberinya nilai transfer: pilih biaya yang sama untuk setiap pemain.",
+  "arrange.notPending": () => "Transfer ini tidak lagi menunggu harinya: game sudah melakukannya, atau dibatalkan.",
+  "arrange.clauseLayout": () => "Versi game ini tidak mendukung cicilan, bonus, harga buy back, atau kontribusi gaji.",
+  "arrange.buyBackDays": (p) =>
+    `Harga buy back harus berlaku paling cepat dari ${dayText(p.earliest)} sampai hari yang lebih lambat.`,
+  "arrange.competition": (p) => `Game tidak punya kompetisi dengan UID ${p.uid}.`,
+  "move.tooMany": (p) => `Paling banyak ${p.most} pemain bisa ditransfer sekaligus.`,
   "loan.noModel": () => "Game tidak punya peminjaman sendiri yang sedang berjalan untuk dijadikan contoh. Coba lagi setelah satu hari game berlalu.",
   "move.sellOn": () => "Masukkan persentase dari 1 hingga 50.",
   "move.sellOnLayout": () => "Versi game ini tidak mendukung bagian dari penjualan berikutnya.",
@@ -683,6 +696,13 @@ export const id: Strings = {
     wageShare: "bagian gaji",
     monthlyFee: "biaya bulanan",
     optionFee: "opsi beli",
+    instalments: "cicilan",
+    instalmentMonths: "lama cicilan (bulan)",
+    bonuses: "jumlah bonus",
+    bonus: "bonus",
+    bonusCount: "angka untuk bonus",
+    buyBack: "harga buy back",
+    wageContribution: "kontribusi gaji",
     "contract.loyalty_bonus": "Bonus loyalitas per minggu",
     "contract.happiness": "Kebahagiaan",
     "contract.playing_time_happiness": "Kebahagiaan waktu bermain",
@@ -695,6 +715,7 @@ export const id: Strings = {
     unsackable: "Tidak Bisa Dipecat",
     "loan.expires": "Pinjaman berakhir",
     "loan.option_fee": "Opsi beli",
+    "loan.squad_status": "Waktu bermain yang disepakati (pinjaman)",
     "contract.job": "Pekerjaan",
     "tie.nationality": "Kewarganegaraan sekunder",
     "tie.trainedInNation": "Dilatih di negara",
@@ -869,6 +890,7 @@ export const id: Strings = {
     loanFrom: "Dari",
     loanUntil: "Sampai",
     loanNumber: "Nomor di sana",
+    loanPlayingTime: "Waktu bermain yang disepakati",
     recall: "Tarik dari pinjaman",
     recallTitle: "Kembalikan dia ke klubnya hari ini; ditanyakan dulu",
     recallAgain: "Tarik lagi",
@@ -1950,6 +1972,10 @@ export const id: Strings = {
     fee: (amount: string) => `Biaya ${amount}`,
     arranged: (date: string) => `Game melakukan perpindahan pada ${date}`,
     arrangedLoan: (day: string, until: string) => `Game melakukan peminjaman pada ${day}, sampai ${until}`,
+    calledOff: (date: string) => `Transfer yang disepakati untuk ${date} dibatalkan`,
+    changedMove: (date: string) => `Transfer yang disepakati untuk ${date} diubah`,
+    revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
+    revisedTerms: { day: "Tanggal", fee: "Biaya", wage: "Gaji", expires: "Sampai", clauses: "Klausul diubah" },
     optionRemoved: (amount: string) => `Opsi beli (${amount}) dihapus`,
     healed: (count: number) => `${format(count)} cedera disembuhkan`,
     lifted: (count: number) => `${format(count)} larangan bermain dicabut`,
@@ -2042,7 +2068,7 @@ export const id: Strings = {
     undoSinceTitle: "Mengurungkan yang ditulis editor sejak tanda ini. Yang dilakukan game sejak itu tetap.",
     removeMark: "Hapus tanda",
     undoUntilLoad: "Urungkan berlaku sampai game memuat save atau aplikasi ditutup.",
-    undoUntilMove: "Bisa diurungkan sampai game melakukan perpindahan itu, keesokan harinya.",
+    undoUntilMove: "Bisa diurungkan sampai game melakukan perpindahan itu.",
   },
 
   export: {
@@ -2290,6 +2316,39 @@ export const id: Strings = {
     button: "Transfer",
     buttonTitle: "Transfer pemain ini ke klub lain di game, dengan biaya jika kamu mau",
 
+    several: {
+      title: (count: number) => `Transfer ${format(count)} pemain`,
+      note: "Masing-masing mempertahankan gaji dan akhir kontraknya.",
+      when: "Kapan",
+      whens: { next: "Hari berikutnya", day: "Pada tanggal", now: "Sekarang, oleh editor" },
+      fee: "Biaya per pemain",
+      fees: { none: "Gratis", same: "Sama", value: "Persentase nilainya" },
+      summary: (able: number, total: number, money: string | null, date: string | null) =>
+        [
+          able === total ? `Semua ${format(total)} bisa pindah` : `${format(able)} dari ${format(total)} bisa pindah`,
+          money !== null && `total ${money}`,
+          date !== null && `dilakukan game pada ${date}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      table: "Para pemain, biaya masing-masing, atau alasan tidak bisa pindah",
+      undoNote: "Bisa diurungkan sampai game melakukan transfernya.",
+      move: (count: number) => `Transfer ${format(count)} pemain`,
+      moveNone: "Transfer",
+      working: "Mentransfer…",
+      moved: (count: number) =>
+        count === 0
+          ? "Tidak ada pemain yang ditransfer"
+          : count === 1
+            ? "1 pemain ditransfer"
+            : `${format(count)} pemain ditransfer`,
+      arranged: (count: number) =>
+        count === 0
+          ? "Tidak ada transfer yang diatur"
+          : count === 1
+            ? "1 transfer diatur"
+            : `${format(count)} transfer diatur`,
+    },
     title: "Transfer",
     from: "Dari",
     to: "Ke",
@@ -2299,9 +2358,8 @@ export const id: Strings = {
     modeSwap: "Tukar dengan pemain",
     modeArrange: "Transfer",
     arrangeNote:
-      "Game melakukan transfer pada hari berikutnya, seperti transfernya sendiri: riwayat pemain tetap mencatat " +
-      "pertandingan musim ini bersama klub lamanya, mencantumkan klub baru beserta biayanya, dan game yang " +
-      "membayar biayanya.",
+      "Game melakukan transfer pada harinya, seperti transfernya sendiri: riwayat pemain tetap mencatat pertandingan " +
+      "musim ini bersama klub lamanya, mencantumkan klub baru beserta biayanya, dan game yang membayar biayanya.",
     moveNote:
       "Editor memindahkannya seketika. Riwayat game tidak mencatatnya: musim ini tampil di bawah klub baru, tanpa " +
       "biaya.",
@@ -2309,6 +2367,52 @@ export const id: Strings = {
       "Versi game ini, atau sistem ini, tidak membiarkan editor mengatur transfer untuk dilakukan game: Pindah " +
       "sekarang memindahkannya seketika.",
     arrangeChecking: "Memeriksa transfer… untuk pertama kali, mencari transfer game butuh beberapa detik.",
+    moveDay: "Tanggal Transfer",
+    moveDayNext: "Hari berikutnya di game; pilih yang lebih lambat jika mau",
+    moveDayLater: "Sampai saat itu ia bermain untuk klub lamanya",
+    moreTerms: "Klausul Tambahan",
+    instalments: "Cicilan",
+    instalmentsNote: "Di luar biaya transfer, dalam bagian yang sama",
+    instalmentsOver: "Dibayar selama",
+    months: (count: number) => `${count} bulan`,
+    instalmentsLine: (amount: string, months: number) => `${amount} dicicil selama ${months} bulan`,
+    wageContribution: "Kontribusi Gaji",
+    wageContributionNote: "Bagian gajinya yang tetap dibayar klub yang ditinggalkan",
+    wageContributionLine: (amount: string) => `Klub yang ditinggalkan tetap membayar ${amount}`,
+    buyBack: "Harga Buy Back",
+    buyBackNote: "Klub yang ditinggalkan bisa membelinya kembali seharga itu: kapan saja, atau di antara dua tanggal",
+    buyBackFrom: "Dari",
+    buyBackUntil: "Sampai",
+    buyBackDays: "Isi kedua tanggal, yang lebih awal dulu, atau kosongkan keduanya",
+    buyBackLine: (amount: string, from: string | null, until: string | null) =>
+      from !== null && until !== null
+        ? `Harga buy back ${amount}, dari ${from} sampai ${until}`
+        : `Harga buy back ${amount}`,
+    bonusAdd: "Tambahkan Bonus",
+    bonusRemove: "Hapus bonus ini",
+    bonusAmount: "Jumlah",
+    bonusFor: "Dibayar",
+    bonusCount: "Berapa",
+    bonusCompetition: "Kompetisi",
+    bonusKind: {
+      leagueAppearances: "Setelah Penampilan Liga",
+      eachAppearance: "Per Penampilan Liga",
+      leagueGoals: "Setelah Gol Liga",
+      caps: "Setelah Penampilan Internasional",
+      winning: "Memenangi kompetisi",
+      promotion: "Promosi",
+      survival: "Hindari degradasi",
+    },
+    bonusLine: {
+      leagueAppearances: (amount: string, count: number) => `${amount} setelah ${count} penampilan liga`,
+      eachAppearance: (amount: string, count: number) => `${amount} per penampilan liga, paling banyak ${count}`,
+      leagueGoals: (amount: string, count: number) => `${amount} setelah ${count} gol liga`,
+      caps: (amount: string, count: number) => `${amount} setelah ${count} penampilan internasional`,
+      winning: (amount: string, competition: string) => `${amount} jika memenangi ${competition}`,
+      promotion: (amount: string, competition: string) => `${amount} jika promosi dari ${competition}`,
+      survival: (amount: string, competition: string) => `${amount} jika terhindar dari degradasi ${competition}`,
+    },
+    bonusUnknown: "kompetisi",
     movesOn: (date: string) => `Game melakukan perpindahan pada ${date}`,
     sellOn: "Persentase Penjualan Berikutnya",
     sellOnTip: "Klub penjual menerima bagian ini dari biaya transfer saat pemain dijual lagi.",
@@ -2322,7 +2426,7 @@ export const id: Strings = {
     arrangeFee: (amount: string) => `Biaya ${amount}, dibayar game pada hari itu`,
     arrangeContract: (wage: string, expires: string) => `Kontrak: ${wage} sampai ${expires}`,
     arrangeDoes: [
-      "Diatur sekarang: game melakukan perpindahan saat game sampai di hari berikutnya",
+      "Diatur sekarang: game melakukan perpindahan saat sampai di hari itu",
       "Riwayatnya tetap mencatat pertandingan musim ini bersama klub lama dan mencantumkan klub baru beserta biayanya",
       "Game membayar biayanya pada hari itu, seperti untuk transfernya sendiri",
       "Kontrak dengan klub baru mulai hari itu; gaji dan akhir kontrak hanya berubah jika kamu mengisi yang baru",
@@ -2331,32 +2435,40 @@ export const id: Strings = {
     arrangeButton: "Atur transfer",
 
     modeLoan: "Pinjaman",
-    loanNote: "Game melakukan peminjaman pada hari berikutnya, seperti miliknya sendiri; setelah itu ia kembali ke klubnya.",
+    loanNote: "Game melakukan peminjaman pada harinya, seperti miliknya sendiri; setelah itu ia kembali ke klubnya.",
     loanChecking: "Memeriksa peminjaman…",
     loanOn: (date: string) => `Game melakukan peminjaman pada ${date}`,
     loanUntil: (date: string) => `Peminjaman berlangsung sampai ${date}`,
     loanWage: (money: string, share: number) => `Klub membayar ${money} (${format(share)}% dari gajinya)`,
     loanMonthlyFee: (money: string) => `Biaya bulanan ${money}`,
     loanOption: (money: string) => `Opsi beli seharga ${money}`,
+    loanMandatory: (money: string) => `Biaya beli wajib ${money}: ia pindah permanen saat peminjaman berakhir`,
+    loanPlayingTimeLine: (status: string) => `Waktu bermain yang disepakati: ${status}`,
     loanThirdClub: (club: string, date: string) =>
       `Ia meninggalkan ${club} pada ${date}. Jika ia bermain di sana musim ini, game bisa membatalkan pinjaman ke klub ketiga di jendela transfer; kembali ke ${club} tetap jalan.`,
     loanDoes: [
-      "Disepakati sekarang: game melakukan peminjaman saat mencapai hari berikutnya",
+      "Disepakati sekarang: game melakukan peminjaman saat sampai di hari itu",
       "Riwayatnya mencatat peminjaman, dan ia kembali ke klubnya sehari setelah hari terakhir",
       "Klub membayar bagian gajinya, dan biaya bulanan jika kamu mengaturnya",
-      "Dengan opsi, klub peminjam boleh membelinya seharga itu saat peminjaman berakhir",
+      "Dengan opsi, klub peminjam boleh membelinya seharga itu saat peminjaman berakhir; jika wajib, saat itu ia dibeli",
     ],
     loanDoesHeading: "Yang dilakukan peminjaman",
     loanHint: "Tidak ada yang berubah di game sampai kamu menekan Atur peminjaman.",
     loanButton: "Atur peminjaman",
     loanLastDay: "Hari terakhir peminjaman",
     loanLastDayHint: "Keesokan harinya ia kembali ke klubnya",
+    loanLastDayMust: "Game mengakhiri pinjaman dengan biaya beli wajib bersama musimnya",
     loanShare: "Bagian gaji yang dibayar",
     loanShareHint: "Dibayar klub tujuan; sisanya klubnya sendiri",
     loanShareInvalid: "Masukkan bilangan bulat dari 0 sampai 100",
     loanMonthly: "Biaya bulanan",
     loanOptionFee: "Opsi beli",
     loanOptionFeeHint: "Saat peminjaman berakhir, klub peminjam boleh membelinya seharga ini; kosong: tanpa opsi",
+    loanMust: "Wajib",
+    loanMustTip: "Klub peminjam harus membayar biayanya: ia pindah permanen saat peminjaman berakhir.",
+    loanDay: "Hari pertama peminjaman",
+    loanPlayingTime: "Waktu Bermain yang Disepakati",
+    loanPlayingTimeKept: (status: string) => `${status} (seperti sekarang)`,
 
     searchLabel: "Cari klub tujuan transfer",
     resultsLabel: "Klub yang ditemukan",
@@ -2970,6 +3082,7 @@ export const id: Strings = {
       recommend: "Saran transfer",
       opportunities: "Peluang transfer",
       similar: "Pemain serupa",
+      agreed: "Transfer mendatang",
       tactic: "XI terbaik",
       depth: "Kedalaman skuad",
       departures: "Pemain yang dilepas",
@@ -3169,6 +3282,45 @@ export const id: Strings = {
       },
       actions: { sell: "Jual", loan: "Pinjamkan", release: "Lepas" },
       rank: (line: string, rank: number) => `${line} · ke-${rank}`,
+    },
+    agreed: {
+      intro: "Game melakukan transfer ini pada harinya. Sampai saat itu kamu bisa mengubah atau membatalkannya.",
+      empty: "Tidak ada transfer yang disepakati untuk nanti.",
+      emptyHere: "Tidak ada transfer yang disepakati yang cocok.",
+      filter: "Transfer yang mana",
+      filters: { all: "Semua", mine: "Klubku", editor: "Diatur di sini" },
+      view: "Tampilkan sebagai",
+      views: { list: "Daftar", calendar: "Kalender" },
+      columns: {
+        day: "Tanggal",
+        player: "Pemain",
+        from: "Dari",
+        to: "Ke",
+        fee: "Biaya",
+        wage: "Gaji",
+        until: "Sampai",
+      },
+      kinds: { transfer: "Transfer", endOfContract: "Akhir kontrak", loan: "Pinjaman" },
+      free: "Gratis",
+      monthly: (money: string) => `${money} per bulan`,
+      option: (money: string) => `opsi ${money}`,
+      mandatory: (money: string) => `wajib ${money}`,
+      clauses: (count: number) => `+ ${format(count)} klausul`,
+      byEditor: "Diatur dengan editor",
+      change: "Ubah",
+      monthBefore: "Bulan sebelumnya",
+      monthAfter: "Bulan berikutnya",
+      count: (count: number) => `${format(count)} transfer`,
+      more: (count: number) => `+${format(count)}`,
+      dialog: {
+        title: "Ubah transfer yang disepakati",
+        noClub: "Tanpa klub",
+        save: "Simpan perubahan",
+        working: "Menyimpan…",
+        callOff: "Batalkan transfer",
+        callOffAsk: (name: string) => `${name} tetap di klubnya, dan kesepakatannya hilang.`,
+        keep: "Pertahankan",
+      },
     },
     actions: {
       column: "Aksi",
@@ -4529,6 +4681,8 @@ export const id: Strings = {
     copyUid: "Salin UID",
     copyName: "Salin nama",
     massEdit: "Edit massal…",
+    transfer: "Transfer mereka…",
+    transferMost: (most: number) => `Paling banyak ${format(most)} pemain sekaligus`,
     cellChanges: "Perubahan di daftar",
     cellProblem: (name: string, problem: string) => `${name}: ${problem}`,
   },

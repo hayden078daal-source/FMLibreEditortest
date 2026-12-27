@@ -803,7 +803,7 @@ function SkippedList({ entity, preview }: { entity: Entity; preview: MassPreview
 const PROBLEMS_SHOWN = 100;
 
 /** Lines of what went wrong, the first ones; nothing when there are none. */
-function Problems({ lines }: { lines: string[] }) {
+export function Problems({ lines }: { lines: string[] }) {
   if (lines.length === 0) {
     return null;
   }

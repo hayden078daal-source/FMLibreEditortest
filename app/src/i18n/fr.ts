@@ -386,7 +386,7 @@ const errors: ErrorTexts = {
     "Le jeu n'a plus de place pour un autre contrat tant qu'il n'en crée pas un lui-même, comme il le fait au fil des " +
     "jours\u00a0: avancez d'un jour dans le jeu, puis réessayez.",
   "arrange.unknown": () => "L'éditeur ne trouve pas où le jeu garde ses transferts dans cette version du jeu.",
-  "arrange.underWay": () => "Le joueur a déjà un déplacement convenu, ou une offre qui n'a pas encore de réponse.",
+  "arrange.underWay": () => "Le joueur a déjà un déplacement convenu, ou une offre qui n'a pas encore de réponse. Un transfert convenu s'annule dans «\u00a0Futurs transferts\u00a0».",
   "arrange.noMemory": () =>
     "L'éditeur n'a pas pu réserver de mémoire dans le jeu pour cela\u00a0: le système ne l'a pas laissé exécuter pour " +
     "lui les fonctions propres au jeu.",
@@ -397,6 +397,20 @@ const errors: ErrorTexts = {
     "Le club n'a aucun joueur sous simple contrat avec son équipe première sur lequel calquer le nouveau contrat.",
   "sign.noDate": () => "L'éditeur ne parvient pas à lire la date du jeu, à laquelle commence le nouveau contrat.",
   "loan.end": (p) => `Le prêt doit se terminer après son arrivée et au plus tard avec son contrat\u00a0: entre le ${dayText(p.earliest)} et le ${dayText(p.latest)}.`,
+  "arrange.day": (p) =>
+    p.latest === "0"
+      ? `Le transfert peut avoir lieu au plus tôt le ${dayText(p.earliest)}.`
+      : `Le transfert doit avoir lieu entre le ${dayText(p.earliest)} et le ${dayText(p.latest)}\u00a0: après aujourd'hui, et tant qu'il est sous contrat avec le club qu'il quitte.`,
+  "arrange.leftClub": () => "Il a quitté le club avec lequel ce déplacement était convenu.",
+  "arrange.dayOver": (p) => `Son jour, le ${dayText(p.day)}, est passé\u00a0: convenez à nouveau du déplacement.`,
+  "move.noValue": () => "Le jeu ne lui donne pas de valeur\u00a0: choisissez plutôt le même montant pour chacun.",
+  "arrange.notPending": () => "Ce transfert n'attend plus son jour\u00a0: le jeu l'a effectué, ou il a été annulé.",
+  "arrange.clauseLayout": () =>
+    "Cette version du jeu ne gère pas les versements, les primes, le prix de retour ni la contribution au salaire.",
+  "arrange.buyBackDays": (p) =>
+    `Le prix de retour doit valoir au plus tôt à partir du ${dayText(p.earliest)}, jusqu'à un jour plus tardif.`,
+  "arrange.competition": (p) => `Le jeu n'a pas de compétition avec l'UID ${p.uid}.`,
+  "move.tooMany": (p) => `On peut transférer au plus ${p.most} joueurs à la fois.`,
   "loan.noModel": () => "Le jeu n'a pas de prêt à lui en cours sur lequel modeler celui-ci. Réessayez après un jour de jeu.",
   "move.sellOn": () => "Saisissez un pourcentage de 1 à 50.",
   "move.sellOnLayout": () => "Cette version du jeu ne gère pas la clause de revente.",
@@ -796,6 +810,13 @@ export const fr: Strings = {
     wageShare: "part du salaire",
     monthlyFee: "frais mensuels",
     optionFee: "option d'achat",
+    instalments: "versements",
+    instalmentMonths: "durée des versements (mois)",
+    bonuses: "nombre de primes",
+    bonus: "prime",
+    bonusCount: "nombre pour la prime",
+    buyBack: "prix de retour",
+    wageContribution: "contribution au salaire",
     "contract.loyalty_bonus": "Prime de fidélité hebdomadaire",
     "contract.happiness": "État d'esprit",
     "contract.playing_time_happiness": "Satisfaction temps de jeu",
@@ -808,6 +829,7 @@ export const fr: Strings = {
     unsackable: "Aucun licenciement",
     "loan.expires": "Fin du prêt",
     "loan.option_fee": "Option d'achat",
+    "loan.squad_status": "Temps de jeu convenu (prêt)",
     "contract.job": "Fonction",
     "tie.nationality": "Deuxième nationalité",
     "tie.trainedInNation": "Formé au pays",
@@ -989,6 +1011,7 @@ export const fr: Strings = {
     loanFrom: "Début",
     loanUntil: "Fin",
     loanNumber: "Numéro au club d'accueil",
+    loanPlayingTime: "Temps de jeu convenu",
     recall: "Rappeler de prêt",
     recallTitle: "Le faire revenir dans son club aujourd'hui\u00a0; demande confirmation avant",
     recallAgain: "Rappeler à nouveau",
@@ -2117,6 +2140,10 @@ export const fr: Strings = {
     fee: (amount) => `Montant\u00a0: ${amount}`,
     arranged: (date) => `Le jeu effectue le déplacement le ${date}`,
     arrangedLoan: (day, until) => `Le jeu effectue le prêt le ${day}, jusqu’au ${until}`,
+    calledOff: (date: string) => `Transfert convenu pour le ${date} annulé`,
+    changedMove: (date: string) => `Transfert convenu pour le ${date} modifié`,
+    revised: (term: string, from: string, to: string) => `${term}\u00a0: ${from} → ${to}`,
+    revisedTerms: { day: "Date", fee: "Montant", wage: "Salaire", expires: "Jusqu'au", clauses: "Clauses modifiées" },
     optionRemoved: (amount) => `Option d'achat (${amount}) supprimée`,
     healed: (count) => counted(count, "blessure soignée", "blessures soignées"),
     lifted: (count) => counted(count, "suspension levée", "suspensions levées"),
@@ -2209,7 +2236,7 @@ export const fr: Strings = {
     undoSinceTitle: "Annule ce que l'éditeur a écrit depuis ce repère. Ce que le jeu a fait depuis reste.",
     removeMark: "Retirer le repère",
     undoUntilLoad: "L'annulation fonctionne jusqu'à ce que le jeu charge une partie ou que l'app se ferme.",
-    undoUntilMove: "Annulable jusqu'à ce que le jeu fasse l'opération, le lendemain.",
+    undoUntilMove: "Annulable jusqu'à ce que le jeu fasse l'opération.",
   },
 
   export: {
@@ -2482,6 +2509,41 @@ export const fr: Strings = {
     button: "Transférer",
     buttonTitle: "Transférer ce joueur dans un autre club dans le jeu, contre un montant si vous le souhaitez",
 
+    several: {
+      title: (count: number) => `Transférer ${format(count)} joueurs`,
+      note: "Chacun garde son salaire et la fin de son contrat.",
+      when: "Quand",
+      whens: { next: "Le lendemain", day: "À une date", now: "Maintenant, par l'éditeur" },
+      fee: "Montant par joueur",
+      fees: { none: "Aucun", same: "Le même", value: "Part de sa valeur" },
+      summary: (able: number, total: number, money: string | null, date: string | null) =>
+        [
+          able === total
+            ? `Les ${format(total)} peuvent partir`
+            : `${format(able)} sur ${format(total)} peuvent partir`,
+          money !== null && `${money} au total`,
+          date !== null && `effectués par le jeu le ${date}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      table: "Les joueurs, ce que coûte chacun ou pourquoi il ne peut pas partir",
+      undoNote: "Annulable jusqu'à ce que le jeu effectue les transferts.",
+      move: (count: number) => `Transférer ${counted(count, "joueur", "joueurs")}`,
+      moveNone: "Transférer",
+      working: "Transfert en cours…",
+      moved: (count: number) =>
+        count === 0
+          ? "Aucun joueur transféré"
+          : count === 1
+            ? "1 joueur transféré"
+            : `${format(count)} joueurs transférés`,
+      arranged: (count: number) =>
+        count === 0
+          ? "Aucun transfert convenu"
+          : count === 1
+            ? "1 transfert convenu"
+            : `${format(count)} transferts convenus`,
+    },
     // La fenêtre
     title: "Transfert",
     from: "De",
@@ -2492,9 +2554,8 @@ export const fr: Strings = {
     modeSwap: "Échanger avec un joueur",
     modeArrange: "Transfert",
     arrangeNote:
-      "Le jeu effectue le transfert à son prochain jour, comme il le fait pour les siens\u00a0: l'historique du " +
-      "joueur garde les matchs de cette saison avec son ancien club, indique le nouveau club avec le montant, et le " +
-      "jeu paie le montant.",
+      "Le jeu effectue le transfert le jour venu, comme il le fait pour les siens\u00a0: l'historique du joueur garde " +
+      "les matchs de cette saison avec son ancien club, indique le nouveau club avec le montant, et le jeu paie le montant.",
     moveNote:
       "L'éditeur le déplace aussitôt. L'historique du jeu ne l'indique pas\u00a0: cette saison apparaît sous le " +
       "nouveau club, sans montant.",
@@ -2502,6 +2563,50 @@ export const fr: Strings = {
       "Cette version du jeu, ou ce système, ne permet pas à l'éditeur de préparer un transfert que le jeu " +
       "effectuera\u00a0: Déplacer maintenant le déplace aussitôt.",
     arrangeChecking: "Vérification du transfert… la première fois, retrouver les transferts du jeu prend quelques secondes.",
+    moveDay: "Date du transfert",
+    moveDayNext: "Le lendemain dans le jeu\u00a0; choisissez un jour plus tardif si vous voulez",
+    moveDayLater: "D'ici là, il joue pour son ancien club",
+    moreTerms: "Clauses additionnelles",
+    instalments: "Versements",
+    instalmentsNote: "En plus du montant, en parts égales",
+    instalmentsOver: "Payés sur",
+    months: (count: number) => `${count} mois`,
+    instalmentsLine: (amount: string, months: number) => `${amount} en versements sur ${months} mois`,
+    wageContribution: "Contribution au salaire",
+    wageContributionNote: "Ce que le club quitté continue de payer de son salaire",
+    wageContributionLine: (amount: string) => `Le club quitté continue de payer ${amount}`,
+    buyBack: "Prix de retour",
+    buyBackNote: "Le club quitté peut le reprendre à ce prix\u00a0: n'importe quel jour, ou entre deux dates",
+    buyBackFrom: "Du",
+    buyBackUntil: "Au",
+    buyBackDays: "Saisissez les deux dates, la première d'abord, ou aucune",
+    buyBackLine: (amount: string, from: string | null, until: string | null) =>
+      from !== null && until !== null ? `Prix de retour ${amount}, du ${from} au ${until}` : `Prix de retour ${amount}`,
+    bonusAdd: "Ajouter prime",
+    bonusRemove: "Retirer cette prime",
+    bonusAmount: "Montant",
+    bonusFor: "Payée",
+    bonusCount: "Combien",
+    bonusCompetition: "Compétition",
+    bonusKind: {
+      leagueAppearances: "Après apparitions en championnat",
+      eachAppearance: "Par apparition en championnat",
+      leagueGoals: "Après buts en championnat",
+      caps: "Après sélections internationales",
+      winning: "Victoire dans une compétition",
+      promotion: "Promotion",
+      survival: "Éviter la relégation",
+    },
+    bonusLine: {
+      leagueAppearances: (amount: string, count: number) => `${amount} après ${count} matchs de championnat`,
+      eachAppearance: (amount: string, count: number) => `${amount} par match de championnat, ${count} au plus`,
+      leagueGoals: (amount: string, count: number) => `${amount} après ${count} buts en championnat`,
+      caps: (amount: string, count: number) => `${amount} après ${count} sélections`,
+      winning: (amount: string, competition: string) => `${amount} pour la victoire\u00a0: ${competition}`,
+      promotion: (amount: string, competition: string) => `${amount} pour la promotion\u00a0: ${competition}`,
+      survival: (amount: string, competition: string) => `${amount} pour le maintien\u00a0: ${competition}`,
+    },
+    bonusUnknown: "compétition",
     movesOn: (date) => `Le jeu effectue le déplacement le ${date}`,
     sellOn: "Pourcentage sur prochaine vente",
     sellOnTip: "Le club vendeur reçoit cette part de l’indemnité à la prochaine vente.",
@@ -2515,7 +2620,7 @@ export const fr: Strings = {
     arrangeFee: (amount) => `Montant\u00a0: ${amount}, payé par le jeu ce jour-là`,
     arrangeContract: (wage, expires) => `Contrat\u00a0: ${wage} jusqu'au ${expires}`,
     arrangeDoes: [
-      "Convenu maintenant\u00a0: le jeu effectue le déplacement quand il arrive à son prochain jour",
+      "Convenu maintenant\u00a0: le jeu effectue le déplacement quand il arrive à ce jour",
       "Son historique garde les matchs de cette saison avec son ancien club et indique le nouveau club avec le montant",
       "Le jeu paie le montant ce jour-là, comme pour ses propres transferts",
       "Contrat avec le nouveau club à partir de ce jour\u00a0; le salaire et la fin du contrat ne changent que si vous en fixez de nouveaux",
@@ -2524,32 +2629,40 @@ export const fr: Strings = {
     arrangeButton: "Préparer le transfert",
 
     modeLoan: "Prêt",
-    loanNote: "Le jeu effectue le prêt à son prochain jour, comme les siens\u00a0; il retourne ensuite à son club.",
+    loanNote: "Le jeu effectue le prêt le jour venu, comme les siens\u00a0; il retourne ensuite à son club.",
     loanChecking: "Vérification du prêt…",
     loanOn: (date: string) => `Le jeu effectue le prêt le ${date}`,
     loanUntil: (date: string) => `Le prêt dure jusqu'au ${date}`,
     loanWage: (money: string, share: number) => `Le club paie ${money} (${format(share)}\u00a0% de son salaire)`,
     loanMonthlyFee: (money: string) => `Frais mensuels ${money}`,
     loanOption: (money: string) => `Option d'achat à ${money}`,
+    loanMandatory: (money: string) => `Achat obligatoire à ${money}\u00a0: il signe définitivement à la fin du prêt`,
+    loanPlayingTimeLine: (status: string) => `Temps de jeu convenu\u00a0: ${status}`,
     loanThirdClub: (club: string, date: string) =>
       `Il a quitté ${club} le ${date}. S'il y a joué cette saison, le jeu peut annuler pendant un mercato un prêt vers un troisième club\u00a0; un retour à ${club} passe.`,
     loanDoes: [
-      "Convenu maintenant\u00a0: le jeu effectue le prêt à son prochain jour",
+      "Convenu maintenant\u00a0: le jeu effectue le prêt quand il arrive à ce jour",
       "Son historique indique le prêt, et il retourne à son club le lendemain du dernier jour",
       "Le club paie sa part du salaire, et les frais mensuels si vous en fixez",
-      "Avec une option, le club qui l'accueille peut le recruter à ce montant à la fin du prêt",
+      "Avec une option, le club qui l'accueille peut le recruter à ce montant à la fin du prêt\u00a0; si l'achat est obligatoire, il le recrute alors",
     ],
     loanDoesHeading: "Ce que fait le prêt",
     loanHint: "Rien ne change dans le jeu tant que vous n'appuyez pas sur Préparer le prêt.",
     loanButton: "Préparer le prêt",
     loanLastDay: "Dernier jour du prêt",
     loanLastDayHint: "Il retourne à son club le lendemain",
+    loanLastDayMust: "Le jeu termine un prêt avec achat obligatoire à la fin de la saison",
     loanShare: "Part du salaire payée",
     loanShareHint: "Payée par le club qui l'accueille\u00a0; le reste par son club",
     loanShareInvalid: "Saisissez un nombre entier de 0 à 100",
     loanMonthly: "Frais mensuels",
     loanOptionFee: "Option d'achat",
     loanOptionFeeHint: "À la fin du prêt, le club qui l'accueille peut le recruter à ce montant\u00a0; vide\u00a0: aucune",
+    loanMust: "Obligatoire",
+    loanMustTip: "Le club qui l'accueille doit payer ce montant\u00a0: il signe définitivement à la fin du prêt.",
+    loanDay: "Premier jour du prêt",
+    loanPlayingTime: "Temps de jeu convenu",
+    loanPlayingTimeKept: (status: string) => `${status} (comme maintenant)`,
 
     // Le choix du club
     searchLabel: "Rechercher le club où le transférer",
@@ -3211,6 +3324,7 @@ export const fr: Strings = {
       recommend: "Conseils de transfert",
       opportunities: "Opportunités",
       similar: "Joueurs similaires",
+      agreed: "Futurs transferts",
       tactic: "Meilleur onze",
       depth: "Profondeur de l'effectif",
       departures: "Départs conseillés",
@@ -3416,6 +3530,45 @@ export const fr: Strings = {
       },
       actions: { sell: "Vendre", loan: "Prêter", release: "Libérer" },
       rank: (line, rank) => `${line} · ${rank === 1 ? "1er" : `${rank}e`}`,
+    },
+    agreed: {
+      intro: "Le jeu effectue ces transferts le jour venu. D'ici là, vous pouvez les modifier ou les annuler.",
+      empty: "Aucun transfert n'est convenu pour plus tard.",
+      emptyHere: "Aucun des transferts convenus ne correspond.",
+      filter: "Quels transferts",
+      filters: { all: "Tous", mine: "Mon club", editor: "Convenus ici" },
+      view: "Afficher en",
+      views: { list: "Liste", calendar: "Calendrier" },
+      columns: {
+        day: "Date",
+        player: "Joueur",
+        from: "De",
+        to: "À",
+        fee: "Montant",
+        wage: "Salaire",
+        until: "Jusqu'au",
+      },
+      kinds: { transfer: "Transfert", endOfContract: "Fin de contrat", loan: "Prêt" },
+      free: "Libre",
+      monthly: (money: string) => `${money} par mois`,
+      option: (money: string) => `option ${money}`,
+      mandatory: (money: string) => `obligatoire ${money}`,
+      clauses: (count: number) => `+ ${counted(count, "clause", "clauses")}`,
+      byEditor: "Convenu avec l'éditeur",
+      change: "Modifier",
+      monthBefore: "Mois précédent",
+      monthAfter: "Mois suivant",
+      count: (count: number) => counted(count, "transfert", "transferts"),
+      more: (count: number) => `+${format(count)}`,
+      dialog: {
+        title: "Modifier le transfert convenu",
+        noClub: "Sans club",
+        save: "Enregistrer",
+        working: "Enregistrement…",
+        callOff: "Annuler le transfert",
+        callOffAsk: (name: string) => `${name} reste où il est, et l'accord disparaît.`,
+        keep: "Le garder",
+      },
     },
     actions: {
       column: "Actions",
@@ -4804,6 +4957,8 @@ export const fr: Strings = {
     copyUid: "Copier l'UID",
     copyName: "Copier le nom",
     massEdit: "Modification groupée…",
+    transfer: "Les transférer…",
+    transferMost: (most: number) => `Jusqu'à ${format(most)} joueurs à la fois`,
     cellChanges: "Modifications dans la liste",
     cellProblem: (name, problem) => `${name}\u00a0: ${problem}`,
   },

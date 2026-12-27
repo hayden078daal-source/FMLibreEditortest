@@ -7,6 +7,7 @@ mod planner;
 mod self_update;
 mod shaping;
 mod templates;
+mod transfers;
 mod watching;
 
 use std::cell::OnceCell;
@@ -18,24 +19,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use fmlibre_core::TransferShares;
 use fmlibre_core::{
-    Arranged, ArrangedPlan, ArraySource, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change, ChangeRow, Check,
-    Clause, ClauseSet, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded, CohesionSet,
-    CompetitionPrizes, CompetitionRules, DEVELOPMENT_GIVEN, DIRECTOR_OF_FOOTBALL, Earlier, EditError, Entity,
-    EntityArrays, ExportFormat, ExportHeader, Exported, FeePlan, Field, FixtureError, Fixtures, FmDate, GAME_EXE,
-    GAME_PLUGIN, GameInfo, GamePictures, GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health, Kind,
-    LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, LoanDeal, Lock, MANAGER, MoveError, MovePlan, MoveTerms,
-    NameChange, NameKind, Nation, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable, NewContract,
-    NewStaffContract, Operation, Paid, People, PersonNames, Picture, Planned, PlayerDetails, PlayerIndex,
-    PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError,
-    PrizeUnavailable, Progress, ROLES, RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError,
-    RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, SaveFile, ScoutError, ScoutPosition, ScoutRequest, Scouted,
-    SearchIndex, Season, Session, SessionError, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember,
-    SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder,
-    StaffPlan, StaffSummary, TacticsSet, Target, TemplateError, Tie, TieTarget, Timeline, competition_prizes,
-    diagnostics_report, fill_tie_names, find_game, logo_accent, lower_is_better, nations, secondary_nation_names,
-    sort_players_by, sort_staff_by, timeline_values, trained_names,
+    Arranged, ArraySource, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change, ChangeRow, Check, Clause, ClauseSet,
+    ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded, CohesionSet, CompetitionPrizes, CompetitionRules,
+    DEVELOPMENT_GIVEN, DIRECTOR_OF_FOOTBALL, Earlier, EditError, Entity, EntityArrays, ExportFormat, ExportHeader,
+    Exported, FeePlan, Field, FixtureError, Fixtures, FmDate, GAME_EXE, GAME_PLUGIN, GameInfo, GamePictures,
+    GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted,
+    Listed, Loan, Lock, MANAGER, MoveError, MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex,
+    NationalSide, NationalTeamSummary, NationalUnavailable, NewContract, NewStaffContract, Operation, Paid,
+    PendingChanged, People, PersonNames, Picture, Planned, PlayerDetails, PlayerIndex, PlayerListFilter, PlayerOrder,
+    PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable, Progress, ROLES,
+    RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS,
+    SENIOR_KIND, SaveFile, ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session,
+    SessionError, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember, SquadReport, SquadRule,
+    StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder, StaffPlan,
+    StaffSummary, TacticsSet, Target, TemplateError, Tie, TieTarget, Timeline, competition_prizes, diagnostics_report,
+    fill_tie_names, find_game, logo_accent, lower_is_better, nations, secondary_nation_names, sort_players_by,
+    sort_staff_by, timeline_values, trained_names,
 };
 use fmlibre_core::{ColumnValue, player_extra, staff_extra};
 use fmlibre_core::{
@@ -52,6 +52,7 @@ use crate::careers::{Career, Careers};
 use crate::development::{Pace, day_number};
 use crate::freezer::Rules;
 use crate::templates::{PendingMass, PendingTemplate, TEMPLATES_FILE};
+use crate::transfers::{Clauses, Revised};
 use crate::watching::{WATCH_FOLDER, WatchFile, watch_file_name};
 
 /// The environment variable that names the graphics folder to read packs from, instead of
@@ -2518,6 +2519,7 @@ impl Connection {
             arranges_loans: self.session.arranges_loans(),
             arranges_sell_on: self.session.arranges_sell_on(),
             arranges_profit_share: self.session.arranges_profit_share(),
+            arranges_clauses: self.session.arranges_clauses(),
             health: Health::clone(&self.session.health()),
             refrozen: None,
         }
@@ -3064,24 +3066,14 @@ impl Connection {
         let change = Change { entity: Entity::Staff, uid: done.member, field: field.to_owned(), old, new };
         let entry = self.entry(change, name, batch);
         self.push_log(LoggedChange {
-            moved: moved.then_some(MovedClubs {
-                from,
-                to,
-                with: None,
-                released: None,
-                fee: None,
-                arranged: None,
-                sell_on: None,
-                profit_share: None,
-                loan_until: None,
-            }),
+            moved: moved.then(|| MovedClubs { from, to, ..MovedClubs::default() }),
             undo: Some(Undo::Staff(LoggedStaff { done, club, club_uid, job, contract_expires })),
             ..entry
         })
     }
 
     /// Works out what the fee `fee` of moving the player from the club `from` to the club `to` does to their money:
-    /// none for no fee.
+    /// none for no fee. Frozen money of the club that pays stays as it is: the freeze would put it back.
     fn plan_fee(&self, from: u32, to: u32, fee: Option<i64>) -> Result<Option<FeePlan>, Failure> {
         // A free agent has no club to pay.
         let Some(fee) = fee.filter(|&fee| fee > 0 && from != 0) else {
@@ -3089,7 +3081,11 @@ impl Connection {
         };
         let buyer = self.clubs.get(to).ok_or_else(|| not_found(Entity::Club, to))?;
         let seller = self.clubs.get(from).ok_or_else(|| not_found(Entity::Club, from))?;
-        Ok(Some(self.session.plan_fee(buyer, seller, fee)?))
+        let mut plan = self.session.plan_fee(buyer, seller, fee)?;
+        if let Some(money) = plan.buyer.as_mut().filter(|money| self.frozen.money.contains_key(&money.club)) {
+            money.balance.after = money.balance.before;
+        }
+        Ok(Some(plan))
     }
 
     /// Works out moving the player `uid` to the club `club` on the contract `terms`; with `release`, releasing that
@@ -3107,75 +3103,48 @@ impl Connection {
         })
     }
 
-    /// Works out arranging the transfer of the player `uid` to the club `club` for the next day, for `fee` pounds, on
-    /// the contract `terms`, for the game to make on that day.
-    fn plan_arranged(
-        &self,
+    /// Moves the player `uid` to the senior team of the club `club` on the contract `terms`, the club paying his old one
+    /// `fee` pounds if given, worked out from the game as it is now, and logs the move. With `release`, that player of the
+    /// club is released in the same move. When the fee cannot be paid, the move is undone. `batch` groups the moves of
+    /// several players.
+    fn move_now(
+        &mut self,
         uid: u32,
         club: u32,
         terms: MoveTerms,
-        fee: i64,
-        shares: TransferShares,
-    ) -> Result<ArrangedPlan, Failure> {
-        let player = self.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
-        let to = self.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
-        Ok(self.session.plan_arranged_transfer(player, to, terms, fee, shares, &self.human_clubs)?)
-    }
-
-    /// Works out arranging the loan of the player `uid` to the club `club` from the next day, on the terms `loan`, for
-    /// the game to make on that day.
-    fn plan_loan(&self, uid: u32, club: u32, loan: LoanDeal) -> Result<ArrangedPlan, Failure> {
-        let player = self.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
-        let to = self.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
-        Ok(self.session.plan_arranged_loan(player, to, loan, &self.human_clubs)?)
-    }
-
-    /// Refuses moving any of the players `uids` while a transfer this connection arranged for him waits for its day:
-    /// the game makes it on that day from the club he is at, so he stays there until then, or until it is undone.
-    fn refuse_while_arranged(&self, uids: &[u32]) -> Result<(), Failure> {
-        let today = self.session.game_date().map(|date| date.to_number());
-        let waiting = self.log.iter().any(|logged| {
-            !logged.earlier
-                && logged.undone_at.is_none()
-                && logged.change.entity == Entity::Player
-                && uids.contains(&logged.change.uid)
-                && logged
-                    .moved
-                    .as_ref()
-                    .and_then(|moved| moved.arranged)
-                    .is_some_and(|day| today.is_none_or(|today| today < day))
-        });
-        if waiting { Err(MoveError::DealUnderWay.into()) } else { Ok(()) }
-    }
-
-    /// Logs a transfer just arranged for the game to make, as a change of the player's `club` from one club UID to the
-    /// other on the day of the move. His list row stays as it is: he is still at his club until then.
-    fn log_arranged(&mut self, done: Arranged, plan: &ArrangedPlan) -> LoggedChange {
-        let moved = MovedClubs {
-            from: Some(self.club_name(plan.from_club)),
-            to: Some(self.club_name(plan.to_club)),
-            with: None,
-            released: None,
-            fee: (plan.fee > 0).then_some(plan.fee),
-            arranged: Some(plan.move_day.to_number()),
-            sell_on: done.sell_on,
-            profit_share: done.profit_share,
-            loan_until: plan.loan.map(|loan| loan.until),
+        fee: Option<i64>,
+        release: Option<u32>,
+        batch: Option<u32>,
+    ) -> Result<LoggedChange, Failure> {
+        let plan = self.plan_move(uid, club, terms, release)?;
+        let fee_plan = self.plan_fee(plan.from_club, plan.to_club, fee)?;
+        let club = |uid: u32| self.clubs.get(uid).cloned().ok_or_else(|| not_found(Entity::Club, uid));
+        let buyer = club(plan.to_club)?;
+        // A free agent signed has no club (and pays no fee: see `plan_fee`).
+        let seller = if plan.from_club == 0 { None } else { Some(club(plan.from_club)?) };
+        let done = self.session.apply_club_move(&plan)?;
+        let paid = match (fee_plan, &seller) {
+            (Some(fee_plan), Some(seller)) => match self.session.pay_fee(&fee_plan, &buyer, seller) {
+                Ok(paid) => paid,
+                Err(err) => {
+                    let _ = self.session.undo_club_move(&done);
+                    return Err(err.into());
+                }
+            },
+            _ => Vec::new(),
         };
-        let change = Change {
-            entity: Entity::Player,
-            uid: plan.player,
-            field: "club".to_owned(),
-            old: i64::from(plan.from_club),
-            new: i64::from(plan.to_club),
+        // The contract made for a free agent sets his wage and end date, given or not.
+        let terms = MoveTerms {
+            wage: terms.wage.or(plan.contract.map(|made| made.wage)),
+            expires: terms.expires.or(plan.contract.map(|made| made.expires)),
         };
-        let entry = self.entry(change, self.player_name(plan.player), None);
-        self.push_log(LoggedChange { moved: Some(moved), undo: Some(Undo::Arranged(done)), ..entry })
+        Ok(self.log_move(done, terms, paid, fee_plan.map(|plan| plan.fee), batch))
     }
 
     /// Works out making the loan of the player `uid` permanent on the contract `terms`.
     fn plan_permanent(&self, uid: u32, terms: MoveTerms) -> Result<MovePlan, Failure> {
         let player = self.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
+        self.refuse_while_arranged(&[uid])?;
         Ok(self.session.plan_loan_permanent(player, terms, &self.human_clubs)?)
     }
 
@@ -3425,8 +3394,15 @@ impl Connection {
 
     /// Logs a move just written, as a change of the player's `club` from one club UID to the
     /// other; a swap is one change too, which names the player who went the other way, and so
-    /// is a move that released a player of the new club, which names him.
-    fn log_move(&mut self, done: ClubMove, terms: MoveTerms, paid: Vec<Paid>, fee: Option<i64>) -> LoggedChange {
+    /// is a move that released a player of the new club, which names him. `batch` groups the moves of several players.
+    fn log_move(
+        &mut self,
+        done: ClubMove,
+        terms: MoveTerms,
+        paid: Vec<Paid>,
+        fee: Option<i64>,
+        batch: Option<u32>,
+    ) -> LoggedChange {
         // A free agent signed had no club.
         let from = (done.from_club != 0).then(|| self.club_name(done.from_club));
         let to = self.club_name(done.to_club);
@@ -3468,19 +3444,9 @@ impl Connection {
             old: i64::from(done.from_club),
             new: i64::from(done.to_club),
         };
-        let entry = self.entry(change, name, None);
+        let entry = self.entry(change, name, batch);
         self.push_log(LoggedChange {
-            moved: Some(MovedClubs {
-                from,
-                to: Some(to),
-                with,
-                released,
-                fee,
-                arranged: None,
-                sell_on: None,
-                profit_share: None,
-                loan_until: None,
-            }),
+            moved: Some(MovedClubs { from, to: Some(to), with, released, fee, ..MovedClubs::default() }),
             undo: Some(Undo::Move(before)),
             ..entry
         })
@@ -3504,17 +3470,7 @@ impl Connection {
             old: i64::from(done.from_club),
             new: 0,
         };
-        let moved = MovedClubs {
-            from: Some(self.club_name(done.from_club)),
-            to: None,
-            with: None,
-            released: None,
-            fee: None,
-            arranged: None,
-            sell_on: None,
-            profit_share: None,
-            loan_until: None,
-        };
+        let moved = MovedClubs { from: Some(self.club_name(done.from_club)), ..MovedClubs::default() };
         let entry = self.entry(change, self.player_name(done.player), None);
         self.push_log(LoggedChange {
             moved: Some(moved),
@@ -3566,12 +3522,18 @@ impl Connection {
                 }
             }
             Some(Undo::Move(moved)) => {
+                // A move agreed for one of them since is from the club this one took him to.
+                self.refuse_while_arranged(&moved.rows.iter().map(|row| row.uid).collect::<Vec<u32>>())?;
                 // The fee goes back first, by what it changed; if the player cannot go back, it is paid again.
                 self.session.refund_fee(&moved.paid)?;
                 if let Err(err) = self.session.undo_club_move(&moved.done) {
                     let _ = self.session.repay_fee(&moved.paid);
                     // A squad number a team-mate has been given since is refused, naming him.
                     return Err(self.with_names(err.into()));
+                }
+                if !moved.paid.is_empty() {
+                    self.balance_moved(moved.done.from_club);
+                    self.balance_moved(moved.done.to_club);
                 }
                 for row in moved.rows {
                     self.players.update(row.uid, |player| {
@@ -3582,15 +3544,27 @@ impl Connection {
                     });
                 }
             }
-            Some(Undo::Arranged(done)) => self.session.undo_arranged_transfer(&done).map_err(|err| match err {
-                // Once the day has come, the game has made the move, and what the editor wrote is the game's.
-                MoveError::Changed { .. } => Failure::new(
-                    "arrange.made",
-                    "The game has made this transfer already, or changed what arranging it wrote: it cannot be \
-                     undone.",
-                ),
-                err => err.into(),
-            })?,
+            Some(Undo::Arranged(done)) => {
+                self.session.undo_arranged_transfer(&done).map_err(|err| match err {
+                    // Once the day has come, the game has made the move, and what the editor wrote is the game's.
+                    MoveError::Changed { .. } => Failure::new(
+                        "arrange.made",
+                        "The game has made this transfer already, or changed what arranging it wrote: it cannot be \
+                         undone.",
+                    ),
+                    err => err.into(),
+                })?;
+                // What was changed of it since goes with it.
+                let of_it = |undo: &Option<Undo>| match undo {
+                    Some(Undo::Pending(change)) => (change.player, change.number) == (done.player, done.number),
+                    _ => false,
+                };
+                let changes = self.log.iter().filter(|logged| logged.undone_at.is_none() && of_it(&logged.undo));
+                for change in changes.map(|logged| logged.id).collect::<Vec<usize>>() {
+                    self.mark_undone(change);
+                }
+            }
+            Some(Undo::Pending(done)) => self.session.undo_pending_change(&done)?,
             Some(Undo::Heal(healed)) => {
                 self.session.undo_heal(&healed)?;
                 self.forget_medical();
@@ -3983,6 +3957,18 @@ impl Connection {
         }
     }
 
+    /// The editor made the balance of the club `uid` another, with a payment or its undo: frozen money is held at that
+    /// from now on.
+    fn balance_moved(&mut self, uid: u32) {
+        let (Some(club), Some(floor)) = (self.clubs.get(uid), self.frozen.money.get_mut(&uid)) else {
+            return;
+        };
+        let balance = self.session.field(Entity::Club, "finance.balance");
+        if let Ok(now) = balance.and_then(|balance| self.session.read_field(&club.target(), &balance)) {
+            *floor = now;
+        }
+    }
+
     /// The attributes of players or of staff (as `entity` says) the editor can change.
     fn attribute_fields(&self, entity: Entity) -> Vec<Field> {
         let fields = self.session.fields(entity).into_iter();
@@ -4253,6 +4239,8 @@ enum Undo {
     Move(LoggedMove),
     /// A transfer arranged for the game to make: what arranging it wrote, which the undo takes back until the day.
     Arranged(Arranged),
+    /// A move agreed for a later day that was changed or called off: what that wrote.
+    Pending(PendingChanged),
     Heal(Healed),
     Lift(Lifted),
     Cohesion(CohesionSet),
@@ -4458,36 +4446,40 @@ const EXHAUST: [(&str, Operation); 3] = [
     ("jadedness", Operation::AtLeast { value: 1_000 }),
 ];
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MovedClubs {
     /// None for a free agent signed, who had no club.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     from: Option<String>,
     /// None for a release, after which he has no club.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     to: Option<String>,
     /// In a swap, the player who went the other way.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     with: Option<String>,
     /// The player of the new club released to make room for him, if any.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     released: Option<String>,
     /// The fee the buying club paid the selling one, in pounds, if any.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     fee: Option<i64>,
-    /// For a transfer arranged for the game to make: the day of the move, as a number like 20261019. The game pays the
-    /// fee and moves him on that day.
+    /// For a move the game is to make: its day, as a number like 20261019. The game pays the fee and moves him on that
+    /// day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     arranged: Option<i64>,
-    /// The share of the next sale read from the arranged transfer offer.
-    #[serde(rename = "sellOn", default, skip_serializing_if = "Option::is_none")]
-    sell_on: Option<u8>,
-    /// The share of the profit on the next sale read from the arranged transfer offer.
-    #[serde(rename = "profitShare", default, skip_serializing_if = "Option::is_none")]
-    profit_share: Option<u8>,
-    /// For a loan arranged for the game to make: its last day, as a number like 20280629.
-    #[serde(rename = "loanUntil", default, skip_serializing_if = "Option::is_none")]
+    /// For a loan the game is to make: its last day, as a number like 20280629.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     loan_until: Option<i64>,
+    /// The number of the offer behind a move the game is to make.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    offer: Option<u32>,
+    /// What the clubs agreed besides the fee; for a change of a move agreed, only where that changed it.
+    #[serde(flatten)]
+    clauses: Clauses,
+    /// For a move the game is to make that was changed, or called off: which.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    revised: Option<Revised>,
 }
 
 /// A move as the log keeps it: the writes to undo, and what the list rows of the players it
@@ -4533,80 +4525,6 @@ struct MovePreview {
 struct ClubName {
     uid: u32,
     name: String,
-}
-
-/// A transfer the game is to make on the day of the move: the clubs, the fee and the contract he is to have.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ArrangedPreview {
-    from: ClubName,
-    to: ClubName,
-    /// Pounds; the game pays it on the day.
-    fee: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    sell_on: Option<u8>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    profit_share: Option<u8>,
-    /// The day the game makes the move, as a number like 20261019.
-    move_day: i64,
-    contract: NewContract,
-}
-
-/// A loan the game is to make the next day, as the plan has it: the clubs, the day, and the loan's terms.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LoanPreview {
-    from: ClubName,
-    to: ClubName,
-    /// The day the game makes the loan, and its last day, as numbers like 20261019.
-    move_day: i64,
-    until: i64,
-    /// Pounds a week of his wage the club he joins pays, and the part of his wage that is, in percent.
-    wage: i64,
-    wage_share: u8,
-    /// Pounds a month the club he joins pays his own.
-    monthly_fee: i64,
-    /// Pounds for which the club he joins may sign him for good when the loan ends: an option to buy; none for none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    option_fee: Option<i64>,
-    /// His squad status at the club he joins.
-    squad_status: u8,
-    /// The club he left this season, when the loan would take him to a third (see `Session::moved_this_season`):
-    /// in a transfer window the game calls such a loan off.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    moved_from: Option<MovedFrom>,
-}
-
-/// The club a player left this season, and the day he left it as a number like 20270901.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct MovedFrom {
-    uid: u32,
-    name: String,
-    left: i64,
-}
-
-/// A loan's terms as the dialog sends them.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LoanRequest {
-    until: i64,
-    wage_share: u8,
-    #[serde(default)]
-    monthly_fee: i64,
-    #[serde(default)]
-    option_fee: Option<i64>,
-}
-
-impl From<LoanRequest> for LoanDeal {
-    fn from(loan: LoanRequest) -> Self {
-        LoanDeal {
-            until: loan.until,
-            wage_share: loan.wage_share,
-            monthly_fee: loan.monthly_fee,
-            option_fee: loan.option_fee,
-        }
-    }
 }
 
 /// The filter of the list a mass edit applies to; only the one for its entity is used.
@@ -4928,6 +4846,9 @@ struct ConnectionInfo {
     arranges_loans: bool,
     arranges_sell_on: bool,
     arranges_profit_share: bool,
+    /// Whether an arranged transfer can hold what else clubs agree: instalments, bonuses, a buy-back price and a
+    /// contribution to his wage.
+    arranges_clauses: bool,
     /// What the checks the editor makes before it writes found on this game.
     health: Health,
     /// Only from `connect`: what it froze again of what was frozen in this save before, when there was any.
@@ -5412,6 +5333,7 @@ fn inspect(pid: u32) -> DetectedGame {
 /// the history of the career the game has loaded (see `History`).
 #[tauri::command]
 async fn connect(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     file: State<'_, FrozenFile>,
     folders: State<'_, DataFolders>,
@@ -5442,7 +5364,22 @@ async fn connect(
     let mut info = connection.info();
     info.refrozen = (!refrozen.is_empty()).then_some(refrozen);
     *state.lock()? = Some(connection);
+    find_transfers(app);
     Ok(info)
+}
+
+/// Finds the game's transfer manager beside the connection just made: that takes a pass over the game's memory, which a
+/// player's work permit or a move he waits for would ask of the first question about either. One such read goes on at a
+/// time, and My club asks for its next match as soon as there is a connection: that one goes first.
+fn find_transfers(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(1));
+        let find = |session: &Session, ()| {
+            session.find_transfer_manager();
+            None::<()>
+        };
+        app.state::<AppState>().read_beside(|_| Some(()), find, |_, ()| ());
+    });
 }
 
 /// The connection made before, if the app is still attached, without reading the game
@@ -5500,6 +5437,7 @@ async fn reload(
     let old = state.lock()?.take().ok_or_else(not_connected)?;
     let path = file.0.clone();
     let folders = DataFolders::clone(&folders);
+    let handle = app.clone();
     let (mut connection, refrozen) = tauri::async_runtime::spawn_blocking(move || -> Result<_, Failure> {
         // A read that goes on beside the connection is over first: it keeps nothing, as its connection is gone, and
         // the session is this reload's alone.
@@ -5552,6 +5490,7 @@ async fn reload(
         refrozen,
     };
     *state.lock()? = Some(connection);
+    find_transfers(handle);
     Ok(info)
 }
 
@@ -7350,155 +7289,7 @@ async fn move_player(
         let state = app.state::<AppState>();
         let mut guard = state.lock()?;
         let connection = guard.as_mut().ok_or_else(not_connected)?;
-        let plan = connection.plan_move(uid, club, terms, release)?;
-        let fee_plan = connection.plan_fee(plan.from_club, plan.to_club, fee)?;
-        let club = |uid: u32| connection.clubs.get(uid).cloned().ok_or_else(|| not_found(Entity::Club, uid));
-        let buyer = club(plan.to_club)?;
-        // A free agent signed has no club (and pays no fee: see `plan_fee`).
-        let seller = if plan.from_club == 0 { None } else { Some(club(plan.from_club)?) };
-        let done = connection.session.apply_club_move(&plan)?;
-        let paid = match (fee_plan, &seller) {
-            (Some(fee_plan), Some(seller)) => match connection.session.pay_fee(&fee_plan, &buyer, seller) {
-                Ok(paid) => paid,
-                Err(err) => {
-                    let _ = connection.session.undo_club_move(&done);
-                    return Err(err.into());
-                }
-            },
-            _ => Vec::new(),
-        };
-        // The contract made for a free agent sets his wage and end date, given or not.
-        let terms = MoveTerms {
-            wage: terms.wage.or(plan.contract.map(|made| made.wage)),
-            expires: terms.expires.or(plan.contract.map(|made| made.expires)),
-        };
-        Ok(connection.log_move(done, terms, paid, fee_plan.map(|plan| plan.fee)))
-    })
-    .await?
-}
-
-/// Checks that the transfer of the player `uid` to the club `club` can be arranged for the game to make the next day,
-/// for `fee` pounds, on the contract `terms`, and says what it would be; the error says why it cannot. Nothing is
-/// written. Off the window's thread: the first time, finding the game's transfers takes a few seconds.
-#[tauri::command]
-async fn plan_arranged_transfer(
-    app: tauri::AppHandle,
-    uid: u32,
-    club: u32,
-    terms: MoveTerms,
-    fee: Option<i64>,
-    sell_on: Option<u8>,
-    profit_share: Option<u8>,
-) -> Result<ArrangedPreview, Failure> {
-    tauri::async_runtime::spawn_blocking(move || -> Result<ArrangedPreview, Failure> {
-        let state = app.state::<AppState>();
-        let guard = state.lock()?;
-        let connection = guard.as_ref().ok_or_else(not_connected)?;
-        let plan =
-            connection.plan_arranged(uid, club, terms, fee.unwrap_or(0), TransferShares { sell_on, profit_share })?;
-        let name = |uid: u32| ClubName { uid, name: connection.club_name(uid) };
-        Ok(ArrangedPreview {
-            from: name(plan.from_club),
-            to: name(plan.to_club),
-            fee: plan.fee,
-            sell_on: plan.sell_on,
-            profit_share: plan.profit_share,
-            move_day: plan.move_day.to_number(),
-            contract: plan.terms,
-        })
-    })
-    .await?
-}
-
-/// Arranges the transfer of the player `uid` to the club `club` for the game to make the next day, for `fee` pounds,
-/// on the contract `terms`, worked out again from the game as it is now, and logs it. The game moves him, writes the
-/// move into his history and pays the fee on that day; until then one undo takes it back. Off the window's thread.
-#[tauri::command]
-async fn arrange_transfer(
-    app: tauri::AppHandle,
-    uid: u32,
-    club: u32,
-    terms: MoveTerms,
-    fee: Option<i64>,
-    sell_on: Option<u8>,
-    profit_share: Option<u8>,
-) -> Result<LoggedChange, Failure> {
-    tauri::async_runtime::spawn_blocking(move || -> Result<LoggedChange, Failure> {
-        let state = app.state::<AppState>();
-        let mut guard = state.lock()?;
-        let connection = guard.as_mut().ok_or_else(not_connected)?;
-        let plan =
-            connection.plan_arranged(uid, club, terms, fee.unwrap_or(0), TransferShares { sell_on, profit_share })?;
-        let done = connection.session.apply_arranged_transfer(&plan)?;
-        Ok(connection.log_arranged(done, &plan))
-    })
-    .await?
-}
-
-/// The last day of a loan of the player `uid` agreed now until the end of the season: 29 June, at least a month away,
-/// and no later than his contract runs; none without an in-game date.
-#[tauri::command(async)]
-fn season_loan_end(state: tauri::State<'_, AppState>, uid: u32) -> Result<Option<i64>, Failure> {
-    let guard = state.lock()?;
-    let connection = guard.as_ref().ok_or_else(not_connected)?;
-    let player = connection.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
-    Ok(connection.session.season_loan_end(player))
-}
-
-/// Checks that the loan of the player `uid` to the club `club` can be arranged for the game to make the next day, on
-/// the terms `loan`, and says what it would be; the error says why it cannot. Nothing is written. Off the window's
-/// thread: the first time, finding the game's transfers takes a few seconds.
-#[tauri::command]
-async fn plan_arranged_loan(
-    app: tauri::AppHandle,
-    uid: u32,
-    club: u32,
-    loan: LoanRequest,
-) -> Result<LoanPreview, Failure> {
-    tauri::async_runtime::spawn_blocking(move || -> Result<LoanPreview, Failure> {
-        let state = app.state::<AppState>();
-        let guard = state.lock()?;
-        let connection = guard.as_ref().ok_or_else(not_connected)?;
-        let loan = LoanDeal::from(loan);
-        let plan = connection.plan_loan(uid, club, loan)?;
-        let name = |uid: u32| ClubName { uid, name: connection.club_name(uid) };
-        let moved_from =
-            connection.players.get(uid).zip(connection.clubs.get(plan.to_club)).and_then(|(player, to)| {
-                let last = connection.session.moved_this_season(player, to, plan.move_day)?;
-                Some(MovedFrom {
-                    uid: last.uid,
-                    name: last.name.unwrap_or_else(|| connection.club_name(last.uid)),
-                    left: last.left.map_or(0, FmDate::to_number),
-                })
-            });
-        Ok(LoanPreview {
-            from: name(plan.from_club),
-            to: name(plan.to_club),
-            move_day: plan.move_day.to_number(),
-            until: loan.until,
-            wage: plan.terms.wage,
-            wage_share: loan.wage_share,
-            monthly_fee: loan.monthly_fee,
-            option_fee: loan.option_fee,
-            squad_status: plan.terms.squad_status,
-            moved_from,
-        })
-    })
-    .await?
-}
-
-/// Arranges the loan of the player `uid` to the club `club` for the game to make the next day, on the terms `loan`,
-/// worked out again from the game as it is now, and logs it. The game makes the loan on that day, as it makes its own;
-/// until then one undo takes it back. Off the window's thread.
-#[tauri::command]
-async fn arrange_loan(app: tauri::AppHandle, uid: u32, club: u32, loan: LoanRequest) -> Result<LoggedChange, Failure> {
-    tauri::async_runtime::spawn_blocking(move || -> Result<LoggedChange, Failure> {
-        let state = app.state::<AppState>();
-        let mut guard = state.lock()?;
-        let connection = guard.as_mut().ok_or_else(not_connected)?;
-        let plan = connection.plan_loan(uid, club, LoanDeal::from(loan))?;
-        let done = connection.session.apply_arranged_transfer(&plan)?;
-        Ok(connection.log_arranged(done, &plan))
+        connection.move_now(uid, club, terms, fee, release, None)
     })
     .await?
 }
@@ -7557,7 +7348,7 @@ async fn make_loan_permanent(
             },
             None => Vec::new(),
         };
-        Ok(connection.log_move(done, terms, paid, fee_plan.map(|plan| plan.fee)))
+        Ok(connection.log_move(done, terms, paid, fee_plan.map(|plan| plan.fee), None))
     })
     .await?
 }
@@ -7829,7 +7620,7 @@ async fn swap_players(app: tauri::AppHandle, uid: u32, other: u32) -> Result<Log
         let connection = guard.as_mut().ok_or_else(not_connected)?;
         let plan = connection.plan_swap(uid, other)?;
         let done = connection.session.apply_club_move(&plan)?;
-        Ok(connection.log_move(done, MoveTerms::default(), Vec::new(), None))
+        Ok(connection.log_move(done, MoveTerms::default(), Vec::new(), None, None))
     })
     .await?
 }
@@ -9082,11 +8873,17 @@ pub fn run() {
             plan_club_move,
             room_makers,
             move_player,
-            plan_arranged_transfer,
-            arrange_transfer,
-            season_loan_end,
-            plan_arranged_loan,
-            arrange_loan,
+            transfers::plan_arranged_transfer,
+            transfers::arrange_transfer,
+            transfers::season_loan_end,
+            transfers::plan_arranged_loan,
+            transfers::arrange_loan,
+            transfers::pending_moves,
+            transfers::change_pending_move,
+            transfers::call_off_pending_move,
+            transfers::transfer_competitions,
+            transfers::plan_moves,
+            transfers::make_moves,
             plan_loan_permanent,
             make_loan_permanent,
             plan_release,
@@ -9693,13 +9490,7 @@ mod tests {
         moved.moved = Some(MovedClubs {
             from: Some("Tottenham".to_owned()),
             to: Some("Juventus".to_owned()),
-            with: None,
-            released: None,
-            fee: None,
-            arranged: None,
-            sell_on: None,
-            profit_share: None,
-            loan_until: None,
+            ..MovedClubs::default()
         });
         second.add(&HistoryLine::Change(Box::new(moved)));
         second.add(&line(&logged(2, "morale", 9, 20, Some(1)), "second"));
