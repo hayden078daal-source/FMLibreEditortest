@@ -208,8 +208,9 @@ it connects again and puts it back. A value you write yourself during the boost 
 
 ## Transfers and staff moves
 
-- Transfer, swap or release players, and sign free agents. A player who needs a work permit at the
-  new club gets it with the move (Windows, and Macs with Apple silicon).
+- Transfer, swap or release players, and sign free agents. This includes the players of a B team
+  that the game keeps as a club of its own (Real Madrid Castilla). A player who needs a work permit
+  at the new club gets it with the move (Windows, and Macs with Apple silicon).
 - Move staff between clubs in their own job or another (doctors, analysts and directors of
   football too), one by one or a club's whole staff at once, or sign staff who have no club.
 - Assign staff to their club's youth or reserve teams, including as manager. The game refreshes its staff list on Continue.
@@ -221,8 +222,7 @@ it connects again and puts it back. A value you write yourself during the boost 
   history, with this season's matches at his old club, as it does for its own transfers.
   A player who needs a work permit to play for the new club gets it with the move.
   The selling club can get a share of the next sale or a share of the profit on that sale,
-  1% to 50%: one of the two, as the game pays only one. This is also how a player of a B team
-  that the game keeps as a club of its own (Real Madrid Castilla) is moved.
+  1% to 50%: one of the two, as the game pays only one.
 - Agree the other clauses of a transfer with it (Windows, and Macs with Apple silicon):
   instalments over one to three years, bonuses for league appearances, league goals and caps, for
   winning a competition, going up or staying up, a buy-back price on any day or between two, and a
