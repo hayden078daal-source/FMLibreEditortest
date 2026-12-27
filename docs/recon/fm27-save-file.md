@@ -97,6 +97,11 @@ before that, and a slash in it (0.4 to 0.6 s). Of those, the path of the save's 
 and the marks of its copies. A new game not saved yet has none. Where the save system cannot be read, or is laid out
 otherwise, a path is the save's if no other save's is there.
 
+What the pass found is kept. A reload makes none while the game has loaded no save since, the loaded save's name is
+still the file's, and each string that was the path is still held and still the same: Save Game As changes the settings,
+and so one of them. For a save in the cloud every reload makes a pass, as the path of its copy stays there after another
+save is loaded.
+
 Where that leaves no path, or the paths of more than one save, it says that it does not know the file, and the app asks
 the user instead of guessing.
 

@@ -25,13 +25,13 @@ pub use error::{Error, Result};
 #[cfg(target_os = "macos")]
 pub use macos::{
     MachImage, MachSection, Process, ProcessEntry, Region, Segment, bridge, find_processes, is_apple_silicon,
-    is_current_process_elevated, list_modules, region_at, regions,
+    is_current_process_elevated, list_modules, region_at, regions, touched,
 };
 pub use module::Module;
 #[cfg(windows)]
 pub use windows::{
     Export, PeImage, Process, ProcessEntry, Region, Section, find_processes, is_current_process_elevated, list_modules,
-    region_at, regions, thread_stacks,
+    region_at, regions, thread_stacks, touched,
 };
 
 /// Whether `p` looks like a user-mode pointer: 8-byte aligned and inside the

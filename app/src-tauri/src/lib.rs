@@ -5572,6 +5572,8 @@ async fn reload(
         let loaded = old.session.save_changed();
         let places = old.places();
         let Connection { mut session, save, frozen, log, history, records, watch, career, held_back, .. } = old;
+        // The lists go before they are read again: the app would hold both meanwhile.
+        drop((old.players, old.staff, old.clubs));
         if let Some(own) = Arc::get_mut(&mut session) {
             own.find_missing_arrays();
         }

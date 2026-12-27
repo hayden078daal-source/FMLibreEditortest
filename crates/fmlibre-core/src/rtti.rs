@@ -16,10 +16,11 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use fmlibre_mem::{Module, Process, Region, regions};
+use fmlibre_mem::{Module, Process, Region, regions, touched};
 
-/// Bytes read at a time.
-const CHUNK: u64 = 16 << 20;
+/// Bytes read at a time. Each thread of [`scan_heap`] holds as many, and a larger stretch takes longer: a pass over the
+/// 2.9 GB of a game took 0.43 s in stretches of 16 MB, and 0.26 s in stretches of 1 MB.
+const CHUNK: u64 = 1 << 20;
 
 /// The top bit an Apple silicon build may set in a type info's name pointer.
 #[cfg(target_os = "macos")]
@@ -247,10 +248,12 @@ pub fn objects(process: &Process, plugin: &Module, vtables: &[u64]) -> fmlibre_m
 
 /// One pass over every page of data the game has allocated, read by a few threads at once in stretches of up to
 /// [`CHUNK`] bytes. The threads' stacks are left out: they hold only copies a function made for a while. So is the
-/// plugin's own data. `visit` is given where the bytes it gets begin, the bytes, and how many of them are the `lead`:
-/// the bytes before the stretch (fewer at the start of a region), for what is looked for backwards from a place in
-/// the stretch. What it returns for each stretch comes back as one list, in no order. A stretch with a page that
-/// cannot be read is read piece by piece, the pieces that cannot as zeros. Fails when the stacks cannot be told apart.
+/// plugin's own data, and so are the pages the game took and never touched: they hold nothing, and reading them would
+/// make the game hold them in memory from then on (see [`touched`]). `visit` is given where the bytes it gets begin,
+/// the bytes, and how many of them are the `lead`: the bytes before the stretch (fewer at the start of a region, or
+/// after pages left out), for what is looked for backwards from a place in the stretch. What it returns for each
+/// stretch comes back as one list, in no order. A stretch with a page that cannot be read is read piece by piece, the
+/// pieces that cannot as zeros. Fails when the stacks cannot be told apart.
 pub(crate) fn scan_heap<T: Send>(
     process: &Process,
     plugin: &Module,
@@ -277,15 +280,20 @@ pub(crate) fn scan_heap<T: Send>(
         let mut found = Vec::new();
         let mut bytes = Vec::new();
         while let Some(&(base, len, before)) = stretches.get(next.fetch_add(1, Ordering::Relaxed)) {
-            bytes.resize(len, 0);
-            if process.read_into(base, &mut bytes).is_err() {
-                for (piece, part) in bytes.chunks_mut(PIECE).enumerate() {
-                    if process.read_into(base + (piece * PIECE) as u64, part).is_err() {
-                        part.fill(0);
+            let stretch = base + before as u64;
+            // A part that ends in the lead holds nothing of the stretch.
+            for part in touched(process, base, base + len as u64).into_iter().filter(|part| part.end > stretch) {
+                let start = part.start;
+                bytes.resize((part.end - start) as usize, 0);
+                if process.read_into(start, &mut bytes).is_err() {
+                    for (piece, part) in bytes.chunks_mut(PIECE).enumerate() {
+                        if process.read_into(start + (piece * PIECE) as u64, part).is_err() {
+                            part.fill(0);
+                        }
                     }
                 }
+                found.extend(visit(start, &bytes, stretch.saturating_sub(start) as usize));
             }
-            found.extend(visit(base, &bytes, before));
         }
         found
     };
@@ -338,13 +346,15 @@ pub(crate) fn each_chunk(
     overlap: usize,
     mut visit: impl FnMut(u64, &[u8], usize),
 ) {
+    let mut bytes = Vec::new();
     for region in regions(process, start, end).into_iter().filter(|r| r.is_readable()) {
         let mut offset = 0;
         while offset < region.size {
             let base = region.base + offset;
             let limit = (region.size - offset).min(CHUNK);
             let len = (region.size - offset).min(CHUNK + overlap as u64);
-            if let Ok(bytes) = process.read_bytes(base, len as usize) {
+            bytes.resize(len as usize, 0);
+            if process.read_into(base, &mut bytes).is_ok() {
                 visit(base, &bytes, limit as usize);
             }
             offset += CHUNK;
@@ -409,6 +419,38 @@ mod tests {
             let listed = found.get(&word).is_some_and(|objects| objects.contains(&address(at)));
             assert_eq!(listed, word != between, "the word at {at}");
         }
+    }
+
+    /// A pass finds what is beside pages nobody touched, also where it lies across two stretches, and leaves those
+    /// pages untouched: Windows would give the game memory for each of them it reads.
+    #[cfg(windows)]
+    #[test]
+    fn a_pass_leaves_untouched_pages_untouched() {
+        const PAGE: u64 = 0x1000;
+        let process = Process::open_read_write(std::process::id()).expect("open this process");
+        let plugin =
+            Module { name: "test".to_owned(), base: 0x7E00_0000_1000, size: 0x1000, path: std::path::PathBuf::new() };
+        let size = 8 * CHUNK;
+        let at = process.allocate(size as usize).expect("memory of its own");
+        // Text at the end of the first stretch, across the second and the third, and in a page with none around it.
+        let text = b"what the pass looks for";
+        let half = text.len() as u64 / 2;
+        let planted = [at + CHUNK - text.len() as u64, at + 2 * CHUNK - half, at + 5 * CHUNK + 3 * PAGE + 0x123];
+        for place in planted {
+            process.write_bytes(place, text).expect("write the text");
+        }
+        let held = |place: u64| place & !(PAGE - 1)..(place & !(PAGE - 1)) + PAGE;
+        let pages = [held(planted[0]), held(at + 2 * CHUNK - PAGE).start..held(at + 2 * CHUNK).end, held(planted[2])];
+        assert_eq!(touched(&process, at, at + size), pages);
+        let mut found = scan_heap(&process, &plugin, text.len(), |base, bytes, lead| {
+            assert!(lead < bytes.len(), "more than the lead of a stretch");
+            let ends = memchr::memmem::find_iter(bytes, text).filter(|place| place + text.len() > lead);
+            ends.map(|place| base + place as u64).filter(|place| (at..at + size).contains(place)).collect()
+        })
+        .expect("the heap is read");
+        found.sort_unstable();
+        assert_eq!(found, planted);
+        assert_eq!(touched(&process, at, at + size), pages);
     }
 
     /// An object is told by the class its vtable's locator names; one whose first word is no vtable of the plugin's, or
