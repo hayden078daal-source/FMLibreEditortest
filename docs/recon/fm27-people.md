@@ -125,5 +125,6 @@ of the 4,049 players of 29 and up have an interest in jobs and 17 of the 16,107 
 -7 to 8. The `INTERACTION_MANAGER` had 876 promises at `+0xF8`, each also in the lists of the two people it names.
 
 A favourite club, a favourite person, the relationship with the manager, a language, a retirement from international
-football and a promise (its last day, kept, taken away) were each changed with the probe, read back and undone. What the
-game's pages make of them was not looked at on the Mac.
+football and a promise (its last day, kept, taken away) were each changed with the probe, read back and undone. Set for
+Saka and left so, all but the promise were on his Personal page the next day, with the words above, and a save and a
+load kept them. A broken promise that was made to count as kept was "Succeeded" on the Promises page at once.
