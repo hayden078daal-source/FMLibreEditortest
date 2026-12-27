@@ -150,6 +150,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Batas harus berurutan dan antara ${p.min} dan ${p.max}.`,
   "freezer.until": () => `Hari itu sudah lewat.`,
+  "freezer.held": (p) => `Batas pembekuan menahan ${field(p.field)}. Lepas dulu sebelum mengurungkan ini.`,
   "team.noTactics": () =>
     "Editor tidak dapat membaca seberapa baik tim ini memahami taktiknya: versi game ini belum diperiksa untuk itu, " +
     "atau tim tidak memainkan taktik yang Anda pilih.",
@@ -3913,6 +3914,7 @@ export const id: Strings = {
     buildMenu: "Rancang pemain…",
     buildTitle: "Rancang pemain",
     buildNote: "Atribut baru sesuai posisi, peran, kemampuan, dan tipe pemain",
+    others: (count) => `Nilai lain yang berubah (${format(count)})`,
     buildIntro: "Membagi atribut baru seperti pada pemain asli game di posisi itu.",
     written: (count: number) => `${format(count)} nilai ditulis`,
     search: "Pemain yang disalin",

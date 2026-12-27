@@ -321,6 +321,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Les limites doivent être dans l'ordre et entre ${p.min} et ${p.max}.`,
   "freezer.until": () => `Ce jour est déjà passé.`,
+  "freezer.held": (p) => `Des limites de gel tiennent ${field(p.field)}. Retire-les avant d'annuler ceci.`,
   "team.noTactics": () =>
     "L'éditeur ne peut pas lire à quel point cette équipe connaît sa tactique\u00a0: cette version du jeu n'a pas " +
     "été vérifiée pour cela, ou l'équipe ne joue pas une tactique que vous choisissez.",
@@ -4186,6 +4187,7 @@ export const fr: Strings = {
     buildMenu: "Composer un joueur…",
     buildTitle: "Composer un joueur",
     buildNote: "De nouveaux attributs selon le poste, le rôle, le niveau et le type de joueur",
+    others: (count) => `Autres valeurs modifiées (${format(count)})`,
     buildIntro: "Répartit de nouveaux attributs comme chez les joueurs du jeu à ce poste.",
     written: (count: number) => `${format(count)} valeur${plural(count) ? "s écrites" : " écrite"}`,
     search: "Joueur à copier",

@@ -174,7 +174,7 @@ staff or a whole team: attributes one by one or by group, abilities and a player
 value does not get worse and still grows, stays the same, or keeps within limits you type (at
 least, at most or between two), with no end or until a day of the game. A 35-year-old can keep his
 pace and acceleration while the rest ages as the game has it. A small lock marks such a value in
-the profile.
+the profile. What limits change as you set them is in the change log, to undo once they are off.
 
 **Freezes…** in the settings lists everything frozen in the save, development speeds and clubs'
 money included, with a filter by name, club or kind, and changes or ends one, those shown or all.

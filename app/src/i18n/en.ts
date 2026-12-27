@@ -157,6 +157,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `The limits must be in order and between ${p.min} and ${p.max}.`,
   "freezer.until": () => `That day is over already.`,
+  "freezer.held": (p) => `Limits in the freezer hold ${field(p.field)}. Take them off before undoing this.`,
   "team.noTactics": () =>
     "The editor cannot read how well this team knows its tactic: this version of the game has not been checked for it, or the team does not play a tactic you pick.",
   "edit.unknownField": (p) => `There is no editable field “${p.field}” here.`,
@@ -4728,6 +4729,8 @@ export const en = {
     buildNote: "New attributes for a position, role, ability and kind of player",
     /** Under the title of Build a player. */
     buildIntro: "Spreads new attributes as the game's own players of that place have them.",
+    /** The closed list of what is written beside the attributes shown: ratings of positions, say. */
+    others: (count: number) => `Other values that change (${format(count)})`,
     /** The result line of both: how many values were written. */
     written: (count: number) => (count === 1 ? "1 value written" : `${format(count)} values written`),
     /** The search for a player to copy from, and the list of the ones picked. */

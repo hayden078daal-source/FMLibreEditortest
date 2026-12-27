@@ -3,23 +3,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { abilityAfter, abilityRows, CLONE_GROUPS, clonePlan, isMixed, type CloneGroup, type CloneRow } from "./cloning";
-import { valueText } from "./editDraft";
-import { isStoredFiner, readValues, shownValue } from "./editing";
+import { readValues, shownValue } from "./editing";
 import { fieldTable } from "./fieldTables";
 import { describeError, formatNumber, formatPercent } from "./format";
 import {
-  changesText,
-  fieldLabel,
   massEditText,
   profileText,
   recipeText,
   shapingText as text,
-  valueChange,
 } from "./labels";
 import { PersonFace, PICTURE_SIZE } from "./Picture";
 import { isGoalkeeper } from "./playerAttributes";
 import { PlayerSearch } from "./PlayerSearch";
-import { ShapeDialog, useShapeWrite } from "./ShapeParts";
+import { ShapeDialog, useShapeWrite, ValueTable } from "./ShapeParts";
 import type { EditField, FieldValues, PlayerDetails, PlayerSummary } from "./types";
 
 /** The most players copied from at once. */
@@ -149,8 +145,6 @@ export function CloneDialog({ player, onClose }: CloneDialogProps) {
   const ready = own !== null && sources.length > 0 && sources.every((source) => source.values !== null);
   const sourceOf = (group: CloneGroup) => sources.find((s) => s.uid === choices[group].source) ?? sources[0];
 
-  const shown = (field: EditField | undefined, stored: number) =>
-    valueText(field, field ? shownValue(field, stored) : stored);
 
   // What the ticked groups change, as the game shows it: a stored step it would not show is left alone.
   const planned = ready
@@ -316,34 +310,7 @@ export function CloneDialog({ player, onClose }: CloneDialogProps) {
               {text.nothing}
             </p>
           ) : (
-            <div className="mass-table-wrap" role="region" aria-label={text.preview} tabIndex={0}>
-              <table className="grid mass-grid recipe-changes template-changes">
-                <thead>
-                  <tr>
-                    <th>{massEditText.columns.field}</th>
-                    <th>{recipeText.templateNow}</th>
-                    <th>{recipeText.templateAfter}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => {
-                    const field = byKey.get(row.field);
-                    const stored = isStoredFiner(field) ? changesText.stored(valueChange(row.old, row.new)) : undefined;
-                    return (
-                      <tr key={row.field} data-field={row.field}>
-                        <td>{fieldLabel("player", row.field)}</td>
-                        <td className="change-value" title={stored}>
-                          {shown(field, row.old)}
-                        </td>
-                        <td className="change-value" title={stored}>
-                          {shown(field, row.new)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <ValueTable rows={rows} fields={byKey} label={text.preview} />
           )}
         </details>
       )}

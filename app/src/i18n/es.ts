@@ -273,6 +273,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Los límites deben estar en orden y entre ${p.min} y ${p.max}.`,
   "freezer.until": () => `Ese día ya ha pasado.`,
+  "freezer.held": (p) => `Unos límites de congelación mantienen ${field(p.field)}. Quítalos antes de deshacer esto.`,
   "team.noTactics": () =>
     "El editor no puede leer cuánto conoce este equipo su táctica: esta versión del juego no se ha comprobado, o el " +
     "equipo no juega una táctica que elijas tú.",
@@ -4078,6 +4079,7 @@ export const es: Strings = {
     buildMenu: "Diseñar un jugador…",
     buildTitle: "Diseñar un jugador",
     buildNote: "Atributos nuevos según posición, rol, calidad y tipo de jugador",
+    others: (count) => `Otros valores que cambian (${format(count)})`,
     buildIntro: "Reparte atributos nuevos como los tienen los jugadores del juego en ese puesto.",
     written: (count: number) => (count === 1 ? "1 valor escrito" : `${format(count)} valores escritos`),
     search: "Jugador del que copiar",

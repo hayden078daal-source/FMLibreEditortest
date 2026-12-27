@@ -157,6 +157,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Os limites têm de estar por ordem e entre ${p.min} e ${p.max}.`,
   "freezer.until": () => `Esse dia já passou.`,
+  "freezer.held": (p) => `Limites de congelamento mantêm ${field(p.field)}. Retira-os antes de anular isto.`,
   "team.noTactics": () =>
     "O editor não consegue ler o grau de familiaridade desta equipa com a tática: esta versão do jogo ainda não foi verificada para isso, ou a equipa não joga com uma tática escolhida por si.",
   "edit.unknownField": (p) => `Não existe um campo editável “${p.field}” aqui.`,
@@ -4366,6 +4367,7 @@ export const ptPT: Strings = {
     buildMenu: "Construir um jogador…",
     buildTitle: "Construir um jogador",
     buildNote: "Novos atributos para posição, função, capacidade e tipo de jogador",
+    others: (count: number) => `Outros valores que mudam (${format(count)})`,
     buildIntro: "Distribui novos atributos como os têm os jogadores do jogo nessa posição.",
     written: (count: number) => (count === 1 ? "1 valor escrito" : `${format(count)} valores escritos`),
     search: "Jogador a copiar",
