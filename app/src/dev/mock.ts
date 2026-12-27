@@ -50,6 +50,11 @@ import type {
   MatchDay,
   NextMatch,
   TeamFreeze,
+  FreezeRow,
+  HeldKind,
+  RuleHold,
+  RuleRow,
+  Unfreeze,
   TeamReport,
   Template,
   TemplatePlan,
@@ -2267,10 +2272,14 @@ function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyR
       report.failed.push({ ...edit, error: failure("edit.noRecord", message, { field: field.key }) });
       continue;
     }
-    if (old === edit.value) {
+    const value = withinLimits(entity, uid, field, edit.value);
+    if (old === value) {
+      if (value !== edit.value) {
+        report.failed.push({ ...edit, error: failure("freezer.within", "Limits hold this value.", { field: field.key }) });
+      }
       continue;
     }
-    writeValue(entity, uid, field.key, edit.value);
+    writeValue(entity, uid, field.key, value);
     const logged: LoggedChange = {
       id: changes.length + 1,
       at: Date.now(),
@@ -2279,7 +2288,7 @@ function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyR
       uid,
       field: field.key,
       old,
-      new: edit.value,
+      new: value,
       undoneAt: null,
       earlier: false,
       undoable: true,
@@ -2635,6 +2644,10 @@ function undoChange(id: number): LoggedChange {
       "app.historyOnly",
       "This change was made before the app last connected, and undoing it needed the game's memory as it was then: change it back by hand.",
     );
+  }
+  const held = fieldTable(entry.entity).find((f) => f.key === entry.field);
+  if (held && withinLimits(entry.entity, entry.uid, held, entry.old) !== entry.old) {
+    throw failure("freezer.held", "Limits hold this value: take them off before undoing this.", { field: entry.field });
   }
   if (entry.earlier) {
     // An earlier change is written back as a new edit would be, but the mock has no memory of the game as it was: it
@@ -3572,6 +3585,7 @@ function ownSquads(clubUid: number): ClubTeam[] {
         attributesFrozen: frozenAttributes.has(uid),
         fitnessFrozen: frozenFitness.has(uid),
         positionsFrozen: frozenPositions.has(uid),
+        rules: lastingRules(uid),
         boosted: boostedPlayers.has(uid),
         developmentSpeed: developmentSpeeds.get(uid) ?? null,
       };
@@ -3610,6 +3624,148 @@ function freezePlayers(players: readonly SquadPlayer[], kind: FreezeKind, frozen
     }
   }
   return { changed, failed: [] };
+}
+
+/** The rules that hold single values, by person and field; the fixtures have no game days for them to hold through. */
+const valueRules = {
+  player: new Map<number, Map<string, RuleRow>>(),
+  staff: new Map<number, Map<string, RuleRow>>(),
+};
+
+const lastingRules = (uid: number) =>
+  [...(valueRules.player.get(uid)?.values() ?? [])].filter((rule) => !rule.ended).length;
+
+const ruleRows = (entity: "player" | "staff", uid: number): RuleRow[] => [...(valueRules[entity].get(uid)?.values() ?? [])];
+
+/** A value of the person `uid` as the game shows it. */
+function shownNow(entity: "player" | "staff", uid: number, field: string): number {
+  const [group, key] = field.split(".");
+  if (entity === "staff") {
+    const member = staff.find((s) => s.uid === uid);
+    const read = member && staffDetails(member);
+    if (!read) {
+      return 0;
+    }
+    const abilities: Record<string, number> = {
+      current_ability: read.currentAbility,
+      potential_ability: read.potentialAbility,
+    };
+    return abilities[field] ?? (read.attributes as Record<string, { value: number }>)[key]?.value ?? 0;
+  }
+  const player = players.find((p) => p.uid === uid);
+  const read = player && details(player);
+  if (!read) {
+    return 0;
+  }
+  if (group === "attribute") {
+    return (read.attributes as Record<string, { value: number }>)[key]?.value ?? 0;
+  }
+  if (group === "position") {
+    return (read.positionRatings as Record<string, number>)[key] ?? 0;
+  }
+  return field === "current_ability" ? read.currentAbility : read.potentialAbility;
+}
+
+/** `stored` within the limits that hold the field of a player or a member of staff; as it is where none do. */
+function withinLimits(entity: EditEntity, uid: number, field: EditField, stored: number): number {
+  const rule = entity === "player" || entity === "staff" ? valueRules[entity].get(uid)?.get(field.key) : undefined;
+  if (rule?.kind !== "limits" || rule.ended) {
+    return stored;
+  }
+  const shown = shownValue(field, stored);
+  const limit = Math.min(Math.max(shown, rule.least ?? shown), rule.most ?? Infinity);
+  return limit === shown ? stored : storedValue(field, limit);
+}
+
+/** `set_attribute_rules`: rules given, or taken away with no `hold`; `changed` counts people. */
+function setRules(
+  entity: "player" | "staff",
+  uids: number[],
+  fields: string[],
+  hold: RuleHold | null,
+  until: FmDate | null,
+): TeamFreeze {
+  if (hold?.kind === "limits") {
+    const max = fields.every((field) => field.endsWith("_ability")) ? 200 : 20;
+    const { least, most } = hold;
+    const outside = (limit: number | null) => limit !== null && (limit < 1 || limit > max);
+    if (outside(least) || outside(most) || (least !== null && most !== null && least > most)) {
+      throw failure("freezer.limits", "the limits must be in order", { min: "1", max: String(max) });
+    }
+  }
+  if (hold && until && gameDate && numberFromDate(until) < numberFromDate(gameDate)) {
+    throw failure("freezer.until", "the last day is over already", { today: String(numberFromDate(gameDate)) });
+  }
+  let changed = 0;
+  for (const uid of uids) {
+    const rules = valueRules[entity].get(uid) ?? new Map<string, RuleRow>();
+    let touched = false;
+    for (const field of fields) {
+      if (hold === null) {
+        touched = rules.delete(field) || touched;
+      } else {
+        const at = hold.kind === "limits" ? null : shownNow(entity, uid, field);
+        rules.set(field, { field, ...hold, at, until, ended: false });
+        touched = true;
+      }
+    }
+    if (rules.size > 0) {
+      valueRules[entity].set(uid, rules);
+    } else {
+      valueRules[entity].delete(uid);
+    }
+    changed += touched ? 1 : 0;
+    // A value outside its new limits goes within them at once, as a change of its own.
+    if (hold?.kind === "limits") {
+      const values = currentValues(entity, uid);
+      applyEdits(entity, uid, fields.filter((field) => field in values).map((field) => ({ field, value: values[field] })));
+    }
+  }
+  return { changed, failed: [] };
+}
+
+/** `freezes`: the rules and the fixtures' other freezes, by kind, then name. */
+function freezeRows(): FreezeRow[] {
+  const row = (kind: HeldKind, entity: FreezeRow["entity"], uid: number): FreezeRow => {
+    const found =
+      entity === "club"
+        ? clubs.find((c) => c.uid === uid)
+        : (entity === "staff" ? staff : players).find((p) => p.uid === uid);
+    const club = entity === "club" ? null : ((found as { club?: string | null } | undefined)?.club ?? null);
+    return { kind, entity, uid, name: found?.name ?? String(uid), club, rules: [], balance: null, perMonth: null };
+  };
+  const rows = [
+    ...(["player", "staff"] as const).flatMap((entity) =>
+      [...valueRules[entity].keys()].map((uid) => ({ ...row("rules", entity, uid), rules: ruleRows(entity, uid) })),
+    ),
+    ...[...frozenAttributes].map((uid) => row("attributes", "player", uid)),
+    ...[...frozenStaff].map((uid) => row("attributes", "staff", uid)),
+    ...[...frozenFitness].map((uid) => row("fitness", "player", uid)),
+    ...[...frozenPositions].map((uid) => row("positions", "player", uid)),
+    ...[...frozenMoney].map((uid) => ({ ...row("money", "club", uid), balance: 12_000_000 })),
+    ...[...developmentSpeeds].map(([uid, perMonth]) => ({ ...row("development", "player", uid), perMonth })),
+  ];
+  const order: HeldKind[] = ["rules", "attributes", "fitness", "positions", "money", "development"];
+  return rows.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.name.localeCompare(b.name));
+}
+
+/** `unfreeze`: how many of `rows` were on. */
+function unfreezeRows(rows: Unfreeze[]): number {
+  const sets = { fitness: frozenFitness, positions: frozenPositions, money: frozenMoney };
+  return rows.filter(({ kind, entity, uid, fields }) => {
+    if (kind === "rules") {
+      const who = entity === "staff" ? "staff" : "player";
+      const all = [...(valueRules[who].get(uid)?.keys() ?? [])];
+      return setRules(who, [uid], fields?.length ? fields : all, null, null).changed > 0;
+    }
+    if (kind === "attributes") {
+      return (entity === "staff" ? frozenStaff : frozenAttributes).delete(uid);
+    }
+    if (kind === "development") {
+      return developmentSpeeds.delete(uid);
+    }
+    return sets[kind].delete(uid);
+  }).length;
 }
 
 /** How many days `mockNextDay()` has moved the game on from the fixture's date. */
@@ -4727,6 +4883,7 @@ function nationalProfile(uid: number, kind: number | null): NationalProfile {
       attributesFrozen: frozenAttributes.has(row.uid),
       fitnessFrozen: frozenFitness.has(row.uid),
       positionsFrozen: frozenPositions.has(row.uid),
+      rules: lastingRules(row.uid),
       boosted: boostedPlayers.has(row.uid),
       developmentSpeed: developmentSpeeds.get(row.uid) ?? null,
     };
@@ -5711,7 +5868,13 @@ let mockCareer: CareerInfo | null = null;
 function careerNow(): CareerInfo {
   if (mockCareer === null) {
     const held =
-      frozenAttributes.size + frozenStaff.size + frozenFitness.size + frozenPositions.size + frozenMoney.size;
+      frozenAttributes.size +
+      frozenStaff.size +
+      frozenFitness.size +
+      frozenPositions.size +
+      frozenMoney.size +
+      valueRules.player.size +
+      valueRules.staff.size;
     mockCareer = {
       name: "Lindenau - season 3",
       named: false,
@@ -6170,6 +6333,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       for (const held of [frozenAttributes, frozenStaff, frozenFitness, frozenPositions, frozenMoney]) {
         held.clear();
       }
+      valueRules.player.clear();
+      valueRules.staff.clear();
       mockCareer = { ...now, frozen: 0 };
       const cleared: CareerCleared = { cleared: now.frozen, career: mockCareer };
       return cleared as T;
@@ -6324,6 +6489,20 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return squadProgress((args?.uids as number[] | undefined) ?? [], args?.days as number | undefined) as T;
     case "edit_fields":
       return fieldTable(args?.entity as EditEntity) as T;
+    case "attribute_rules":
+      return ruleRows(args?.entity as "player" | "staff", Number(args?.uid)) as T;
+    case "set_attribute_rules":
+      return setRules(
+        args?.entity as "player" | "staff",
+        args?.uids as number[],
+        args?.fields as string[],
+        args?.hold as RuleHold | null,
+        args?.until as FmDate | null,
+      ) as T;
+    case "freezes":
+      return freezeRows() as T;
+    case "unfreeze":
+      return unfreezeRows(args?.rows as Unfreeze[]) as T;
     case "freeze_money": {
       const club = Number(args?.club);
       if (args?.frozen) {
