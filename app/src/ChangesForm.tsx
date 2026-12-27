@@ -4,7 +4,7 @@
 // Start from, the line that fills the form with a template or a recipe, is here too.
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { isoFromNumber, recipes, templates } from "./editing";
+import { isMoneyField, isoFromNumber, recipes, templates } from "./editing";
 import { currencySymbol } from "./format";
 import { editText, fieldLabel, massEditText as text, templateText } from "./labels";
 import {
@@ -325,7 +325,7 @@ function ValueInput({ field, kind, value, label, noteId, hover, range: given, on
   const digits = Math.max(String(range.min).length, String(range.max).length);
   return (
     <>
-      {field?.kind === "i32" && kind !== "percent" && (
+      {isMoneyField(field) && kind !== "percent" && (
         <span className="mass-unit" aria-hidden="true">
           {currencySymbol}
         </span>
@@ -336,7 +336,7 @@ function ValueInput({ field, kind, value, label, noteId, hover, range: given, on
         type={date ? "date" : "number"}
         min={date ? isoFromNumber(field.min) : range.min}
         max={date ? isoFromNumber(field.max) : range.max}
-        step={date ? undefined : 1}
+        step={date ? undefined : field?.kind === "pence" && kind !== "percent" ? 0.01 : 1}
         placeholder={
           date
             ? undefined

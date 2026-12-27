@@ -3,7 +3,7 @@
 // exactly. What the probe changed is written back.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { App, SHOWN, sleep } from "../lib/app.mjs";
+import { App, sleep } from "../lib/app.mjs";
 import { clubPlayers, topClubs } from "../lib/witness.mjs";
 
 export const name = "freeze";
@@ -180,7 +180,7 @@ async function positions({ app, report, probe, club, player }) {
  */
 async function throughTheSquad({ app, report, club, player, frozenNow }) {
   await app.openClub(club.name, club.uid);
-  await app.click(`[...document.querySelectorAll(".profile-tabs [role=tab]")].filter(${SHOWN})[1]`, "the Squad tab");
+  await app.profileTab("Squad");
   await app.waitFor(`document.querySelector(".squad-tab tbody .squad-name button.name-link")`, "the squad's names", 30000);
   const row = `[...document.querySelectorAll(".squad-tab tbody tr")].find((tr) =>
     tr.querySelector(".squad-name button.name-link")?.textContent === ${JSON.stringify(player.name)})`;

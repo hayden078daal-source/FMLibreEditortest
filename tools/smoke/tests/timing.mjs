@@ -364,11 +364,11 @@ export async function run({ app, report, connection: c }) {
 
   // A club's squad: from the click on the Squad tab until its rows are there.
   await app.openClub(club.name, club.uid);
-  const squadTab = every(".profile-tabs [role=tab]");
+  const clubTab = (name) => `${every(".profile-tabs [role=tab]")}.find((tab) => tab.textContent.trim() === "${name}")`;
   const squadRow = one(".squad-tab tbody tr");
-  await shows("opening a club's squad", `${squadTab}[1].click()`, squadRow, {
+  await shows("opening a club's squad", `${clubTab("Squad")}.click()`, squadRow, {
     reset: async () => {
-      await app.js(`${squadTab}[0].click()`);
+      await app.js(`${clubTab("Overview")}.click()`);
       await app.waitFor(`!${squadRow}`, "the squad put away");
     },
   });

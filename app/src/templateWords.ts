@@ -2,7 +2,7 @@
 // the menus say them. The patterns are functions of the dictionaries, so that each language orders them its own way.
 
 import { valueText } from "./editDraft";
-import { shownValue } from "./editing";
+import { isMoneyField, shownValue } from "./editing";
 import { formatNumber } from "./format";
 import { fieldLabel, recipeText, templateText as text } from "./labels";
 import type { EditEntity, EditField, Template, TemplateCondition, TemplateStep } from "./types";
@@ -16,9 +16,9 @@ export const STEP_FIELDS = { heal: "injuries", keepPlaying: "retirement" } as co
 
 type Fields = ReadonlyMap<string, EditField>;
 
-/** A value a template writes, written out: it is as the game shows it, and money is in pounds. */
+/** A value a template writes, written out: it is as the game shows it, and money is in pounds, a price in pence. */
 function worded(field: EditField | undefined, value: number): string {
-  return valueText(field, field?.kind === "i32" ? shownValue(field, value) : value);
+  return valueText(field, isMoneyField(field) ? shownValue(field, value) : value);
 }
 
 /** "+15" or "−2": what a step adds. */

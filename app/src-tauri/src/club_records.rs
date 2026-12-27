@@ -176,17 +176,6 @@ impl Connection {
         }
     }
 
-    /// The balance of the club `uid` came to be another with one of its lists: frozen money is held at that from now on.
-    fn balance_moved(&mut self, uid: u32) {
-        let (Some(club), Some(floor)) = (self.clubs.get(uid), self.frozen.money.get_mut(&uid)) else {
-            return;
-        };
-        let balance = self.session.field(Entity::Club, "finance.balance");
-        if let Ok(now) = balance.and_then(|balance| self.session.read_field(&club.target(), &balance)) {
-            *floor = now;
-        }
-    }
-
     /// Takes back a change of one of a club's lists. The money of a new debt leaves the balance first, by its amount, as
     /// the game has moved the money on since; if the debt cannot go, it is paid again.
     pub(crate) fn undo_club_record(&mut self, uid: u32, undo: &UndoRecord) -> Result<(), Failure> {

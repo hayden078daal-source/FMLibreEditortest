@@ -2,7 +2,7 @@
 // templates share). No React here: the form only draws it.
 
 import { valueText } from "./editDraft";
-import { isoFromNumber, numberFromIso, shownRange, shownValue, storedValue } from "./editing";
+import { isMoneyField, isoFromNumber, numberFromIso, shownRange, shownValue, storedValue } from "./editing";
 import { describeError } from "./format";
 import {
   editText,
@@ -151,7 +151,7 @@ function inputText(field: EditField | undefined, value: number): string {
   if (field?.kind === "date") {
     return isoFromNumber(value);
   }
-  return String(field?.kind === "i32" ? shownValue(field, value) : value);
+  return String(isMoneyField(field) ? shownValue(field, value) : value);
 }
 
 function stepDraft(entity: Entity, step: TemplateStep, byKey: ReadonlyMap<string, EditField>): StepDraft {
@@ -244,9 +244,17 @@ export function inputRange(field: EditField, kind: OperationKind): { min: number
   }
 }
 
+/** The number `text` is for `field`: a whole one, or a price with up to two decimals. */
+function typedNumber(field: EditField, text: string): number | null {
+  if (field.kind !== "pence") {
+    return wholeNumber(text);
+  }
+  return /^-?\d+(\.\d{0,2})?$/.test(text.trim()) ? Number(text) : null;
+}
+
 /**
- * The value of `field` that `text` stands for, as a template writes it: as the game shows it, and money in pounds
- * whatever currency it is typed in.
+ * The value of `field` that `text` stands for, as a template writes it: as the game shows it, and money in pounds (a
+ * price in pence) whatever currency it is typed in.
  */
 function judgeValue(field: EditField, text: string): { value: number } | { message: string } {
   if (field.kind === "date") {
@@ -255,14 +263,14 @@ function judgeValue(field: EditField, text: string): { value: number } | { messa
       ? { value }
       : { message: editText.invalidDate(valueText(field, field.min), valueText(field, field.max)) };
   }
-  const shown = wholeNumber(text);
+  const shown = typedNumber(field, text);
   const { min, max } = shownRange(field);
   if (shown !== null && shown >= min && shown <= max) {
-    return { value: field.kind === "i32" ? storedValue(field, shown) : shown };
+    return { value: isMoneyField(field) ? storedValue(field, shown) : shown };
   }
   return {
     message:
-      field.kind === "i32"
+      isMoneyField(field)
         ? editText.invalidMoney(valueText(field, min), valueText(field, max))
         : field.scale === "percent"
           ? editText.invalidPercentage(valueText(field, min), valueText(field, max))
@@ -296,10 +304,10 @@ export function judgeRow(
       return ok(kind === "set" ? { set: value } : kind === "atLeast" ? { atLeast: value } : { atMost: value });
     }
     case "add": {
-      const amount = wholeNumber(text);
+      const amount = typedNumber(field, text);
       const { min, max } = addRange(field);
       return amount !== null && amount >= min && amount <= max
-        ? ok({ add: field.kind === "i32" ? storedValue(field, amount) : amount })
+        ? ok({ add: isMoneyField(field) ? storedValue(field, amount) : amount })
         : invalid(massEditText.invalidAdd(min, max));
     }
     case "percent": {

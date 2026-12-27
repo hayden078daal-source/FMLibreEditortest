@@ -446,6 +446,10 @@ export function storedValue(field: EditField, shown: number): number {
   }
 }
 
+/** Whether `field` holds money: whole pounds, or a price in pence. */
+export const isMoneyField = (field: EditField | undefined): field is EditField & { kind: "i32" | "pence" } =>
+  field?.kind === "i32" || field?.kind === "pence";
+
 /** The values an input for `field` takes, as shown. */
 export function shownRange(field: EditField): { min: number; max: number } {
   return { min: shownValue(field, field.min), max: shownValue(field, field.max) };

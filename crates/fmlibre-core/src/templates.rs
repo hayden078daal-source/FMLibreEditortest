@@ -37,7 +37,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::clubs::ClubSummary;
+use crate::clubs::{ClubSummary, SUPPORTER_MIX};
 use crate::coded::Coded;
 use crate::date::FmDate;
 use crate::details::ATTRIBUTE_GROUPS;
@@ -65,6 +65,9 @@ const POTENTIAL: &str = "potential_ability";
 /// The key a shared template starts with, and the version of the format it says.
 const MARK: &str = "fmlibreTemplate";
 const FORMAT: u32 = 1;
+
+/// The fields of the six kinds of a club's supporters.
+const MIX: &str = "supporter_mix.";
 
 /// A named set of changes to one kind of thing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -788,7 +791,31 @@ impl Template {
                 }
             }
         }
-        Ok(())
+        self.check_supporters()
+    }
+
+    /// Whether the template leaves a club's supporters whole: their six kinds are shares of a hundred, so it sets all of
+    /// them, to a hundred together, or none.
+    fn check_supporters(&self) -> Result<(), TemplateError> {
+        let shares = || {
+            self.steps.iter().filter_map(|step| match step {
+                Step::Fields { fields: Fields::Field(key), change, .. } if key.starts_with(MIX) => Some((key, change)),
+                _ => None,
+            })
+        };
+        let Some((field, _)) = shares().next() else { return Ok(()) };
+        let mut mix = BTreeMap::new();
+        for (key, change) in shares() {
+            match change {
+                Change::Set(share) | Change::Stored(share) => mix.insert(key, *share),
+                _ => break,
+            };
+        }
+        if mix.len() == SUPPORTER_MIX.len() && mix.values().sum::<i64>() == 100 {
+            return Ok(());
+        }
+        let reason = "a club's supporters only change all six kinds at once, to 100% together";
+        Err(EditError::Unsupported { field: field.clone(), reason }.into())
     }
 
     /// The text to share it as.
@@ -1197,6 +1224,16 @@ mod tests {
         // Healing is a player's, and a club has no age.
         let club = Template { entity: Entity::Club, ..template(vec![Step::List { list: ListStep::Heal }]) };
         assert!(matches!(club.check(&all(Entity::Club)), Err(TemplateError::Step { number: 1 })));
+        // The kinds of a club's supporters: all six, to a hundred together.
+        let supporters = |shares: &[(&str, i64)]| {
+            let steps = shares.iter().map(|&(key, share)| Step::field(&format!("{MIX}{key}"), Change::Set(share)));
+            Template { entity: Entity::Club, ..template(steps.collect()) }.check(&all(Entity::Club))
+        };
+        let mix = [("hardcore", 10), ("core", 30), ("family", 25), ("fair_weather", 15), ("corporate", 15)];
+        let whole = |casual: i64| [&mix[..], &[("casual", casual)]].concat();
+        assert!(supporters(&whole(5)).is_ok());
+        assert_eq!(supporters(&whole(6)).expect_err("a hundred and one").code(), "edit.unsupported");
+        assert_eq!(supporters(&mix).expect_err("five of six").code(), "edit.unsupported");
         let club = Template { entity: Entity::Club, ..with("age", Some(1), None) };
         assert_eq!(club.check(&all(Entity::Club)).expect_err("no age").code(), "template.condition");
     }

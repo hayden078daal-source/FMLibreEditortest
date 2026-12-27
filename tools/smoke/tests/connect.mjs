@@ -73,7 +73,7 @@ export async function run({ app, report, connection: c }) {
   await app.openClub(club.name, club.uid);
   const opened = await app.js(`${VIS}(".profile:not(.popup) h2")?.textContent ?? ""`);
   report.check("a club's profile opens", opened.includes(club.name), opened);
-  await app.click(`[...document.querySelectorAll(".profile-tabs [role=tab]")].filter(${SHOWN})[1]`, "the Squad tab");
+  await app.profileTab("Squad");
   await app.waitFor(`${VIS}(".squad-tab tbody tr")`, "the squad", 30000);
   report.check("the club's squad fills", true, `${await app.js(`document.querySelectorAll(".squad-tab tbody tr").length`)} players`);
   await app.shot("connect-club");
