@@ -58,9 +58,12 @@ impl SaveFile {
         format!("{folder}{}", self.name).to_lowercase()
     }
 
-    /// Whether it is the copy the game makes of a save in the cloud, by the folder it keeps those in.
-    fn is_cloud_copy(&self) -> bool {
-        self.path.rsplit(['/', '\\']).nth(1).is_some_and(|folder| folder.eq_ignore_ascii_case("Temporary"))
+    /// Whether it is in the folder the game keeps the saves on the computer in (`.../Football Manager 27/games`), and
+    /// so not the copy it makes elsewhere of one in the cloud.
+    fn is_on_computer(&self) -> bool {
+        let path = self.path.to_lowercase();
+        let mut folders = path.rsplit(['/', '\\']).skip(1);
+        folders.next() == Some("games") && folders.next().is_some_and(|folder| folder.starts_with("football manager"))
     }
 }
 
@@ -77,12 +80,13 @@ pub(crate) struct KeptFile {
 }
 
 impl KeptFile {
-    /// `file`, told by the paths `found`, with `loads` saves loaded by the game. None for a save in the cloud: the path
-    /// of its copy stays held after the game has gone on to another save, so that it is there tells nothing.
+    /// `file`, told by the paths `found`, with `loads` saves loaded by the game. Only for a save on the computer: the
+    /// path of the copy of one in the cloud stays held after the game has gone on to another save, so that it is there
+    /// tells nothing.
     fn of(file: &SaveFile, found: Vec<(u64, String)>, loads: u64) -> Option<Self> {
         let is_its = |path: &str| SaveFile::of(path).is_some_and(|other| other.key() == file.key());
         let strings = found.into_iter().filter(|(_, path)| is_its(path)).collect();
-        (!file.is_cloud_copy()).then(|| Self { file: file.clone(), strings, loads })
+        file.is_on_computer().then(|| Self { file: file.clone(), strings, loads })
     }
 
     /// Whether it is still the file of the `loaded` save, the game having loaded `loads` saves by now: none since, the
@@ -339,10 +343,19 @@ mod tests {
         }
         assert!(!with(0x3000, PATH, 1));
         assert!(!kept.stands(named("Lisbon - year 3").as_ref(), Some(4), |_, _| None));
-        // The path of a cloud save's copy stays held after the game has gone on to another save.
-        let copy = "C:/Users/someone/AppData/Local/Sports Interactive/Football Manager 27/Temporary/Lisbon - year 3.fm";
-        let cloud = SaveFile::of(copy).expect("a save file");
-        assert!(KeptFile::of(&cloud, vec![(0x5000, copy.to_owned())], 4).is_none());
+        // One in the game's own folder of saves is kept, on the Mac too. Anywhere else it may be the copy of one in the
+        // cloud, whose path stays held after the game has gone on to another save.
+        let is_kept = |path: &str| {
+            let file = SaveFile::of(path).expect("a save file");
+            KeptFile::of(&file, vec![(0x5000, path.to_owned())], 4).is_some()
+        };
+        assert!(is_kept(COPY));
+        assert!(is_kept(
+            "/Users/someone/Library/Application Support/Sports Interactive/Football Manager 27/games/Lisbon.fm"
+        ));
+        assert!(!is_kept("C:/Users/someone/AppData/Local/Sports Interactive/Football Manager 27/Temporary/Lisbon.fm"));
+        assert!(!is_kept("C:/Steam/userdata/1/2/remote/games/Lisbon.fm"));
+        assert!(!is_kept("C:/games/Lisbon.fm"));
     }
 
     #[test]

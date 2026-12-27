@@ -99,8 +99,8 @@ otherwise, a path is the save's if no other save's is there.
 
 What the pass found is kept. A reload makes none while the game has loaded no save since, the loaded save's name is
 still the file's, and each string that was the path is still held and still the same: Save Game As changes the settings,
-and so one of them. For a save in the cloud every reload makes a pass, as the path of its copy stays there after another
-save is loaded.
+and so one of them. That goes for a save in the game's own folder of saves, `Football Manager 27/games`. For one
+anywhere else every reload makes a pass, as the path of a cloud save's copy stays there after another save is loaded.
 
 Where that leaves no path, or the paths of more than one save, it says that it does not know the file, and the app asks
 the user instead of guessing.
