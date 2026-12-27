@@ -67,7 +67,7 @@ const SQUAD_STATUSES: Partial<Record<number, string>> = {
   15: "首選門將",
   16: "盃賽門將",
   17: "國內盃賽門將",
-  18: "洲際賽事門將",
+  18: "洲際盃賽門將",
   20: "後備",
   21: "緊急後備",
   22: "戰力外",
@@ -315,7 +315,7 @@ const errors: ErrorTexts = {
     "該球員效力於球會的 B 隊，遊戲把 B 隊當作獨立的球會。請把轉會安排在次日：遊戲會自行完成。",
   "move.notOnLoan": () => "該球員未被租借。",
   "move.onLoan": () => "該球員正在租借中：請先在其資料頁的「租借」部分召回，或將租借轉為永久轉會。",
-  "move.playerCoach": () => "球員兼領隊無法轉會：他們同時也是職員。",
+  "move.playerCoach": () => "球員兼教練無法轉會：他們同時也是職員。",
   "move.sameClub": () => "該球員已在這家球會。",
   "move.unusualContract": () => "該球員的合約不是普通的球員合約。",
   "sign.noDate": () => "編輯器無法讀取遊戲內日期，而新合約需要從該日期開始。",
@@ -342,7 +342,7 @@ const errors: ErrorTexts = {
   "relation.noRoom": () => "球員的清單已滿，編輯器無法擴充；請改為修改其中一項。",
   "relation.rule": (p) => `本土培養規則 ${p.rule} 不在編輯器可寫入的規則之列。`,
   "relation.same": () => "該球員已有此項。",
-  "relation.target": () => "這不是此項所接受類型的遊戲內國家或球會。",
+  "relation.target": () => "這不是此項所接受類型的遊戲內國家/地區或球會。",
   "retirement.none": () => "遊戲沒有安排這名球員退役，他本就打算繼續踢球。",
   "retirement.unknown": () => "在此遊戲版本中，編輯器找不到已計劃的退役資訊。",
 
@@ -991,7 +991,7 @@ export const zhTW: Strings = {
     loanParent: "所屬球會",
     loanFrom: "起始日期",
     loanUntil: "結束日期",
-    loanNumber: "租借號碼",
+    loanNumber: "租借球衣號碼",
     loanPlayingTime: "約定上場時間",
     recall: "提前召回",
     recallTitle: "今天就讓他回到原球會；執行前會先確認",
@@ -1094,11 +1094,11 @@ export const zhTW: Strings = {
     undoMaxTitle: "將該球員原有的屬性值寫回遊戲",
     /** Freezing his attributes, while the game can be written to, and what that does. */
     freezeAttributes: "凍結屬性",
-    freezeAttributesNote: "應用程式保持開啟並連線時，球員屬性不會下降；屬性提升仍會保留。",
+    freezeAttributesNote: "應用程式保持開啟並連線時，球員屬性不會變差；屬性提升仍會保留。",
     /** The same for a member of staff, who has no injury proneness or dirtiness. */
     maxStaffAttributesTitle: "將該職員的所有屬性設為最高值 20",
     undoMaxStaffTitle: "將原有的屬性值寫回遊戲",
-    freezeStaffAttributesNote: "應用程式保持開啟並連線時，職員屬性不會下降；屬性提升仍會保留。",
+    freezeStaffAttributesNote: "應用程式保持開啟並連線時，職員屬性不會變差；屬性提升仍會保留。",
     /** Freezing his energy and match sharpness, under them in the Medical group, and what that does. */
     freezeFitness: "凍結體能與比賽敏銳度",
     freezeFitnessNote: "應用程式保持開啟並連線時，體能和比賽敏銳度不會下降；提升仍會保留。",
@@ -1111,7 +1111,7 @@ export const zhTW: Strings = {
     // Staff
     /** Badge on the manager the user controls. */
     you: "你",
-    youTitle: "你在此存檔中執教的領隊",
+    youTitle: "你在此存檔中控制的領隊",
     unsackableTitle: "遊戲中的「No Sacking」：你永遠不會被解僱。",
     id: "ID",
     job: "職位",
@@ -1123,11 +1123,11 @@ export const zhTW: Strings = {
     applyJob: "套用",
     cancelJob: "取消",
     unemployed: "待業",
-    coaching: "教練組",
+    coaching: "執教",
     knowledge: "知識",
     medical: "醫療",
     /** A coaching job held by someone who still plays. */
-    playerCoach: (job: string) => `${job}（球員兼領隊）`,
+    playerCoach: (job: string) => `${job}（球員兼教練）`,
     unknownJob: (code: number) => `職位 ${code}`,
   },
 
@@ -1238,7 +1238,7 @@ export const zhTW: Strings = {
       traitsTitle: "偏好動作：符合所選習慣中至少一項的球員",
       traitsPick: "習慣",
       traitsAdd: "新增習慣",
-      traitsRemove: (name: string) => (name ? `移除 ${name}` : "移除此行"),
+      traitsRemove: (name: string) => (name ? `移除 ${name}` : "移除此列"),
       /** The hint in an empty ability input: what it accepts. */
       nation: "國家/地區",
       club: "球會",
@@ -1261,7 +1261,7 @@ export const zhTW: Strings = {
         max: (name: string) => (name ? `${name} 最高值` : "最高"),
         add: "新增屬性",
         /** The button that takes a row away, for assistive technology and as its hover text. */
-        remove: (name: string) => (name ? `移除 ${name}` : "移除此行"),
+        remove: (name: string) => (name ? `移除 ${name}` : "移除此列"),
       },
       /** Saving the filters in effect, and the sort, under a name of the user's own; the names stay as typed. */
       saved: {
@@ -1425,7 +1425,7 @@ export const zhTW: Strings = {
     stadium: "球場",
     capacity: "容量",
     seating: "座位數",
-    used: "已使用",
+    used: "開放容量",
     /** The capacity in use when the game does not limit it (stored as 0). */
     usedAll: "全部",
     usedTitle: "遊戲限制容量時實際開放的部分；0 表示全部開放",
@@ -1645,7 +1645,7 @@ export const zhTW: Strings = {
     /** The small tag on a women's team. */
     women: "女子",
     columns: {
-      name: "國家",
+      name: "國家/地區",
       code: "代碼",
       reputation: "聲望",
       players: "球員",
@@ -1664,8 +1664,8 @@ export const zhTW: Strings = {
     reputationShort: "聲望",
     reputationTitle: "成年隊的聲望，0 到 10,000",
     settings: {
-      heading: "國家",
-      note: "從遊戲讀取。經濟因素和發展狀況屬於國家，因此男子國家隊和女子國家隊共用。",
+      heading: "國家/地區",
+      note: "從遊戲讀取。經濟因素和發展狀況屬於國家/地區，因此男子國家隊和女子國家隊共用。",
       gameImportance: {
         0: "未設定",
         1: "非常重要",
@@ -1689,7 +1689,7 @@ export const zhTW: Strings = {
     squadLabel: (team: string) => `國家隊球員：${team}`,
     squadNote: "遊戲為這支球隊列出的球員，按遊戲的順序顯示。徵召、隊長和領隊合約不在此處編輯。",
     details: {
-      nation: "國家",
+      nation: "國家/地區",
       founded: "足協成立年份",
       continent: "大洲",
       ranking: "世界排名",
@@ -1962,11 +1962,11 @@ export const zhTW: Strings = {
         0x60: "遵守財政公平競賽（FFP）規定",
         0x63: "符合所有轉會目標",
         0x64: "簽下單一國籍的球員",
-        0x65: "簽下在該國/地區效力的球員",
+        0x65: "簽下在該國家/地區效力的球員",
         0x66: "簽下國內低級別聯賽的球員",
         0x67: "簽下高聲望球員",
-        0x68: "為一線隊簽下 # 歲以下的球員",
-        0x69: "為未來簽下 # 歲以下的球員",
+        0x68: "為一線隊簽下未滿 # 歲的球員",
+        0x69: "為未來簽下未滿 # 歲的球員",
         0x6a: "簽下國內對手的球員",
         0x6b: "不簽 # 歲以上的球員",
         0x78: "透過球會的青訓體系培養球員",
@@ -2095,8 +2095,8 @@ export const zhTW: Strings = {
       otherTeam: "註冊於其他球隊的球員",
       firstTeam: "註冊於一線隊的球員",
       over: (age: number) => `${format(age)} 歲以上的球員`,
-      under: (age: number) => `${format(age)} 歲以下的球員`,
-      domesticUnder: (age: number) => `${format(age)} 歲以下的本國球員`,
+      under: (age: number) => `未滿 ${format(age)} 歲的球員`,
+      domesticUnder: (age: number) => `未滿 ${format(age)} 歲的本國球員`,
       foreignOver: (age: number) => `${format(age)} 歲以上的外籍球員`,
       goalkeepersOver: (age: number) => `${format(age)} 歲以上的門將`,
       outfieldOver: (age: number) => `${format(age)} 歲以上的非門將球員`,
@@ -2108,7 +2108,7 @@ export const zhTW: Strings = {
         return from === "nation" ? `本國培養（${ages}）` : `球會或本國培養（${ages}）`;
       },
       homegrownUnder: (age: number, fromAge: number, toAge: number) =>
-        `${format(age)} 歲以下的本國培養球員（${format(fromAge)}–${format(toAge)} 歲期間培養）`,
+        `未滿 ${format(age)} 歲的本國培養球員（${format(fromAge)}–${format(toAge)} 歲期間培養）`,
     },
     ageFrom: (age: number, day: string | null) => `${day === null ? "" : `截至 ${day} `}年滿 ${format(age)} 歲`,
     ageBelow: (age: number, day: string | null) => `${day === null ? "" : `截至 ${day} `}未滿 ${format(age)} 歲`,
@@ -2201,7 +2201,7 @@ export const zhTW: Strings = {
     /** Connected, but Windows did not allow writing. */
     noteReadOnly: "唯讀：Windows 不允許 FMLibreEditor 寫入遊戲。",
     /** Read-only because the game is a version FMLibreEditor was not checked with (see `compatibility`). */
-    noteUnknownBuild: "唯讀：FMLibreEditor 尚未支援這個遊戲版本。",
+    noteUnknownBuild: "唯讀：FMLibreEditor 尚未針對這個遊戲版本驗證過。",
     noteNotConnected: "在你編輯並套用之前，遊戲不會有任何變化。",
 
     // The status line and the busy texts beside it
@@ -2724,7 +2724,7 @@ export const zhTW: Strings = {
     scope: (entity: Entity, total: number) =>
       `清單目前顯示的 ${entityCount[entity](total)}（依搜尋和篩選條件）`,
     /** After the scope, when the list shows only the first `shown` rows of its `total`. */
-    scopeAll: (shown: number) => `這是全部符合結果，不只是螢幕上顯示的前 ${format(shown)} 行。`,
+    scopeAll: (shown: number) => `這是全部符合結果，不只是螢幕上顯示的前 ${format(shown)} 列。`,
     scopeClub: (entity, total, club) => `${club} 的 ${entityCount[entity](total)}`,
     scopeNone: (entity: Entity) =>
       `沒有符合搜尋和篩選條件的${entityNouns[entity]}，因此沒有可變更的項目。`,
@@ -2829,8 +2829,8 @@ export const zhTW: Strings = {
             entityCount[entity](preview.targets),
         preview.unchanged > 0 &&
           (preview.unchanged === 1
-            ? "1 項已是這些值"
-            : `${format(preview.unchanged)} 項已是這些值`),
+            ? "1 個對象原本已是這些值"
+            : `${format(preview.unchanged)} 個對象原本已是這些值`),
         preview.skippedCount > 0 && valuesLeftAlone(preview.skippedCount),
       ]
         .filter(Boolean)
@@ -2851,7 +2851,7 @@ export const zhTW: Strings = {
     applyFirst: "請先預覽批次編輯",
     applyNothing: "預覽中沒有需要寫入的變更",
     /** Nothing changes in the game until Apply. */
-    hint: "按下「套用」後才會變更遊戲。",
+    hint: "按下「套用」後才會修改遊戲。",
     applied: (count: number) => (count === 0 ? "沒有寫入任何變更" : `已套用 ${changeCount(count)}`),
     /** A change the game refused: who, which field (see `fieldLabel`) and the game's answer. */
     failure: (name: string, label: string, reason: string) => `${name} · ${label}：${reason}`,
@@ -3242,7 +3242,7 @@ export const zhTW: Strings = {
     /** Nothing changes in the game until Transfer, or Swap. */
     hint: "按下「轉會」後才會修改遊戲。",
     arrangeHint: "按下「安排轉會」後才會修改遊戲。",
-    moveNowHint: "按下「立即轉隊」後才會變更遊戲。",
+    moveNowHint: "按下「立即轉隊」後才會修改遊戲。",
     move: "轉會",
     moving: "正在轉會…",
     cancel: "取消",
@@ -3584,7 +3584,7 @@ export const zhTW: Strings = {
     ],
 
     // The foot
-    hint: "按下「改名」後才會變更遊戲。",
+    hint: "按下「改名」後才會修改遊戲。",
     rename: "改名",
     renaming: "正在改名…",
     cancel: "取消",
@@ -3643,7 +3643,7 @@ export const zhTW: Strings = {
     dropsOption: (club: string, amount: string) =>
       `${club} 以 ${amount} 買斷他的選項會被移除；否則租借結束時，遊戲可能會把他賣給 ${club}`,
     /** Nothing changes in the game until Recall. */
-    hint: "按下「召回」後才會變更遊戲。",
+    hint: "按下「召回」後才會修改遊戲。",
     confirm: "召回",
     confirming: "正在召回…",
     cancel: "取消",
@@ -3785,7 +3785,7 @@ export const zhTW: Strings = {
     /** The name of the group of boxes for assistive technology. */
     freezeLabel: "凍結全隊",
     freezeAttributes: "凍結屬性",
-    freezeAttributesTitle: "應用程式保持開啟並連線時，全隊球員屬性不會下降。",
+    freezeAttributesTitle: "應用程式保持開啟並連線時，全隊球員屬性不會變差。",
     freezeFitness: "凍結體能和比賽敏銳度",
     freezeFitnessTitle: "應用程式連線期間，每名球員的體能和比賽敏銳度都不會下降；若要保持 100%，請先按「恢復全隊體能」",
     freezePositions: "凍結位置能力",
@@ -4152,7 +4152,7 @@ export const zhTW: Strings = {
       sortNames: {
         rank: "球探推薦順序",
         name: "姓名",
-        age: "各位置線配置均衡。",
+        age: "年齡",
         ca: "目前能力",
         pa: "潛力",
         value: "身價",
@@ -4321,7 +4321,7 @@ export const zhTW: Strings = {
     compare: {
       title: "與你的陣容比較",
       hint: (position: string, name: string) =>
-        `比較對象是你在${position} 的最佳球員 ${name}。該角色的關鍵屬性排在最前。`,
+        `比較對象是你在 ${position} 的最佳球員 ${name}。該角色的關鍵屬性排在最前。`,
       noStarter: "你的陣容中沒有人能勝任此位置。",
       starter: "你的主力",
       candidate: "候選球員",
@@ -4604,12 +4604,12 @@ export const zhTW: Strings = {
         `${trait} ${format(value)} 為 ${name} 帶來約 ${points} 點。`,
     },
     quality: {
-      views: { label: "顯示", nations: "國家", clubs: "球會" },
+      views: { label: "顯示", nations: "國家/地區", clubs: "球會" },
       how: {
         label: "排名依據是什麼？",
-        note: "國家按遊戲自身的青訓評分（0–200）排序，球會按青訓設施、青訓教練和青訓招募（各 1–20）排序。",
+        note: "國家/地區按遊戲自身的青訓評分（0–200）排序，球會按青訓設施、青訓教練和青訓招募（各 1–20）排序。",
       },
-      columns: { nation: "國家", club: "球會", talents: "新秀", best: "其中最佳" },
+      columns: { nation: "國家/地區", club: "球會", talents: "新秀", best: "其中最佳" },
       talentsTitle: "19 歲及以下、潛力 140 以上的球員",
       find: (name: string) => `顯示新秀：${name}`,
     },
@@ -4678,7 +4678,7 @@ export const zhTW: Strings = {
       read: "標為已讀",
       noNotices: "還沒有通知。",
       noNoticesHint: "保持應用程式開啟繼續遊戲：隨著日期推進，合約、身價、成長和新球員的訊息會顯示在這裡。",
-      note: "合約和轉會會即時通知；身價變化 25% 起、3 個月成長 5 點起才會通知。",
+      note: "合約和轉會消息會即時通知；身價變化 25% 起、3 個月成長 5 點起才會通知。",
       andMore: (count: number) => `另有 ${format(count)} 人`,
       kinds: {
         contracts: {
@@ -4780,7 +4780,7 @@ export const zhTW: Strings = {
       wfd: "邊路前鋒",
       tw: "回追型邊鋒",
       iow: "內收型支點邊鋒",
-      wow: "邊路支點邊鋒",
+      wow: "拉邊支點邊鋒",
       cfd: "中鋒",
       dlf: "拖後前鋒",
       chf: "肋部前鋒",
@@ -4907,7 +4907,7 @@ export const zhTW: Strings = {
     saveAs: "另存為範本…",
     teamMassTitle: "修改本隊球員的數值，先預覽",
     wholeGroups: "整組",
-    actions: "動作",
+    actions: "操作",
     groups: {
       technical: "全部技術屬性",
       goalkeeping: "全部守門屬性",
@@ -5281,7 +5281,7 @@ export const zhTW: Strings = {
         },
         {
           title: "國家隊：",
-          text: "國家隊資料頁會顯示其國家的資訊，還可以修改青訓評級和國家設定。",
+          text: "國家隊資料頁會顯示其國家/地區的資訊，還可以修改青訓評級和該國家/地區的設定。",
         },
         {
           title: "其他新功能：",
@@ -5422,7 +5422,7 @@ export const zhTW: Strings = {
     remove: (name: string) => `移除 ${name}`,
     rule: "規則",
     rules: {
-      keep: "不下降",
+      keep: "不會變差",
       exact: "保持不變",
       least: "至少",
       most: "至多",
@@ -5439,7 +5439,7 @@ export const zhTW: Strings = {
     noEnd: "無期限",
     aDay: "指定日期",
     lastDay: "最後一天",
-    ruleKeep: "不下降",
+    ruleKeep: "不會變差",
     ruleExact: (value: number) => `保持 ${value}`,
     ruleLeast: (value: number) => `至少 ${value}`,
     ruleMost: (value: number) => `至多 ${value}`,
@@ -5498,7 +5498,7 @@ export const zhTW: Strings = {
         frozen > 0 && `${format(frozen)} 項凍結`,
         development > 0 && `${format(development)} 項成長速度`,
       ].filter(Boolean);
-      return parts.length === 0 ? "上次有凍結或加速中的內容。" : `上次開啟了${parts.join("和 ")}。`;
+      return parts.length === 0 ? "上次有凍結或加速中的內容。" : `上次開啟了 ${parts.join("和 ")}。`;
     },
     turnOn: "開啟",
     notNow: "暫不",
@@ -5679,7 +5679,7 @@ export const zhTW: Strings = {
 
     tendencies: "個人傾向",
     tendsTo: "傾向於",
-    tendsNotTo: "傾向不",
+    tendsNotTo: "傾向不做",
     between: (count: number) => `另有 ${format(count)} 項介於兩者之間`,
     tendenciesTitle: "修改他傾向做和傾向不做的事",
     tendenciesHint: "在遊戲中，15 及以上代表他傾向做，低於 6 代表他傾向不做。",
