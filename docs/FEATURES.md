@@ -123,19 +123,19 @@ shows them.
   Personality title: it changes as you edit his values, so you see it before you apply.
 - Contracts with their bonuses and clauses, and every squad status (agreed playing time) the game
   has for a goalkeeper or for an outfield player. One click extends a contract by five years.
-- **Relationships and languages** (Windows), in the Personal tab: the clubs and people he likes or
-  does not, why and how strongly, how he feels about you, and the languages he speaks and how well.
+- **Relationships and languages**, in the Personal tab: the clubs and people he likes or does not,
+  why and how strongly, how he feels about you, and the languages he speaks and how well.
 - A player's **interest in jobs** once he retires, his coaching licence, and whether he still plays
-  for his country (Windows).
-- **How a coach works** (Windows): his Overview shows the stars he has for each kind of training, as
-  the game's Coach Assignments page does, and the jobs that suit him best. His Tactics tab has
-  the formations and set pieces he prefers, the style of play and the hidden ratings behind it,
-  and what he tends to do and not to do, from signing young players to playing out of defence. All
-  of it can be changed, as can what he coaches most, the jobs he would like and the nations he knows.
-- **Prepare for coaching** (Windows), beside a player's interest in jobs: the most interest in managing
-  and coaching, and the best licence, for a player near the end of his career.
-- **Promises** (Windows), in the Contract tab: what was promised to whom and until when. Give one
-  another year, have it count as kept, or take it away; your own profile lists all of yours.
+  for his country.
+- **How a coach works**: his Overview shows the stars he has for each kind of training, as the
+  game's Coach Assignments page does, and the jobs that suit him best. His Tactics tab has the
+  formations and set pieces he prefers, the style of play and the hidden ratings behind it, and what
+  he tends to do and not to do, from signing young players to playing out of defence. All of it can
+  be changed, as can what he coaches most, the jobs he would like and the nations he knows.
+- **Prepare for coaching**, beside a player's interest in jobs: the most interest in managing and
+  coaching, and the best licence, for a player near the end of his career.
+- **Promises**, in the Contract tab: what was promised to whom and until when. Give one another
+  year, have it count as kept, or take it away; your own profile lists all of yours.
 - Rename a player: first, last, common and full name. The game keeps names in its saves, so a
   new name stays once you save.
 - Change the date of birth of a player or a member of staff, your own manager too: the age
@@ -209,11 +209,11 @@ it connects again and puts it back. A value you write yourself during the boost 
 ## Transfers and staff moves
 
 - Transfer, swap or release players, and sign free agents. A player who needs a work permit at the
-  new club gets it with the move (Windows).
+  new club gets it with the move (Windows, and Macs with Apple silicon).
 - Move staff between clubs in their own job or another (doctors, analysts and directors of
   football too), one by one or a club's whole staff at once, or sign staff who have no club.
 - Assign staff to their club's youth or reserve teams, including as manager. The game refreshes its staff list on Continue.
-- **Best staff** (Windows), in a club's Staff tab: the best coaches, physios, scouts and others for a wage
+- **Best staff**, in a club's Staff tab: the best coaches, physios, scouts and others for a wage
   limit, from those without a club or from other clubs too. It says who would come and go, place by
   place; tick the changes you want, ask for somebody else, or choose how many of each you need.
 - Arrange a transfer for the game to make, on its next day or a later one (Windows, and Macs with
@@ -223,10 +223,11 @@ it connects again and puts it back. A value you write yourself during the boost 
   The selling club can get a share of the next sale or a share of the profit on that sale,
   1% to 50%: one of the two, as the game pays only one. This is also how a player of a B team
   that the game keeps as a club of its own (Real Madrid Castilla) is moved.
-- Agree the other clauses of a transfer with it (Windows): instalments over one to three years,
-  bonuses for league appearances, league goals and caps, for winning a competition, going up or
-  staying up, a buy-back price on any day or between two, and a part of his wage his old club goes
-  on paying. The game keeps them and pays them itself, as it does for its own transfers.
+- Agree the other clauses of a transfer with it (Windows, and Macs with Apple silicon):
+  instalments over one to three years, bonuses for league appearances, league goals and caps, for
+  winning a competition, going up or staying up, a buy-back price on any day or between two, and a
+  part of his wage his old club goes on paying. The game keeps them and pays them itself, as it
+  does for its own transfers.
 - Arrange a loan the same way (Windows, and Macs with Apple silicon): until the day you pick,
   with the share of his wage the other club pays, a monthly fee, the playing time agreed and, if
   you like, an option to buy, which that club may take up when the loan ends, or a fee it must
@@ -285,16 +286,17 @@ it connects again and puts it back. A value you write yourself during the boost 
   editor holds a change of them and writes it again each time it connects. Competitions the
   game gives no squad rules (Scotland's and Slovakia's top divisions, most cups) are listed
   too, and say so.
-- See and change a competition's transfer windows in the same place (Windows): the days each
-  opens and closes on, this season or in the seasons after it too. The game's own clubs trade on
-  the new days as well.
-- Register players for the league and for Europe on any day (Windows), after the game's deadline
-  too: **Squad registration…** in a squad's More actions, or in a player's Personal tab. It shows
-  how many are registered against each limit, whom each limit counts, and why the game would not
-  take a player: the list is full, no place is left for foreign players, or he has no work permit.
-- Check how a player counts in any competition (Windows): foreign or not, as an EU player or not,
-  whether he needs a work permit there, and which of its limits count him.
-- Give a player the work permit he lacks (Windows), beside his nationalities.
+- See and change a competition's transfer windows in the same place: the days each opens and closes
+  on, this season or in the seasons after it too. The game's own clubs trade on the new days as
+  well.
+- Register players for the league and for Europe on any day, after the game's deadline too:
+  **Squad registration…** in a squad's More actions, or in a player's Personal tab. It shows how
+  many are registered against each limit, whom each limit counts, and why the game would not take a
+  player: the list is full, no place is left for foreign players, or he has no work permit.
+- Check how a player counts in any competition: foreign or not, as an EU player or not, whether he
+  needs a work permit there, and which of its limits count him.
+- Give a player the work permit he lacks (Windows, and Macs with Apple silicon), beside his
+  nationalities.
 - Edit a national team's reputation.
 
 ## Follow a career

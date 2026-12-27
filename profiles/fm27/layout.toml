@@ -967,11 +967,14 @@ record_size = 0x28        # a record: (begin, end, capacity), then 16 bytes of n
 # db::PLAYER_BUY_BACK_INFO, db::COMPETITION_BONUS_INFO and db::AWARD_BONUS_INFO) names the lists.
 [transfers.payment]
 instalments = 0x00         # 12 bytes: u32 pounds in all, u8 months they run (12, 24 or 36), u8 months between them (6 or 12)
+instalment_size = 12
+instalment_every = 8       # in an entry: the months between two parts
 league_appearances = 0x18  # 8 bytes: u32 pounds, u8 how many ("After League Appearances")
 caps = 0x30                # the same ("After International Appearances")
 each_appearance = 0x48     # the same, paid each time up to that many times ("Per League Appearance")
 league_goals = 0x60        # the same ("After League Goals")
 buy_back = 0x78            # 16 bytes: u32 pounds, u8 0xFF, the days between which it holds ("Buy Back Price")
+buy_back_days = 8          # in an entry: the first day, then the last
 competition_bonuses = 0x90 # 32 bytes, as a contract's: u8 what for at +0x10, u32 the competition's place, u32 pounds
 award_bonuses = 0xA8       # 16 bytes: pointer to the award, u32 pounds
 wage_contribution = 0xC0   # u32 pounds a week of his wage the selling club goes on paying ("Wage Contribution")
