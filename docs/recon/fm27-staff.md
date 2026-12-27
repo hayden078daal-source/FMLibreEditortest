@@ -448,3 +448,6 @@ human managers:
 - 23,724 know something of 43,204 nations, from 0 to 100, in the order of the ids of the containers.
 
 The human manager's traits read 47, 55, 50, 65, 50, 35 and 42, and 50 each for a manager who had just been made.
+
+Two tendencies of Chelsea's manager raised from 3 and 7 to 20 were on his page the next day, and a save and a load kept
+them.
