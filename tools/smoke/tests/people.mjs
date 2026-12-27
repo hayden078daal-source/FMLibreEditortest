@@ -1,6 +1,6 @@
-// Whom a person likes, what he speaks, what he plans and what he was promised (Windows), where the build's layout
-// places it: read as the probe's `person` reads it, then changed through the commands and in his profile. The probe
-// reads each change back, and each is undone.
+// Whom a person likes, what he speaks, what he plans and what he was promised, where the build's layout places it: read as
+// the probe's `person` reads it, then changed through the commands and in his profile. The probe reads each change back,
+// and each is undone.
 import { SHOWN, VIS } from "../lib/app.mjs";
 import { clubPlayers, findPlayer, humanClubs, topClubs } from "../lib/witness.mjs";
 
