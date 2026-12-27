@@ -575,6 +575,20 @@ max_attendance = 0x70     # in the record: u32
 foreground_colour = 0xA0  # in the record: 4 bytes
 background_colour = 0xA8  # in the record: 4 bytes
 
+# The lists of records a club keeps (see layout.toml), and the records in them, where Windows has them but for the day an
+# objective was made on, which follows how much it matters without a gap. Read on Steam build 27314995 (Apple silicon, a
+# save of 19 July 2027): 303 debts of 192 clubs; 8,637 affiliations, each in the list of every club it names; 224,675
+# parts of kits of 21,065 clubs, whose every colour ends in 0xFF; and 3,591 objectives in the visions of 248 clubs, each
+# of which names its club.
+[club.records]
+debts = 0x50
+affiliates = 0x118
+kits = 0x78
+team_record = 0xA0
+team_manager = 0xC8
+manager_vision = 0x78
+objective_made = 0x2E     # 0x30 on Windows
+
 # Stadiums are laid out as on Windows: Old Trafford reads 74,879, 74,310 in use, room to grow to 95,285; the
 # Emirates 60,704, the Tottenham Hotspur Stadium 62,850, the Amex 31,876.
 [stadium]
@@ -630,6 +644,18 @@ class = "db::CLUB_FINANCE"
 # 125,574,245.
 periods = [0x278, 0x390, 0x4A8, 0x5C0]
 
+# What the board has settled about the money (see layout.toml), where Windows has it. Read on Steam build 27314995 (Apple
+# silicon, a save of 19 July 2027) from the 336 full records: a season ticket's share from 0.29 to 3, 1 at 73 clubs; the
+# owner's backing 0 at 206 clubs and 1 to 4 at the others; a transfer budget for next season at 296; 100 percent of the
+# revenue from transfers at 263; and -1 for next season's wage budget at all of them.
+[club_finance.plans]
+next_transfer_budget = 0x7CC
+next_transfer_added = 0x7D8
+transfer_revenue = 0x7D0
+next_wage_budget = 0x834
+season_ticket_price = 0x1C
+backing = 0x34
+
 [nation]
 uid = 0x0C                # Argentina: 1649
 name = 0x18
@@ -681,6 +707,9 @@ row = 0x08                # 7 the Premier League, 637 the Champions League, as o
 # 24 tables (0x580EFB8 to 0x580F070), 8,217 competitions among them, holds the row it is at.
 [database]
 table_records = 0x88      # 0x80 on Windows
+# The list of every affiliation of two clubs: its 8,637 are those the clubs list. The table of clubs is at 0x580EFC8 and
+# the pointer to this list at 0x580F8C0 in the Apple silicon half of Steam build 27314995.
+affiliations = 0x8F8      # 0x840 on Windows
 
 # What the game keeps of every person (see layout.toml), from the start of his person block: 0x30 earlier than on
 # Windows, where the block starts with the UID and the names the Mac keeps at its end ([player] and [staff] identity).

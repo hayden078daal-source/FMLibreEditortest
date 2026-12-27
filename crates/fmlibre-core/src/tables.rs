@@ -70,7 +70,7 @@ impl Session {
     /// The places `beside` bytes past where the plugin points at the table of clubs. The statics of the tables are the
     /// start of one struct, the game's database, which goes on with its other lists.
     pub(crate) fn beside_the_clubs_table(&self, beside: u64) -> Vec<u64> {
-        let tables = objects_of(self, "?$DATABASE_TABLE@VCLUB@db@@@db");
+        let tables = objects_of(self, "db::DATABASE_TABLE<db::CLUB>");
         tables.into_iter().flat_map(|table| statics_at(self, table)).map(|at| at + beside).collect()
     }
 }

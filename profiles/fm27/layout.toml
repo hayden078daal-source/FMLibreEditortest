@@ -645,6 +645,7 @@ kits = 0x78               # in the attendance_record
 team_record = 0xA0        # in the team: pointer
 team_manager = 0xC8       # in that record: pointer to a CLUB_MANAGER_DETAILS or CLUB_HUMAN_MANAGER_DETAILS
 manager_vision = 0x78     # in that object: pointer
+objective_made = 0x30     # in an objective: the date it was made on; the rest of one is in vision.rs
 
 # A club's stadium (db::STADIUM, 0xC0 bytes), which its senior team points at. Read on the Game Pass build with
 # Manchester United's Old Trafford: capacity 74,879, all of it seated, 74,310 in use, room to grow to 95,285; and

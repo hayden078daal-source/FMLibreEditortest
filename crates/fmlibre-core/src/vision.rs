@@ -35,7 +35,6 @@ const TO: usize = 0x24;
 const VALUE: usize = 0x28;
 const KIND: usize = 0x2C;
 const IMPORTANCE: usize = 0x2D;
-const DAY: usize = 0x30;
 const COMPARED: usize = 0x34;
 const WHOSE: usize = 0x38;
 const JUDGED: usize = 0x39;
@@ -275,8 +274,9 @@ fn changed(held: &Held, terms: &ObjectiveTerms, in_league: bool, league: InLeagu
 }
 
 /// A new objective of `terms` from `today`, made after `model`: what makes it an object of its class, and the record
-/// without a target that all of them share.
-fn new_bytes(model: &[u8], terms: &ObjectiveTerms, today: FmDate) -> Result<Vec<u8>, MoveError> {
+/// without a target that all of them share. `made_on` is where the game keeps the day it made one, which the editor
+/// leaves at none (see `objective_made` in the layout's `[club.records]`).
+fn new_bytes(model: &[u8], terms: &ObjectiveTerms, today: FmDate, made_on: u64) -> Result<Vec<u8>, MoveError> {
     let new = NEW.iter().find(|new| new.kind == terms.kind).ok_or(MoveError::BadRecord)?;
     let number = match new.number {
         Some((least, most)) => {
@@ -293,8 +293,8 @@ fn new_bytes(model: &[u8], terms: &ObjectiveTerms, today: FmDate) -> Result<Vec<
     put(&mut bytes, FROM, date_bytes(Some(today)));
     put(&mut bytes, TO, date_bytes(None));
     put(&mut bytes, VALUE, number.to_le_bytes());
-    put(&mut bytes, KIND, [terms.kind, terms.importance, 0, 0]);
-    put(&mut bytes, DAY, date_bytes(None));
+    put(&mut bytes, KIND, [terms.kind, terms.importance, 0, 0, 0, 0, 0, 0]);
+    put(&mut bytes, made_on as usize, date_bytes(None));
     put(&mut bytes, COMPARED, (-1i32).to_le_bytes());
     bytes[WHOSE] = if terms.supporters { SUPPORTERS } else { BOARD };
     bytes[JUDGED] = 0;
@@ -427,7 +427,7 @@ impl Session {
                     .iter()
                     .find(|held| class_of(&self.process, &self.plugin, held.at).as_deref() == Some(plain.as_str()))
                     .ok_or(MoveError::NoPeople)?;
-                let bytes = new_bytes(&model.bytes, terms, today)?;
+                let bytes = new_bytes(&model.bytes, terms, today, self.records_layout()?.objective_made)?;
                 self.add_record(ClubList::Objectives, &[target], &bytes)
             }
             (Some(id), None) => self.remove_record(ClubList::Objectives, &[target], id),
@@ -447,6 +447,9 @@ mod tests {
 
     const TODAY: FmDate = FmDate { year: 2027, month: 7, day: 28 };
     const LEAGUE: InLeague = InLeague { uid: Some(11), teams: 20 };
+    /// Where Windows keeps the day an objective was made, and where the Mac does.
+    const MADE_ON: u64 = 0x30;
+    const MADE_ON_MAC: u64 = 0x2E;
 
     fn held(target: u32, kind: u8, importance: u8, value: i32, [whose, section]: [u8; 2]) -> Held {
         let mut bytes = vec![0; ClubList::Objectives.size()];
@@ -506,19 +509,30 @@ mod tests {
         put(&mut model.bytes, 0, [0xAA; 8]);
         put(&mut model.bytes, 0x10, [0xBB; 8]);
         put(&mut model.bytes, COMPARED, 1_180_823i32.to_le_bytes());
-        let bytes = new_bytes(&model.bytes, &terms(0x69, Some(21), 8), TODAY).unwrap();
+        let bytes = new_bytes(&model.bytes, &terms(0x69, Some(21), 8), TODAY, MADE_ON).unwrap();
         assert_eq!((&bytes[..8], &bytes[0x10..0x18]), (&[0xAA; 8][..], &[0xBB; 8][..]));
         assert_eq!((target_of(&bytes), i32_in(&bytes, VALUE), i32_in(&bytes, COMPARED)), (None, 21, -1));
         // As the board's own of the club's culture: bytes 0x38 to 0x3B 01 00 15 00, then 2.
         assert_eq!((&bytes[WHOSE..=SECTION], u32_in(&bytes, STATE)), (&[1, 0, 0x15, 0][..], 2));
         let supporters = ObjectiveTerms { supporters: true, ..terms(0x96, None, 6) };
-        let bytes = new_bytes(&model.bytes, &supporters, TODAY).unwrap();
+        let bytes = new_bytes(&model.bytes, &supporters, TODAY, MADE_ON).unwrap();
         assert_eq!((&bytes[WHOSE..=SECTION], u32_in(&bytes, STATE)), (&[2, 0, 0, 0][..], 2));
-        let bytes = new_bytes(&model.bytes, &terms(0x54, Some(3), 4), TODAY).unwrap();
+        let bytes = new_bytes(&model.bytes, &terms(0x54, Some(3), 4), TODAY, MADE_ON).unwrap();
         assert_eq!((&bytes[WHOSE..=SECTION], u32_in(&bytes, STATE)), (&[1, 0, 1, 1][..], 0));
         let supporters = ObjectiveTerms { supporters: true, ..terms(0x54, Some(3), 4) };
         for bad in [supporters, terms(0x54, Some(9), 4), terms(0x01, None, 4), terms(0x96, None, 0)] {
-            assert!(matches!(new_bytes(&model.bytes, &bad, TODAY), Err(MoveError::BadRecord)), "{bad:?}");
+            assert!(matches!(new_bytes(&model.bytes, &bad, TODAY, MADE_ON), Err(MoveError::BadRecord)), "{bad:?}");
+        }
+    }
+
+    /// No day it was made on, where the game keeps it, and nothing left of the model's beside it.
+    #[test]
+    fn a_new_objective_has_no_day_it_was_made_on() {
+        let mut model = held(NO_TARGET, 0x69, 1, 21, [1, 0]);
+        put(&mut model.bytes, 0x2E, [0xCC; 6]);
+        for (made_on, after) in [(MADE_ON, [0, 0, 1, 0, 0x6C, 7]), (MADE_ON_MAC, [1, 0, 0x6C, 7, 0, 0])] {
+            let bytes = new_bytes(&model.bytes, &terms(0x96, None, 6), TODAY, made_on).unwrap();
+            assert_eq!((&bytes[KIND..=IMPORTANCE], &bytes[0x2E..0x34]), (&[0x96, 6][..], &after[..]));
         }
     }
 

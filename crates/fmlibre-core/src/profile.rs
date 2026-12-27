@@ -1488,6 +1488,8 @@ pub struct ClubRecordsLayout {
     pub team_record: u64,
     pub team_manager: u64,
     pub manager_vision: u64,
+    /// In an objective: the day the game made it (see `vision.rs`).
+    pub objective_made: u64,
 }
 
 impl ClubLayout {
@@ -2199,9 +2201,16 @@ mod tests {
         let competition = windows.competition.clone().expect("competitions");
         assert!(competition.row.is_some());
         assert_eq!(mac.competition, Some(competition));
-        // The tables of the game's database keep their lists 8 bytes later on the Mac.
-        let table = |l: &Layout| l.database.as_ref().expect("the database's tables").table_records;
-        assert_eq!(table(&mac), table(&windows) + 8);
+        // The tables of the game's database keep their lists 8 bytes later on the Mac, and the list of every affiliation
+        // of two clubs is 0xB8 further on from them.
+        let (w, m) = (windows.database.as_ref().expect("tables"), mac.database.as_ref().expect("tables"));
+        assert_eq!((m.table_records, m.affiliations), (w.table_records + 8, w.affiliations + 0xB8));
+        // A club's lists of records sit alike, and so does what its board has settled about the money. In an objective
+        // the day it was made on comes 2 bytes earlier on the Mac.
+        let (w, m) = (windows.club.records.as_ref().expect("lists"), mac.club.records.as_ref().expect("lists"));
+        assert_eq!(*m, ClubRecordsLayout { objective_made: w.objective_made - 2, ..w.clone() });
+        assert!(windows.club_finance.plans.is_some());
+        assert_eq!(mac.club_finance.plans, windows.club_finance.plans);
         assert_eq!(mac.player.identity() - mac.player.person_block, mac.staff.identity() - mac.staff.person_block);
         // What the game keeps of every person sits 0x30 earlier in his block, which starts with the UID and the names on
         // Windows and ends with them on the Mac. The records themselves, and the promises, are laid out alike.
