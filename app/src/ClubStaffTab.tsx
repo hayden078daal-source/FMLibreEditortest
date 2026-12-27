@@ -174,7 +174,7 @@ interface ClubStaffTabProps {
 
 /** The staff of the club, with Best staff, Release all staff, Move all staff and Mass edit above them. */
 export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
-  const { editable, onEdited, readOnlyNote } = useContext(EditorContext);
+  const { editable, findsStaff, onEdited, readOnlyNote } = useContext(EditorContext);
   const loaded = useClubStaff(club.uid, version);
   // Whether a write is under way, or done and waiting for the staff to be read again.
   const [busy, setBusy] = useState(false);
@@ -377,19 +377,21 @@ export function ClubStaffTab({ club, version, panel }: ClubStaffTabProps) {
 
           <div className="squad-actions">
             <div className="squad-buttons" role="group" aria-label={text.actionsLabel}>
-              <button
-                ref={bestButton}
-                type="button"
-                className="squad-action"
-                disabled={!editable}
-                aria-disabled={busy || undefined}
-                aria-busy={busy || undefined}
-                aria-haspopup="dialog"
-                data-tip={editable ? backroomText.buttonTitle : readOnlyNote}
-                onClick={() => !busy && setAsking("best")}
-              >
-                {backroomText.button}
-              </button>
+              {findsStaff && (
+                <button
+                  ref={bestButton}
+                  type="button"
+                  className="squad-action"
+                  disabled={!editable}
+                  aria-disabled={busy || undefined}
+                  aria-busy={busy || undefined}
+                  aria-haspopup="dialog"
+                  data-tip={editable ? backroomText.buttonTitle : readOnlyNote}
+                  onClick={() => !busy && setAsking("best")}
+                >
+                  {backroomText.button}
+                </button>
+              )}
               <button
                 ref={releaseButton}
                 type="button"

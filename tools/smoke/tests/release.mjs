@@ -173,7 +173,8 @@ async function throughTheApp(app, report, probe, coach, club) {
   const staffTab = `${VIS}(".club-staff-tab")`;
   await app.waitFor(`${staffTab}?.querySelector("table.club-staff-grid tbody tr")`, "the club's staff", 30000);
   const listed = await app.js(`${staffTab}.querySelectorAll("table.club-staff-grid tbody tr").length`);
-  const releaseAll = `${staffTab}.querySelector(".squad-buttons button")`;
+  const releaseAll = `[...${staffTab}.querySelectorAll(".squad-buttons button")]
+    .find((button) => button.textContent.startsWith("Release all"))`;
   const label = await app.js(`${releaseAll}.textContent`);
   const leaving = Number(label.match(/\((\d+)\)/)?.[1] ?? 0);
   report.check("the tab lists the staff, and Release all says how many it releases", listed > 0 && leaving > 0 && leaving <= listed, `${listed} listed, "${label}"`);

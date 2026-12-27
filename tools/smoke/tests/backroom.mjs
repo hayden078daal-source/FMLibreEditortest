@@ -2,7 +2,7 @@
 // many of each job as asked for and nobody twice, then the dialog of the club's Staff tab. With --writes: some of its
 // changes made from the dialog, each read back by the probe, and undone in one from the line under the buttons.
 import { SHOWN, VIS } from "../lib/app.mjs";
-import { topClubs } from "../lib/witness.mjs";
+import { humanClubs, topClubs } from "../lib/witness.mjs";
 
 export const name = "backroom";
 export const writes = false;
@@ -44,7 +44,30 @@ export async function run({ app, report, probe, writes }) {
     const others = await app.must("plan_backroom", { club: club.uid, request: { places, wages, employed: false, without: [first.uid] } });
     report.check("another plan leaves out who is not wanted", others.places.every(({ suggested }) => suggested?.uid !== first.uid), first.name);
   }
+  const managed = await humanClubs(app);
+  const richer = { places, wages: wages * 2, employed: true, without: [] };
+  const all = await app.must("plan_backroom", { club: club.uid, request: richer });
+  const hired = all.places.filter(({ suggested }) => suggested?.clubUid != null && suggested.clubUid !== club.uid);
+  report.check("with other clubs' staff too, some come from there, none from a club a human manager runs",
+    hired.length > 0 && hired.every(({ suggested }) => !managed.includes(suggested.clubUid)), `${hired.length} of other clubs`);
+  if (writes && hired.length > 0) await fromElsewhere({ app, report, probe, club, place: hired[0] });
   await dialog({ app, report, probe, writes, club });
+}
+
+/** One change of a plan with the staff of another club, through the command: refused for another wage, made for his. */
+async function fromElsewhere({ app, report, probe, club, place: { job, now, suggested } }) {
+  const change = { job, leaves: now?.uid ?? null, joins: suggested.uid, wage: suggested.wage };
+  const people = [now, suggested].filter((one) => one !== null);
+  const read = () => JSON.stringify(people.map(({ uid }) => probedClub(probe, uid)));
+  const was = read();
+  const wrong = await app.must("build_backroom", { club: club.uid, changes: [{ ...change, wage: change.wage + 1 }] });
+  report.check("one paid another wage by now than the plan has is refused, and who was to leave for him stays",
+    wrong.applied === 0 && wrong.failed[0]?.error.code === "move.moved" && read() === was, JSON.stringify(wrong.failed));
+  const made = await app.must("build_backroom", { club: club.uid, changes: [change] });
+  const joined = probedClub(probe, suggested.uid);
+  await app.must("undo_batch", { batch: made.batch });
+  report.check(`${suggested.name} of ${suggested.club} joins for the wage he has, and one undo puts all back`,
+    made.applied === people.length && made.failed.length === 0 && joined.includes(club.name.slice(0, 20)) && read() === was, joined);
 }
 
 async function dialog({ app, report, probe, writes, club }) {

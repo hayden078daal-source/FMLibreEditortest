@@ -5546,10 +5546,10 @@ fn best_staff(
     request.places.extend(places);
     let usual = started.elapsed();
     request.wages = i64::MAX;
-    let now = session.best_staff(club, staff.iter(), &request).wages_now;
+    let now = session.best_staff(club, &clubs, staff.iter(), &request).wages_now;
     request.wages = wages.unwrap_or(now + room.unwrap_or(0).max(0));
     let started = Instant::now();
-    let plan = session.best_staff(club, staff.iter(), &request);
+    let plan = session.best_staff(club, &clubs, staff.iter(), &request);
     println!(
         "{}: £{} a week now, room £{}, asked for up to £{}: £{} a week (places in {:.0} ms, the team in {:.0} ms)",
         club.name,

@@ -1511,7 +1511,7 @@ function staffDetails(member: StaffSummary): StaffDetails {
     person: personOf("staff", member, { players, staff, clubs }, GAME_DATE),
     coaching: {},
     suits: [],
-    style: styleOf(member.uid, member.isHuman),
+    style: member.isHuman ? null : styleOf(member.uid),
     managerTraits: member.isHuman ? managerTraitsOf(member.uid) : null,
     tendencies: member.isHuman ? [] : tendenciesOf(member.uid),
     knowledge: knowledgeOf(
@@ -2359,9 +2359,9 @@ function currentValues(entity: EditEntity, uid: number): FieldValues {
       case "preferred_job":
       case "formation":
       case "set_piece": {
-        const { style, isHuman } = person as StaffDetails;
+        const { style } = person as StaffDetails;
         // Like the real command: no value for what the game holds nothing in.
-        return style === null || (isHuman && group !== "preferred_job") ? undefined : readStyle(style, group, name);
+        return style === null ? undefined : readStyle(style, group, name);
       }
       case "manager":
         return (person as StaffDetails).managerTraits?.[name];
@@ -6935,6 +6935,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         arrangesProfitShare: true,
         arrangesClauses: true,
         registersSquads: true,
+        findsStaff: true,
         changesWindows: true,
         health: mockHealth(),
       };

@@ -553,7 +553,7 @@ function KnowledgeSection({
 
   // A nation is known by its men's football or its women's, whichever he knows of the others: once is enough.
   const known = new Set(knowledge.map((nation) => nation.uid));
-  const level = numberIn(typed, 0, MOST_KNOWLEDGE);
+  const level = numberIn(typed, 1, MOST_KNOWLEDGE);
   const add = () => {
     if (level !== null && added !== "" && !busy) {
       void write(async () => {
@@ -573,7 +573,7 @@ function KnowledgeSection({
               <Strength
                 label={staffStyleText.knowledgeOf(name)}
                 value={nation.level}
-                min={0}
+                min={1}
                 busy={busy}
                 name={() => (
                   <WithPicture inline picture={<NationFlag uid={nation.uid} />}>
@@ -613,7 +613,7 @@ function KnowledgeSection({
         <StrengthBox
           label={staffStyleText.newKnowledge}
           typed={typed}
-          min={0}
+          min={1}
           busy={busy}
           onType={setTyped}
           onEnter={add}
@@ -912,11 +912,14 @@ export function JobsGroup({
   entity,
   uid,
   person,
+  goalkeeper = false,
   preferred,
 }: {
   entity: PersonEntity;
   uid: number;
   person: PersonDetails;
+  /** Of a player: whether he keeps goal, and so would coach goalkeepers. */
+  goalkeeper?: boolean;
   /** The codes of the jobs a member of staff would like best and next best, 0 for none; left out for a player. */
   preferred?: number[];
 }) {
@@ -965,7 +968,12 @@ export function JobsGroup({
         <CoachingPlan
           uid={uid}
           person={person}
-          ready={licence === BEST_LICENCE && ["manager", "assistant", "coach"].every((job) => interests[job] === KEENEST)}
+          ready={
+            licence === BEST_LICENCE &&
+            ["manager", "assistant", "coach", ...(goalkeeper ? ["goalkeeping_coach"] : [])].every(
+              (job) => interests[job] === KEENEST,
+            )
+          }
         />
       )}
     </section>

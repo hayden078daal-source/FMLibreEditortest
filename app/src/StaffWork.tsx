@@ -98,6 +98,10 @@ export function StaffSkills({ details }: { details: StaffDetails }) {
   );
 }
 
+/** Whether there is something for the Tactics tab to hold: of a human manager the game has his traits alone. */
+export const showsWork = ({ isHuman, style, managerTraits, tendencies }: StaffDetails): boolean =>
+  isHuman ? managerTraits !== null : style !== null || tendencies !== null;
+
 /** What the Tactics tab holds: how he works, as the layout of this version of the game places it. */
 export function StylePanel({ details }: { details: StaffDetails }) {
   const { style, managerTraits, tendencies } = details;

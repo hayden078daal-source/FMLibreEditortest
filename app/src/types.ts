@@ -116,6 +116,8 @@ export interface ConnectionInfo {
   /** Whether the editor can register a club's players for its competitions, and give transfer windows other days. */
   registersSquads: boolean;
   changesWindows: boolean;
+  /** Whether it can look for the best staff a club can have (see `planBackroom`). */
+  findsStaff: boolean;
   /** What the checks the editor makes before it writes found on this game. */
   health: Health;
   /** Only from `connect`: what it froze again of what was frozen in this save before, when there was any. */
@@ -2320,7 +2322,6 @@ export interface MassPreview {
   left: LeftOutStep[];
 }
 
-/** From `apply_mass_edit`. */
 /** How many of a job a club looks for (see `BackroomRequest`): what it has or is usual, and the most it can ask for. */
 export interface BackroomJob {
   job: number;
@@ -2390,6 +2391,7 @@ export interface BackroomChange {
   wage: number | null;
 }
 
+/** From `apply_mass_edit`. */
 export interface MassReport {
   /** The batch the changes are logged under; `undo_batch` undoes them together. */
   batch: number;
