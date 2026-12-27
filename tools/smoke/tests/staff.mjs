@@ -1,14 +1,14 @@
-// A member of staff kept from retiring, and undone. Moving a member of staff to a club whose department is full, as most are once a save is loaded: the app grows the
-// department's list, the probe reads him at the new club, and the undo puts him back. A new job in another department
-// of his club, the same way. Then the jobs the editor gives since issue #120: a doctor (whose contract the game keeps
-// as a basic one, with no dates) moved, a coach moved as a head performance analyst, a director of football moved to a
-// club that has none and refused at one that has one, and a member of staff with no club signed as a coach under a
-// contract taken from the game's own pool (skipped while the pool has no free slot, right after a load), then again
-// through his profile's Transfer dialog on a wage of the test's own. Then a manager: refused at a club that has one and
-// at the human manager's, moved to a club whose leagues are played and whose senior team has none (his old club's
-// place left empty), given an assistant's job at his club, and a member of staff with no club signed as one.
+// A member of staff kept from retiring, and undone. Moving a member of staff to a club whose department is full, as most
+// are once a save is loaded: the app grows the department's list, the probe reads him at the new club, and the undo puts
+// him back. A new job in another department of his club, the same way. Then the jobs the editor gives since issue #120:
+// a doctor (whose contract the game keeps as a basic one, with no dates) moved, a coach moved as a head performance
+// analyst, a director of football moved to a club that has none and refused at one that has one, and a member of staff
+// with no club signed as a coach under a contract the app makes, then again through his profile's Transfer dialog on a
+// wage of the test's own. Then a manager: refused at a club that has one and at the human manager's, moved to a club
+// whose leagues are played and whose senior team has none (his old club's place left empty), given an assistant's job at
+// his club, and a member of staff with no club signed as one.
 import { SHOWN, VIS, sleep } from "../lib/app.mjs";
-import { humanClubs, topClubs } from "../lib/witness.mjs";
+import { contractPool, humanClubs, poolGaveOne, topClubs } from "../lib/witness.mjs";
 
 export const name = "staff";
 export const writes = true;
@@ -230,13 +230,6 @@ function probedContract(probe, id) {
   return probe.run(["staff-member", id]).match(/^\s+contract\s+(.*)$/m)?.[1]?.trim() ?? "";
 }
 
-/** The game's pool of contracts as the probe reads it: how many slots are free and used. */
-function contractPool(probe) {
-  const line = probe.run(["pools"]).split(/\r?\n/).find((l) => l.includes("FULL_CONTRACT"));
-  const match = line?.match(/(\d+) free\s+(\d+) used/);
-  return match ? { free: Number(match[1]), used: Number(match[2]) } : null;
-}
-
 /** A date stored as a number like 20280630, as the probe prints it. */
 const iso = (number) => `${String(number).slice(0, 4)}-${String(number).slice(4, 6)}-${String(number).slice(6, 8)}`;
 
@@ -252,10 +245,6 @@ async function signing(app, report, probe, clubs) {
   const refused = await app.invoke("plan_staff_move", { uid: member.uid, club: to.uid });
   report.check("asks for the job of one with no club", !refused.ok && refused.error.code === "staff.noJob", refused.ok ? "offered" : refused.error.code);
   const plan = await app.invoke("plan_staff_move", { uid: member.uid, club: to.uid, job: COACH, terms: {} });
-  if (!plan.ok && plan.error.code === "sign.poolFull") {
-    report.skip("signs a member of staff who has no club", "the game has no free contract slot yet: continue a day in the game");
-    return;
-  }
   report.check("offers the signing, with the contract made", plan.ok && plan.value.staffContract != null, plan.ok ? JSON.stringify(plan.value.staffContract) : plan.error.code);
   if (!plan.ok) return;
   report.note(`signing: ${member.name} (${member.uid}) → ${to.name} as a coach`);
@@ -271,7 +260,7 @@ async function signing(app, report, probe, clubs) {
     contract,
   );
   const taken = contractPool(probe);
-  report.check("in a slot of the game's pool of contracts", pool && taken && taken.free === pool.free - 1 && taken.used === pool.used + 1, `${JSON.stringify(pool)} → ${JSON.stringify(taken)}`);
+  report.check("where the game has room for it", poolGaveOne(pool, taken), `${JSON.stringify(pool)} → ${JSON.stringify(taken)}`);
   await app.must("undo_change", { id: signed.id });
   const back = probedClub(probe, member.uid);
   report.check("and the undo leaves him with no club again", / - /.test(` ${back} `) || !back.includes(to.name.slice(0, 20)), back);
@@ -434,10 +423,6 @@ async function manager(app, report, probe, human, clubs, jobs) {
     return;
   }
   const plan = await app.invoke("plan_staff_move", { uid: free.uid, club: vacant.uid, job: MANAGER, terms: {} });
-  if (!plan.ok && plan.error.code === "sign.poolFull") {
-    report.skip("signs a manager who has no club", "the game has no free contract slot yet: continue a day in the game");
-    return;
-  }
   report.check("offers the signing of a manager", plan.ok, plan.ok ? JSON.stringify(plan.value.staffContract) : plan.error.code);
   if (!plan.ok) return;
   const pool = contractPool(probe);

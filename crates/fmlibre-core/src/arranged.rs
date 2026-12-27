@@ -49,6 +49,7 @@ use fmlibre_mem::is_user_pointer;
 use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::edit::Kind;
+use crate::object_pool::Placement;
 use crate::payment::{TransferClauses, check_clauses, profit_place, share_place};
 use crate::players::{PlayerSummary, person_shift};
 use crate::profile::{ContractLayout, LoanOfferLayout, LoanTermsLayout, TransfersLayout};
@@ -140,15 +141,6 @@ pub(crate) const UNSET_DATE: [u8; 4] = [0x01, 0x00, 0x6C, 0x07];
 
 /// The room a list the editor makes has, in elements, and how a full one grows: by half again, as the game's do.
 const NEW_LIST_ROOM: u64 = 4;
-
-/// Where an object of an arranged transfer goes: the first free slot of the game's pool of them, taken as the game takes
-/// one, or, when the pool has none free, a block of the game's heap taken as the transfer is written, which the pool
-/// takes as its own once the game lets go of it.
-#[derive(Debug, Clone)]
-enum Placement {
-    Slot { slot: u64, was: Vec<u8>, pool: Patch },
-    Heap,
-}
 
 /// The vtables of the game's offers of a transfer and of a loan, which the model of an offer the editor makes must have.
 #[derive(Debug, Clone, Default)]
@@ -1079,21 +1071,6 @@ impl Session {
     /// One of the manager's lists of pointers, when it checks out.
     pub(crate) fn manager_list(&self, header: u64) -> Result<PointerList, MoveError> {
         PointerList::read_up_to(&self.process, header, MOST_OFFERS)?.ok_or(MoveError::NoTransfers)
-    }
-
-    /// Where an object of `size` bytes of the class `model` is one of goes (see [`Placement`]). The model may be in no
-    /// pool: one the editor put in a block of the heap when its pool was full, as the offer of a transfer it arranged
-    /// before, which can be the best model, or the contract a player has once the game has made such a move.
-    fn placement(&self, model: u64, size: u64, pools: &crate::profile::PoolLayout) -> Result<Placement, MoveError> {
-        let pool = match self.pool_holding(model, size) {
-            Err(MoveError::NoPool) => self.pool_of_class(model, size)?,
-            found => found?,
-        };
-        match pool.take(&self.process, pools) {
-            Ok(taken) => Ok(Placement::Slot { slot: taken.slot, was: taken.was, pool: taken.pool }),
-            Err(MoveError::PoolFull) => Ok(Placement::Heap),
-            Err(err) => Err(err),
-        }
     }
 
     /// The writes that place `bytes` where `placement` says, and where that is: a block of the game's heap is taken
