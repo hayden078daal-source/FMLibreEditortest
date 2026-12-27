@@ -253,6 +253,8 @@ pub struct Session {
     pub(crate) tables_found: Mutex<HashMap<&'static str, crate::tables::TablePlace>>,
     /// The game's transfer manager, once looked for (see `arranged.rs`).
     pub(crate) transfer_manager: Mutex<crate::arranged::TransferManager>,
+    /// The loaded save's file, once found (see `save_file.rs`).
+    pub(crate) save_file: Mutex<Option<crate::save_file::KeptFile>>,
     /// The vtables of the game's transfer offers and loan offers, found by their class names the first time they are
     /// needed (see `arranged.rs`).
     pub(crate) offer_classes: OnceLock<crate::arranged::OfferClasses>,
@@ -333,6 +335,7 @@ impl Session {
             runtime: OnceLock::new(),
             tables_found: Mutex::default(),
             transfer_manager: Mutex::default(),
+            save_file: Mutex::default(),
             offer_classes: OnceLock::new(),
             affiliations_at: OnceLock::new(),
             rule_kinds: OnceLock::new(),
@@ -812,6 +815,7 @@ impl Session {
             runtime: OnceLock::new(),
             tables_found: Mutex::default(),
             transfer_manager: Mutex::default(),
+            save_file: Mutex::default(),
             offer_classes: OnceLock::new(),
             affiliations_at: OnceLock::new(),
             rule_kinds: OnceLock::new(),

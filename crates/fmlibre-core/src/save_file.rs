@@ -57,6 +57,54 @@ impl SaveFile {
         let folder = self.path[..folder_len].replace('\\', "/");
         format!("{folder}{}", self.name).to_lowercase()
     }
+
+    /// Whether it is in the folder the game keeps the saves on the computer in (`.../Football Manager 27/games`), and
+    /// so not the copy it makes elsewhere of one in the cloud.
+    fn is_on_computer(&self) -> bool {
+        let path = self.path.to_lowercase();
+        let mut folders = path.rsplit(['/', '\\']).skip(1);
+        folders.next() == Some("games") && folders.next().is_some_and(|folder| folder.starts_with("football manager"))
+    }
+}
+
+/// The loaded save's file as last found, kept with where its path was, so that it need not be looked for again while
+/// nothing has changed.
+#[derive(Debug, Clone)]
+pub(crate) struct KeptFile {
+    file: SaveFile,
+    /// The strings that are its path, or that of another copy of the save: where the count of holders of each is, its
+    /// length and the text after it.
+    strings: Vec<(u64, String)>,
+    /// How many saves the game had loaded then.
+    loads: u64,
+}
+
+impl KeptFile {
+    /// `file`, told by the paths `found`, with `loads` saves loaded by the game. Only for a save on the computer: the
+    /// path of the copy of one in the cloud stays held after the game has gone on to another save, so that it is there
+    /// tells nothing.
+    fn of(file: &SaveFile, found: Vec<(u64, String)>, loads: u64) -> Option<Self> {
+        let is_its = |path: &str| SaveFile::of(path).is_some_and(|other| other.key() == file.key());
+        let strings = found.into_iter().filter(|(_, path)| is_its(path)).collect();
+        file.is_on_computer().then(|| Self { file: file.clone(), strings, loads })
+    }
+
+    /// Whether it is still the file of the `loaded` save, the game having loaded `loads` saves by now: none since, the
+    /// loaded one's name still that of the file, and every string, as `read` from its place, still held and the same.
+    /// Saving the game elsewhere under the same name changes the game's settings, and so one of the strings.
+    fn stands(
+        &self,
+        loaded: Option<&LoadedSave>,
+        loads: Option<u64>,
+        read: impl Fn(u64, usize) -> Option<Vec<u8>>,
+    ) -> bool {
+        let named = matches!(loaded, Some(LoadedSave::Named(name)) if is_name_of(name, &self.file));
+        let held = |(at, path): &(u64, String)| {
+            // The holders, the length, the text and its zero.
+            read(*at, 4 + 4 + path.len() + 1).is_some_and(|bytes| paths_in(&bytes, 0) == [(0, path.clone())])
+        };
+        loads == Some(self.loads) && named && self.strings.iter().all(held)
+    }
 }
 
 /// What the game's save system says of the save the game has loaded (see [`crate::profile::SaveSystemLayout`]).
@@ -86,15 +134,29 @@ fn without_copy_marks(stem: &str) -> &str {
 
 impl Session {
     /// The file the game has its save in; none for a new game not saved yet, and where the game holds no path of the
-    /// loaded save, or more than one that could be its. One pass over the game's memory, about half a second. Only
-    /// reads memory.
+    /// loaded save, or more than one that could be its. One pass over the game's memory, about half a second, unless
+    /// what the last one found still stands (see [`KeptFile`]). Only reads memory.
     pub fn save_file(&self) -> Option<SaveFile> {
+        // Counted before anything else is read: a save loaded meanwhile has the path looked for again the next time.
+        let loads = self.loads();
         let loaded = self.loaded_save();
         if loaded == Some(LoadedSave::NotSaved) {
             return None;
         }
-        let found = rtti::scan_heap(&self.process, &self.plugin, LONGEST + 8, |_, bytes, lead| paths_in(bytes, lead));
-        file_of(loaded.as_ref(), found.ok()?.iter().filter_map(|path| SaveFile::of(path)))
+        let mut kept = self.save_file.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(kept) = &*kept
+            && kept.stands(loaded.as_ref(), loads, |at, size| self.process.read_bytes(at, size).ok())
+        {
+            return Some(kept.file.clone());
+        }
+        *kept = None;
+        let found = rtti::scan_heap(&self.process, &self.plugin, LONGEST + 8, |base, bytes, lead| {
+            paths_in(bytes, lead).into_iter().map(|(at, path)| (base + at as u64, path)).collect()
+        });
+        let found = found.ok()?;
+        let file = file_of(loaded.as_ref(), found.iter().filter_map(|(_, path)| SaveFile::of(path)))?;
+        *kept = loads.and_then(|loads| KeptFile::of(&file, found, loads));
+        Some(file)
     }
 
     /// What the game's save system says of the save the game has loaded; `None` where the layout does not place it, the
@@ -120,13 +182,15 @@ impl Session {
 /// of the save the name and the path are of. Where the game does not say which save it has loaded, the only one.
 fn file_of(loaded: Option<&LoadedSave>, files: impl Iterator<Item = SaveFile>) -> Option<SaveFile> {
     match loaded {
-        Some(LoadedSave::Named(name)) => {
-            let name = without_copy_marks(name).to_lowercase();
-            one_file(files.filter(|file| file.name.to_lowercase() == name))
-        }
+        Some(LoadedSave::Named(name)) => one_file(files.filter(|file| is_name_of(name, file))),
         Some(LoadedSave::NotSaved) => None,
         None => one_file(files),
     }
+}
+
+/// Whether the save the game calls `name` can be the one in `file`, whichever copy of the save each is of.
+fn is_name_of(name: &str, file: &SaveFile) -> bool {
+    file.name.to_lowercase() == without_copy_marks(name).to_lowercase()
 }
 
 /// The one save `files` are of; none when there is none, or they are of more than one.
@@ -144,9 +208,9 @@ fn one_file(files: impl Iterator<Item = SaveFile>) -> Option<SaveFile> {
 }
 
 /// The paths of save files among the game's strings in `bytes`: text that ends in `.fm` and a zero, with its length
-/// just before it and, before that, a count of holders that is one. A string whose ending is all within the first
-/// `lead` bytes is left to the stretch of memory before this one.
-fn paths_in(bytes: &[u8], lead: usize) -> Vec<String> {
+/// just before it and, before that, a count of holders that is one. Each with where that count is in `bytes`. A string
+/// whose ending is all within the first `lead` bytes is left to the stretch of memory before this one.
+fn paths_in(bytes: &[u8], lead: usize) -> Vec<(usize, String)> {
     let mut paths = Vec::new();
     for at in memmem::find_iter(bytes, ENDING).filter(|at| at + ENDING.len() > lead) {
         let end = at + ENDING.len() - 1;
@@ -167,7 +231,7 @@ fn paths_in(bytes: &[u8], lead: usize) -> Vec<String> {
         if let Ok(path) = std::str::from_utf8(&bytes[start..end])
             && path.contains(['/', '\\'])
         {
-            paths.push(path.to_owned());
+            paths.push((start - 8, path.to_owned()));
         }
     }
     paths
@@ -199,6 +263,7 @@ mod tests {
     fn a_save_path_is_found_among_other_text() {
         let mut memory = b"...the end of other text.fm\0 and more, database_record_sends\0\0fm\0".to_vec();
         memory.extend(string("Ignore any teams in relegation playoff place", 1));
+        let at = memory.len() + 8;
         memory.extend(string(PATH, 3));
         memory.extend(string("Sagawa Tokyo", 1));
         // A string nobody holds any more, and one whose length is not its own.
@@ -206,7 +271,7 @@ mod tests {
         let mut wrong = string("C:/games/Cut short.fm", 1);
         wrong[12] += 1;
         memory.extend(wrong);
-        assert_eq!(paths_in(&memory, 0), [PATH]);
+        assert_eq!(paths_in(&memory, 0), [(at, PATH.to_owned())]);
         // A stretch of memory that begins after the string leaves it to the one before.
         assert!(paths_in(&memory, memory.len()).is_empty());
     }
@@ -230,6 +295,67 @@ mod tests {
         assert_eq!(SaveFile::of("C:/games/Wolves (v2 squad).fm").expect("a save file").name, "Wolves (v2 squad)");
         assert_eq!(SaveFile::of("C:/games/notes.txt"), None);
         assert_eq!(SaveFile::of("C:/games/.fm"), None);
+    }
+
+    #[test]
+    fn a_file_found_before_stands_while_the_game_has_the_same_save() {
+        const COPY: &str =
+            "C:\\Users\\someone\\Documents/Sports Interactive/Football Manager 27/games/Lisbon - year 3 (v02).fm";
+        let named = |name: &str| Some(LoadedSave::Named(name.to_owned()));
+        let file = SaveFile::of(PATH).expect("a save file");
+        // Its path twice, that of a copy of it, and another save's.
+        let paths = [(0x1000, PATH), (0x2000, PATH), (0x3000, COPY), (0x4000, "C:/games/Another.fm")];
+        let found = paths.map(|(at, path)| (at, path.to_owned())).to_vec();
+        let kept = KeptFile::of(&file, found.clone(), 4).expect("a save on the computer");
+        assert_eq!(kept.strings, found[..3]);
+        // What memory holds at each place, from the count of holders on, but `text` held by `holders` at `changed`.
+        let memory = |changed: u64, text: &str, holders: u32| {
+            let place = |(at, path)| if at == changed { (at, string(text, holders)) } else { (at, string(path, 1)) };
+            let places = paths.map(place);
+            move |at: u64, size: usize| {
+                let mut bytes = places.iter().find(|place| place.0 == at)?.1[8..].to_vec();
+                bytes.resize(size, 0);
+                Some(bytes)
+            }
+        };
+        let stands = |loaded: Option<LoadedSave>, loads| kept.stands(loaded.as_ref(), loads, memory(0, "", 0));
+        assert!(stands(named("Lisbon - year 3"), Some(4)));
+        // Whichever copy of the save the game says it has, as when the path was looked for.
+        assert!(stands(named("lisbon - year 3 (v02)"), Some(4)));
+        // A save loaded since, or a count of them that cannot be read; another save, a new game, or none the game says.
+        assert!(!stands(named("Lisbon - year 3"), Some(5)));
+        assert!(!stands(named("Lisbon - year 3"), None));
+        assert!(!stands(named("Lisbon - year 4"), Some(4)));
+        assert!(!stands(Some(LoadedSave::NotSaved), Some(4)));
+        assert!(!stands(None, Some(4)));
+        let with = |at, text: &str, holders| {
+            kept.stands(named("Lisbon - year 3").as_ref(), Some(4), memory(at, text, holders))
+        };
+        // Another save's path is no matter. Of its own none may be let go of, or be another text: one as long, one that
+        // only begins as it did, or none at all, the memory given to something else or back to Windows.
+        assert!(with(0x4000, "C:/games/Another.fm", 0));
+        assert!(with(0x2000, PATH, 7));
+        for at in [0x1000, 0x2000] {
+            assert!(!with(at, PATH, 0));
+            assert!(!with(at, &PATH.replace("year 3", "year 4"), 3));
+            assert!(!with(at, &PATH.replace(" - year 3", ""), 3));
+            assert!(!with(at, "", 0));
+        }
+        assert!(!with(0x3000, PATH, 1));
+        assert!(!kept.stands(named("Lisbon - year 3").as_ref(), Some(4), |_, _| None));
+        // One in the game's own folder of saves is kept, on the Mac too. Anywhere else it may be the copy of one in the
+        // cloud, whose path stays held after the game has gone on to another save.
+        let is_kept = |path: &str| {
+            let file = SaveFile::of(path).expect("a save file");
+            KeptFile::of(&file, vec![(0x5000, path.to_owned())], 4).is_some()
+        };
+        assert!(is_kept(COPY));
+        assert!(is_kept(
+            "/Users/someone/Library/Application Support/Sports Interactive/Football Manager 27/games/Lisbon.fm"
+        ));
+        assert!(!is_kept("C:/Users/someone/AppData/Local/Sports Interactive/Football Manager 27/Temporary/Lisbon.fm"));
+        assert!(!is_kept("C:/Steam/userdata/1/2/remote/games/Lisbon.fm"));
+        assert!(!is_kept("C:/games/Lisbon.fm"));
     }
 
     #[test]

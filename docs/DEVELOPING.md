@@ -70,6 +70,12 @@ Before every write it checks five things:
 
 If any check fails, nothing changes.
 
+Where nothing the editor reads leads to an object, as for the game's matches or its transfer manager, it goes over all
+the memory the game has taken and finds the object by its class (`rtti::scan_heap`). Windows gives a process memory for
+a page it took only once the page is touched, and the editor reading it counts: the first such pass took the game from
+2.4 GB in memory to 3.4 GB. So the pass leaves out the pages never touched, which hold nothing
+(`fmlibre_mem::touched`).
+
 ### When the game loads a save
 
 The editor reads the game's lists when it connects, and again when the data is reloaded, and writes to the objects
