@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fmlibre_core::{
     Arranged, ArrangedPlan, Bonus, BonusFor, BuyBack, Change, Entity, Feat, FmDate, Instalments, LoanDeal, MoveChange,
-    MoveError, MoveTerms, NewContract, PendingChange, PendingChanged, PendingKind, PendingMove, TransferClauses,
-    TransferDeal,
+    MoveError, MoveTerms, NOT_FOR_SALE, NewContract, PendingChange, PendingChanged, PendingKind, PendingMove,
+    TransferClauses, TransferDeal,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -372,19 +372,23 @@ enum ManyFee {
     Same {
         amount: i64,
     },
-    /// So many percent of each one's transfer value; nothing for one whose value the game does not say.
+    /// So many percent of each one's transfer value.
     Value {
         percent: u32,
     },
 }
 
 impl ManyFee {
-    /// What a player of the value `value` costs.
-    fn of(self, value: Option<i32>) -> i64 {
+    /// What a player of the value `value` costs; none for a share of a value the game does not say, or that is no
+    /// amount, as for one who is not for sale.
+    fn of(self, value: Option<i32>) -> Option<i64> {
         match self {
-            ManyFee::None => 0,
-            ManyFee::Same { amount } => amount,
-            ManyFee::Value { percent } => i64::from(value.unwrap_or(0).max(0)) * i64::from(percent) / 100,
+            ManyFee::None => Some(0),
+            ManyFee::Same { amount } => Some(amount),
+            ManyFee::Value { percent } => {
+                let known = value.filter(|&value| value >= 0 && value != NOT_FOR_SALE)?;
+                Some(i64::from(known) * i64::from(percent) / 100)
+            }
         }
     }
 }
@@ -467,12 +471,13 @@ impl Connection {
         Ok(self.session.plan_arranged_loan(player, to, deal, &self.human_clubs)?)
     }
 
-    /// Refuses moving any of the players `uids` while a transfer this connection arranged for him waits for its day:
-    /// the game makes it on that day from the club he is at, so he stays there until then, or until it is undone or
-    /// called off.
+    /// Refuses moving any of the players `uids` while a move agreed for him waits for its day, the game's own or one
+    /// the editor arranged: the game makes it on that day from the club he is at, so he stays there until then, or
+    /// until it is undone or called off. Where the game's list of them cannot be read, those this connection arranged
+    /// count.
     pub(crate) fn refuse_while_arranged(&self, uids: &[u32]) -> Result<(), Failure> {
         let today = self.session.game_date().map(FmDate::to_number);
-        let waits = |uid: u32| {
+        let arranged_here = |uid: u32| {
             let standing = self.log.iter().rev().filter(|logged| {
                 !logged.earlier
                     && logged.undone_at.is_none()
@@ -484,6 +489,10 @@ impl Connection {
             last.filter(|moved| moved.revised != Some(Revised::CalledOff))
                 .and_then(|moved| moved.arranged)
                 .is_some_and(|day| today.is_none_or(|today| today < day))
+        };
+        let waits = |uid: u32| {
+            let due = self.players.get(uid).map(|player| self.session.has_move_due(player));
+            due.and_then(Result::ok).unwrap_or_else(|| arranged_here(uid))
         };
         if uids.iter().any(|&uid| waits(uid)) { Err(MoveError::DealUnderWay.into()) } else { Ok(()) }
     }
@@ -606,7 +615,10 @@ impl Connection {
             return (0, Err(not_found(Entity::Player, uid)));
         };
         // A free agent signed costs nothing.
-        let fee = if player.club_uid.is_some() { how.fee.of(player.transfer_value) } else { 0 };
+        let fee = if player.club_uid.is_some() { how.fee.of(player.transfer_value) } else { Some(0) };
+        let Some(fee) = fee else {
+            return (0, Err(Failure::new("move.noValue", "The game gives this player no transfer value.")));
+        };
         let planned = if how.arranged {
             self.plan_arranged(uid, club, TransferRequest { fee, day: how.day, ..TransferRequest::default() }).map(Some)
         } else {
@@ -703,7 +715,7 @@ pub(crate) async fn plan_arranged_loan(
             from: connection.named_club(plan.from_club),
             to: connection.named_club(plan.to_club),
             move_day: plan.move_day.to_number(),
-            until: loan.until,
+            until: plan.loan.map_or(loan.until, |planned| planned.until),
             wage: plan.terms.wage,
             wage_share: loan.wage_share,
             monthly_fee: loan.monthly_fee,
@@ -944,10 +956,10 @@ mod tests {
     #[test]
     fn what_a_player_costs_in_a_move_of_several() {
         let value = ManyFee::Value { percent: 150 };
-        assert_eq!(value.of(Some(10_000_001)), 15_000_001);
+        assert_eq!(value.of(Some(10_000_001)), Some(15_000_001));
         // Not for sale, or a value the game does not say.
-        assert_eq!((value.of(Some(-1)), value.of(None)), (0, 0));
-        assert_eq!((ManyFee::None.of(Some(5)), ManyFee::Same { amount: 7 }.of(None)), (0, 7));
+        assert_eq!([Some(NOT_FOR_SALE), Some(-1), None].map(|of| value.of(of)), [None; 3]);
+        assert_eq!((ManyFee::None.of(Some(5)), ManyFee::Same { amount: 7 }.of(None)), (Some(0), Some(7)));
     }
 
     #[test]

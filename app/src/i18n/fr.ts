@@ -312,6 +312,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Il n'y a plus de place pour un modèle. Supprimez-en un d'abord.",
   "template.taken": (p) => `Un modèle nommé ${p.name} existe déjà.`,
   "template.notOne": () => "Ceci n'est pas un modèle de FMLibreEditor.",
+  "template.unknownPart": (p) => `Cette version ne connaît pas « ${p.part} » dans le modèle. Il vient peut-être d'une version plus récente.`,
   "template.step": (p) => `Le changement ${p.number} du modèle est illisible.`,
   "template.condition": (p) =>
     `La condition sur ${p.field === "age" ? "l'âge" : quoted(p.field)} demande un minimum ou un maximum, le plus petit d'abord.`,
@@ -321,6 +322,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Les limites doivent être dans l'ordre et entre ${p.min} et ${p.max}.`,
   "freezer.until": () => `Ce jour est déjà passé.`,
+  "freezer.held": (p) => `Des limites de gel tiennent ${field(p.field)}. Retire-les avant d'annuler ceci.`,
   "team.noTactics": () =>
     "L'éditeur ne peut pas lire à quel point cette équipe connaît sa tactique\u00a0: cette version du jeu n'a pas " +
     "été vérifiée pour cela, ou l'équipe ne joue pas une tactique que vous choisissez.",
@@ -382,7 +384,7 @@ const errors: ErrorTexts = {
     "Le jeu n'a plus de place pour un autre contrat tant qu'il n'en crée pas un lui-même, comme il le fait au fil des " +
     "jours\u00a0: avancez d'un jour dans le jeu, puis réessayez.",
   "arrange.unknown": () => "L'éditeur ne trouve pas où le jeu garde ses transferts dans cette version du jeu.",
-  "arrange.underWay": () => "Le joueur a déjà un déplacement convenu, ou une offre qui n'a pas encore de réponse.",
+  "arrange.underWay": () => "Le joueur a déjà un déplacement convenu, ou une offre qui n'a pas encore de réponse. Un transfert convenu s'annule dans «\u00a0Futurs transferts\u00a0».",
   "arrange.noMemory": () =>
     "L'éditeur n'a pas pu réserver de mémoire dans le jeu pour cela\u00a0: le système ne l'a pas laissé exécuter pour " +
     "lui les fonctions propres au jeu.",
@@ -397,6 +399,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Le transfert peut avoir lieu au plus tôt le ${dayText(p.earliest)}.`
       : `Le transfert doit avoir lieu entre le ${dayText(p.earliest)} et le ${dayText(p.latest)}\u00a0: après aujourd'hui, et tant qu'il est sous contrat avec le club qu'il quitte.`,
+  "arrange.dayOver": (p) => `Son jour, le ${dayText(p.day)}, est passé\u00a0: convenez à nouveau du déplacement.`,
+  "move.noValue": () => "Le jeu ne lui donne pas de valeur\u00a0: choisissez plutôt le même montant pour chacun.",
   "arrange.notPending": () => "Ce transfert n'attend plus son jour\u00a0: le jeu l'a effectué, ou il a été annulé.",
   "arrange.clauseLayout": () =>
     "Cette version du jeu ne gère pas les versements, les primes, le prix de retour ni la contribution au salaire.",
@@ -4427,6 +4431,7 @@ export const fr: Strings = {
     buildMenu: "Composer un joueur…",
     buildTitle: "Composer un joueur",
     buildNote: "De nouveaux attributs selon le poste, le rôle, le niveau et le type de joueur",
+    others: (count) => `Autres valeurs modifiées (${format(count)})`,
     buildIntro: "Répartit de nouveaux attributs comme chez les joueurs du jeu à ce poste.",
     written: (count: number) => `${format(count)} valeur${plural(count) ? "s écrites" : " écrite"}`,
     search: "Joueur à copier",

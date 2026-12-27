@@ -141,6 +141,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Tidak ada ruang untuk templat lagi. Hapus satu dulu.",
   "template.taken": (p) => `Sudah ada templat bernama ${p.name}.`,
   "template.notOne": () => "Ini bukan templat FMLibreEditor.",
+  "template.unknownPart": (p) => `Versi ini tidak mengenal “${p.part}” dalam templat. Mungkin berasal dari versi yang lebih baru.`,
   "template.step": (p) => `Perubahan ${p.number} pada templat tidak bisa dibaca.`,
   "template.condition": (p) =>
     `Syarat ${p.field === "age" ? "Usia" : field(p.field)} perlu nilai minimal atau maksimal, yang terkecil lebih dulu.`,
@@ -150,6 +151,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Batas harus berurutan dan antara ${p.min} dan ${p.max}.`,
   "freezer.until": () => `Hari itu sudah lewat.`,
+  "freezer.held": (p) => `Batas pembekuan menahan ${field(p.field)}. Lepas dulu sebelum mengurungkan ini.`,
   "team.noTactics": () =>
     "Editor tidak dapat membaca seberapa baik tim ini memahami taktiknya: versi game ini belum diperiksa untuk itu, " +
     "atau tim tidak memainkan taktik yang Anda pilih.",
@@ -191,7 +193,7 @@ const errors: ErrorTexts = {
   "sign.poolFull": () =>
     "Game tidak punya tempat untuk kontrak lain; tempat akan terbuka saat game membuat kontraknya sendiri seiring berjalannya hari. Lanjutkan satu hari di game lalu coba lagi.",
   "arrange.unknown": () => "Editor tidak menemukan tempat game menyimpan transfernya di versi game ini.",
-  "arrange.underWay": () => "Pemain sudah punya perpindahan yang disepakati, atau tawaran yang belum dijawab.",
+  "arrange.underWay": () => "Pemain sudah punya perpindahan yang disepakati, atau tawaran yang belum dijawab. Yang sudah disepakati bisa dibatalkan di “Transfer mendatang”.",
   "arrange.noMemory": () =>
     "Editor tidak bisa mengambil memori di game untuk ini: sistem tidak mengizinkannya menjalankan fungsi game " +
     "sendiri untuknya.",
@@ -204,6 +206,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Transfer paling cepat bisa pada ${dayText(p.earliest)}.`
       : `Transfer harus di antara ${dayText(p.earliest)} dan ${dayText(p.latest)}: setelah hari ini, dan selama ia masih terikat kontrak dengan klub yang ditinggalkan.`,
+  "arrange.dayOver": (p) => `Harinya, ${dayText(p.day)}, sudah lewat: atur lagi perpindahan ini.`,
+  "move.noValue": () => "Game tidak memberinya nilai transfer: pilih biaya yang sama untuk setiap pemain.",
   "arrange.notPending": () => "Transfer ini tidak lagi menunggu harinya: game sudah melakukannya, atau dibatalkan.",
   "arrange.clauseLayout": () => "Versi game ini tidak mendukung cicilan, bonus, harga buy back, atau kontribusi gaji.",
   "arrange.buyBackDays": (p) =>
@@ -4154,6 +4158,7 @@ export const id: Strings = {
     buildMenu: "Rancang pemain…",
     buildTitle: "Rancang pemain",
     buildNote: "Atribut baru sesuai posisi, peran, kemampuan, dan tipe pemain",
+    others: (count) => `Nilai lain yang berubah (${format(count)})`,
     buildIntro: "Membagi atribut baru seperti pada pemain asli game di posisi itu.",
     written: (count: number) => `${format(count)} nilai ditulis`,
     search: "Pemain yang disalin",

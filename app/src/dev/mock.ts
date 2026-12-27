@@ -4713,6 +4713,9 @@ const ageOf = (entity: Entity, uid: number): number | null =>
       ? (staff.find((p) => p.uid === uid)?.age ?? null)
       : null;
 
+/** Whether nobody has set the value `old` of `field`: its blank, or a date of 0. */
+const isUnset = (field: EditField, old: number) => old === field.blank || (field.kind === "date" && old === 0);
+
 /** What a change makes of `old`, stored; or why there is nothing for this one. */
 function changed(field: EditField, change: TemplateChange, old: number, age: number | null): number | string {
   const clamp = (value: number) => Math.min(field.max, Math.max(field.min, value));
@@ -4757,7 +4760,30 @@ function changed(field: EditField, change: TemplateChange, old: number, age: num
   return numberFromDate(date);
 }
 
-/** A template worked out for one: its conditions first, then its steps, a later one for a field taking its place. */
+/** Keeps the current ability a template would write at or under the potential, as the real command does. */
+function orderAbilities(out: WorkedOut, values: Record<string, number>) {
+  const row = (key: string) => out.rows.find((planned) => planned.field === key);
+  const [abilityRow, potentialRow] = [row("current_ability"), row("potential_ability")];
+  const [ability, potential] = [values.current_ability, values.potential_ability];
+  if (ability === undefined || potential === undefined || ability > potential) {
+    return;
+  }
+  const [nowAbility, nowPotential] = [abilityRow?.new ?? ability, potentialRow?.new ?? potential];
+  if (nowAbility <= nowPotential) {
+    return;
+  }
+  if (potentialRow) {
+    potentialRow.new = nowAbility;
+  } else if (abilityRow) {
+    abilityRow.new = Math.max(ability, nowPotential);
+  }
+  for (const same of out.rows.filter((planned) => planned.new === planned.old)) {
+    out.kept.push({ field: same.field, value: same.old });
+  }
+  out.rows = out.rows.filter((planned) => planned.new !== planned.old);
+}
+
+/** A template worked out for one: its conditions first, then its steps, those for a field one after another. */
 function workOut(template: Template, uid: number, name: string): WorkedOut {
   const entity = template.entity as Entity;
   const table = fieldTable(entity);
@@ -4767,7 +4793,12 @@ function workOut(template: Template, uid: number, name: string): WorkedOut {
   for (const condition of template.only ?? []) {
     const field = table.find((f) => f.key === condition.field);
     const stored: number | undefined = field && values[field.key];
-    const value = condition.field === "age" ? age : field && stored !== undefined ? shownNumber(field, stored) : null;
+    const value =
+      condition.field === "age"
+        ? age
+        : field && stored !== undefined && !isUnset(field, stored)
+          ? shownNumber(field, stored)
+          : null;
     const met =
       value !== null && value >= (condition.atLeast ?? -Infinity) && value <= (condition.atMost ?? Infinity);
     if (!met) {
@@ -4778,7 +4809,7 @@ function workOut(template: Template, uid: number, name: string): WorkedOut {
     return out;
   }
   const goalkeeper = (ratings[uid]?.gk ?? 0) >= 15;
-  const operations = new Map<string, TemplateChange>();
+  const operations = new Map<string, TemplateChange[]>();
   let heal = false;
   let keep = false;
   for (const step of template.steps) {
@@ -4792,11 +4823,10 @@ function workOut(template: Template, uid: number, name: string): WorkedOut {
     }
     const keys = "field" in step ? [step.field] : (groupKeys(entity)[step.group] ?? []);
     for (const key of keys) {
-      operations.delete(key);
-      operations.set(key, step);
+      operations.set(key, [...(operations.get(key) ?? []), step]);
     }
   }
-  for (const [key, change] of operations) {
+  for (const [key, changes] of operations) {
     const field = table.find((f) => f.key === key);
     const old: number | undefined = values[key];
     const skip = (reason: string, code: string, params: Record<string, unknown>) =>
@@ -4806,23 +4836,43 @@ function workOut(template: Template, uid: number, name: string): WorkedOut {
       skip(reason, "edit.noRecord", { field: key });
       continue;
     }
-    const value = changed(field, change, old, age);
-    if (typeof value === "string") {
-      skip(value, "edit.unsupported", { field: key, reason: value });
-    } else if (value !== old && (value < field.min || value > field.max)) {
-      const reason = `${value} is not a valid ${key}; it takes ${field.min} to ${field.max}`;
-      skip(reason, "edit.outOfRange", { field: key, value: String(value), min: String(field.min), max: String(field.max) });
-    } else if (
-      // A value the game already shows as asked stays: an attribute stored as 98 is a 20.
-      value === old ||
-      shownNumber(field, old) === shownNumber(field, value) && field.scale !== "plain" ||
-      (template.keepBetter && worse(field, old, value))
-    ) {
+    let now = old;
+    let refused = false;
+    for (const change of changes) {
+      if (isUnset(field, now) && !(("set" in change || "stored" in change) && field.kind !== "date")) {
+        skip(`${key} is not set in the game`, "edit.unset", { field: key });
+        refused = true;
+        break;
+      }
+      const value = changed(field, change, now, age);
+      if (typeof value === "string") {
+        skip(value, "edit.unsupported", { field: key, reason: value });
+        refused = true;
+        break;
+      }
+      if (value !== now && value !== field.blank && (value < field.min || value > field.max)) {
+        const reason = `${value} is not a valid ${key}; it takes ${field.min} to ${field.max}`;
+        skip(reason, "edit.outOfRange", { field: key, value: String(value), min: String(field.min), max: String(field.max) });
+        refused = true;
+        break;
+      }
+      // A value the game already shows at a limit stays: an attribute stored as 98 is a 20.
+      const limit = "atLeast" in change || "atMost" in change || "atLeastByAge" in change;
+      const shown = limit && field.scale !== "plain" && shownNumber(field, now) === shownNumber(field, value);
+      if (!shown && !(template.keepBetter && worse(field, now, value))) {
+        now = value;
+      }
+    }
+    if (refused) {
+      continue;
+    }
+    if (now === old) {
       out.kept.push({ field: key, value: old });
     } else {
-      out.rows.push({ uid, name, field: key, old, new: value });
+      out.rows.push({ uid, name, field: key, old, new: now });
     }
   }
+  orderAbilities(out, values);
   if (heal) {
     const injuries = injuriesOf(uid).length;
     if (injuries > 0) {
@@ -4896,6 +4946,7 @@ function planMass(query: string, filters: MassFilters, template: Template, uids?
     keepsPlaying: keepsPlaying.slice(0, PREVIEW_ROWS),
     skippedCount: skipped.length,
     skipped: skipped.slice(0, PREVIEW_ROWS),
+    left: [],
   };
 }
 

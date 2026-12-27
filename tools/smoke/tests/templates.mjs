@@ -115,6 +115,8 @@ async function shared(app, report) {
     ["a text that is no template", `{ "name": "x" }`, "template.notOne"],
     ["a change of a field there is not", JSON.stringify({ fmlibreTemplate: 1, name: "x", entity: "player", steps: [{ field: "nothing", add: 1 }] }), null],
     ["a change that says two things", JSON.stringify({ fmlibreTemplate: 1, name: "x", entity: "player", steps: [{ field: FIELD, add: 1, set: 3 }] }), "template.step"],
+    ["a template of a later version", JSON.stringify({ fmlibreTemplate: 2, name: "x", entity: "player", steps: [{ field: FIELD, add: 1 }] }), "template.unknownPart"],
+    ["a part there is not", JSON.stringify({ fmlibreTemplate: 1, name: "x", entity: "player", conditions: [], steps: [{ field: FIELD, add: 1 }] }), "template.unknownPart"],
   ];
   for (const [what, text, code] of wrong) {
     const refused = await app.invoke("read_template", { text });

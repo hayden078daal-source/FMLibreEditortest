@@ -46,7 +46,7 @@ import {
 } from "./labels";
 import { undoFailureLines } from "./massDraft";
 import { TeamActionMenu, type MenuAction } from "./TeamActionMenu";
-import { conditionText, recipeName, recipeNote, templateLine } from "./templateWords";
+import { conditionText, recipeName, recipeNote, STEP_FIELDS, templateLine } from "./templateWords";
 import type {
   EditField,
   LoggedChange,
@@ -447,7 +447,6 @@ function RecipeDialog({ source, entity, uid, name, onClose }: RecipeDialogProps)
   const canUndo = report !== null && report.applied > 0 && (undone === null || undone.problems.length > 0);
   const applyTitle =
     preview === null || preview.changes === 0 ? massEditText.applyNothing : massEditText.applyTitle(preview.changes);
-  const stepField = { heal: "injuries", keepPlaying: "retirement" } as const;
   const unmet = preview?.unmet ?? [];
 
   return createPortal(
@@ -602,7 +601,7 @@ function RecipeDialog({ source, entity, uid, name, onClose }: RecipeDialogProps)
                   <tbody>
                     {preview.left.map((step) => (
                       <tr key={step.step}>
-                        <td>{fieldLabel("player", stepField[step.step])}</td>
+                        <td>{fieldLabel("player", STEP_FIELDS[step.step])}</td>
                         <td className="reason">
                           {describeError({ code: step.code, params: step.params, message: step.reason })}
                         </td>

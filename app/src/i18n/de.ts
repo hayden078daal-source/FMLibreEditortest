@@ -295,6 +295,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Für eine weitere Vorlage ist kein Platz. Löschen Sie zuerst eine.",
   "template.taken": (p) => `Eine Vorlage namens „${p.name}“ gibt es schon.`,
   "template.notOne": () => "Das ist keine Vorlage von FMLibreEditor.",
+  "template.unknownPart": (p) => `Diese Version kennt „${p.part}“ in der Vorlage nicht. Sie stammt vielleicht aus einer neueren Version.`,
   "template.step": (p) => `Änderung ${p.number} der Vorlage kann nicht gelesen werden.`,
   "template.condition": (p) =>
     `Die Bedingung zu „${p.field === "age" ? "Alter" : field(p.field)}“ braucht einen Mindest- oder Höchstwert, den kleineren zuerst.`,
@@ -304,6 +305,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Die Grenzen müssen in der richtigen Reihenfolge und zwischen ${p.min} und ${p.max} liegen.`,
   "freezer.until": () => `Dieser Tag ist schon vorbei.`,
+  "freezer.held": (p) => `Grenzen beim Einfrieren halten ${field(p.field)}. Nimm sie weg, bevor du das rückgängig machst.`,
   "team.noTactics": () =>
     "Der Editor kann nicht lesen, wie gut diese Mannschaft ihre Taktik kennt: Diese Version des Spiels wurde dafür " +
     "nicht geprüft, oder die Mannschaft spielt keine Taktik, die Sie wählen.",
@@ -361,7 +363,7 @@ const errors: ErrorTexts = {
     "Das Spiel hat keinen Platz für einen weiteren Vertrag, bis es selbst einen anlegt, wie es im Lauf der Tage " +
     "geschieht: Fahren Sie im Spiel einen Tag fort und versuchen Sie es dann erneut.",
   "arrange.unknown": () => "Der Editor findet in dieser Spielversion nicht, wo das Spiel seine Transfers ablegt.",
-  "arrange.underWay": () => "Für den Spieler ist bereits ein Wechsel vereinbart, oder ein Angebot ist noch nicht beantwortet.",
+  "arrange.underWay": () => "Für den Spieler ist bereits ein Wechsel vereinbart, oder ein Angebot ist noch nicht beantwortet. Einen vereinbarten kannst du unter „Zukünftige Transfers“ absagen.",
   "arrange.noMemory": () =>
     "Der Editor konnte dafür keinen Speicher im Spiel belegen: das System hat nicht erlaubt, dass er die eigenen " +
     "Funktionen des Spiels für ihn ausführt.",
@@ -377,6 +379,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Der Wechsel ist frühestens am ${dayText(p.earliest)} möglich.`
       : `Der Wechsel muss zwischen ${dayText(p.earliest)} und ${dayText(p.latest)} liegen: nach heute und solange er beim abgebenden Verein unter Vertrag steht.`,
+  "arrange.dayOver": (p) => `Sein Tag, der ${dayText(p.day)}, ist vorbei: Vereinbare den Wechsel neu.`,
+  "move.noValue": () => "Das Spiel nennt für ihn keinen Marktwert: Wähle stattdessen dieselbe Ablöse für jeden.",
   "arrange.notPending": () =>
     "Dieser Wechsel wartet nicht mehr auf seinen Tag: Das Spiel hat ihn ausgeführt, oder er wurde abgesagt.",
   "arrange.clauseLayout": () =>
@@ -4397,6 +4401,7 @@ export const de: Strings = {
     buildMenu: "Spieler entwerfen…",
     buildTitle: "Spieler entwerfen",
     buildNote: "Neue Attribute für Position, Rolle, Fähigkeit und Spielertyp",
+    others: (count) => `Weitere Werte, die sich ändern (${format(count)})`,
     buildIntro: "Verteilt neue Attribute so, wie die Spieler des Spiels auf dieser Position sie haben.",
     written: (count: number) => (count === 1 ? "1 Wert geschrieben" : `${format(count)} Werte geschrieben`),
     search: "Spieler als Vorlage",

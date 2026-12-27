@@ -151,6 +151,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Yeni bir şablona yer yok. Önce birini sil.",
   "template.taken": (p) => `${p.name} adlı bir şablon zaten var.`,
   "template.notOne": () => "Bu bir FMLibreEditor şablonu değil.",
+  "template.unknownPart": (p) => `Bu sürüm şablondaki “${p.part}” bölümünü tanımıyor. Daha yeni bir sürümden olabilir.`,
   "template.step": (p) => `Şablonun ${p.number}. değişikliği okunamıyor.`,
   "template.condition": (p) =>
     `${p.field === "age" ? "Yaş" : field(p.field)} koşulu için en az ya da en çok değeri gerekir; küçük olan önce.`,
@@ -160,6 +161,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Sınırlar sıralı ve ${p.min} ile ${p.max} arasında olmalı.`,
   "freezer.until": () => `O gün çoktan geçti.`,
+  "freezer.held": (p) => `${field(p.field)} dondurma sınırlarıyla tutuluyor. Bunu geri almadan önce sınırı kaldır.`,
   "team.noTactics": () =>
     "Editör bu takımın taktiğini ne kadar bildiğini okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da " +
     "takım senin seçtiğin bir taktiği oynamıyor.",
@@ -201,7 +203,7 @@ const errors: ErrorTexts = {
   "sign.poolFull": () =>
     "Oyunun başka bir sözleşmeye yeri yok; yer, oyun günler geçtikçe kendi sözleşmelerini yaptıkça açılır. Oyunda bir gün ilerleyip tekrar dene.",
   "arrange.unknown": () => "Düzenleyici, oyunun bu sürümünde transferlerin nerede tutulduğunu bulamıyor.",
-  "arrange.underWay": () => "Oyuncunun anlaşılmış bir transferi ya da henüz yanıtlanmamış bir teklifi var.",
+  "arrange.underWay": () => "Oyuncunun anlaşılmış bir transferi ya da henüz yanıtlanmamış bir teklifi var. Anlaşılmış olanı “Gelecek transferler” bölümünden iptal edebilirsin.",
   "arrange.noMemory": () =>
     "Düzenleyici bunun için oyunda bellek alamadı: Sistem, oyunun kendi işlevlerini düzenleyici için çalıştırmasına izin vermedi.",
   "arrange.made": () =>
@@ -214,6 +216,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Transfer en erken ${dayText(p.earliest)} tarihinde olabilir.`
       : `Transfer ${dayText(p.earliest)} ile ${dayText(p.latest)} arasında olmalı: bugünden sonra ve ayrıldığı kulüple sözleşmesi sürerken.`,
+  "arrange.dayOver": (p) => `Transferin günü (${dayText(p.day)}) geçti: transferi yeniden ayarla.`,
+  "move.noValue": () => "Oyun bu oyuncuya bir değer vermiyor: bunun yerine herkes için aynı bedeli seç.",
   "arrange.notPending": () => "Bu transfer artık gününü beklemiyor: oyun onu yaptı ya da iptal edildi.",
   "arrange.clauseLayout": () => "Oyunun bu sürümünde taksit, prim, geri alma bedeli ve maaş katkısı eklenemiyor.",
   "arrange.buyBackDays": (p) =>
@@ -4233,6 +4237,7 @@ export const tr: Strings = {
     buildMenu: "Oyuncu tasarla…",
     buildTitle: "Oyuncu tasarla",
     buildNote: "Mevki, rol, yetenek ve oyuncu türüne göre yeni özellikler",
+    others: (count) => `Değişecek diğer değerler (${format(count)})`,
     buildIntro: "Yeni özellikleri oyunun o mevkideki kendi oyuncularındaki gibi dağıtır.",
     written: (count: number) => `${format(count)} değer yazıldı`,
     search: "Kopyalanacak oyuncu",

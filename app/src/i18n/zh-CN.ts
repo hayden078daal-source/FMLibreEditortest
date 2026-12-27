@@ -164,6 +164,7 @@ const errors: ErrorTexts = {
   "template.full": () => "没有空间存放更多模板。请先删除一个。",
   "template.taken": (p) => `已有名为“${p.name}”的模板。`,
   "template.notOne": () => "这不是 FMLibreEditor 的模板。",
+  "template.unknownPart": (p) => `此版本不认识模板中的“${p.part}”。它可能来自更新的版本。`,
   "template.step": (p) => `无法读取模板的第 ${p.number} 项改动。`,
   "template.condition": (p) =>
     `${p.field === "age" ? "年龄" : field(p.field)}的条件需要最小值或最大值，且最小值在前。`,
@@ -173,6 +174,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `界限须按顺序排列，且在 ${p.min} 到 ${p.max} 之间。`,
   "freezer.until": () => `那一天已经过去了。`,
+  "freezer.held": (p) => `${field(p.field)}受冻结范围限制。请先取消限制，再撤销此更改。`,
   "team.noTactics": () => "无法读取这支球队对其战术的熟悉程度：此游戏版本尚未验证该功能，或这支球队使用的不是你选择的战术。",
   "edit.unknownField": (p) => `此处没有可编辑的字段“${p.field}”。`,
   "edit.outOfRange": (p) => `${p.value} 不是有效的${field(p.field)}；取值范围为 ${p.min}–${p.max}。`,
@@ -193,6 +195,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `转会日期最早为 ${dayText(p.earliest)}。`
       : `转会日期必须在 ${dayText(p.earliest)} 至 ${dayText(p.latest)} 之间：今天之后，且他与原俱乐部的合同仍有效。`,
+  "arrange.dayOver": (p) => `原定日期${dayText(p.day)}已过：请重新安排这笔调动。`,
+  "move.noValue": () => "游戏没有给出该球员的身价：请改为每人相同的转会费。",
   "arrange.notPending": () => "这笔转会已不在等待：游戏已经办理，或已被取消。",
   "arrange.clauseLayout": () => "此游戏版本不支持分期付款、奖金、回购价格和工资分摊。",
   "arrange.buyBackDays": (p) => `回购价格最早从 ${dayText(p.earliest)} 开始生效，并在之后的某一天结束。`,
@@ -300,7 +304,7 @@ const errors: ErrorTexts = {
   "move.unusualContract": () => "该球员的合同不是普通的球员合同。",
   "sign.noDate": () => "编辑器无法读取游戏内日期，而新合同需要从该日期开始。",
   "arrange.unknown": () => "编辑器在这个版本的游戏中找不到游戏存放转会的位置。",
-  "arrange.underWay": () => "该球员已有谈妥的调动，或有尚未答复的报价。",
+  "arrange.underWay": () => "该球员已有谈妥的调动，或有尚未答复的报价。谈妥的调动可在“未来的转会”中取消。",
   "arrange.noMemory": () => "编辑器无法为此在游戏中申请内存：系统不允许它代为运行游戏自己的函数。",
   "arrange.made": () => "游戏已经办理了这笔转会，或改动了安排时写入的内容：无法撤销。",
   "sign.noModel": () => "该俱乐部一线队中没有持普通合同的球员，无法据此拟定新合同。",
@@ -4532,6 +4536,7 @@ export const zhCN: Strings = {
     buildMenu: "打造球员…",
     buildTitle: "打造球员",
     buildNote: "按位置、角色、能力和球员类型生成新属性",
+    others: (count: number) => `其他会改变的数值（${format(count)}）`,
     buildIntro: "按游戏中该位置球员的属性分布生成新属性。",
     written: (count: number) => `已写入 ${format(count)} 个值`,
     search: "复制来源球员",

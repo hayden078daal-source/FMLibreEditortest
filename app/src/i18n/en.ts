@@ -148,6 +148,7 @@ const errors: ErrorTexts = {
   "template.full": () => "There is no room for another template. Delete one first.",
   "template.taken": (p) => `There is a template called ${p.name} already.`,
   "template.notOne": () => "This is not a template of FMLibreEditor.",
+  "template.unknownPart": (p) => `This version does not know “${p.part}” in the template. It may be from a later version.`,
   "template.step": (p) => `Change ${p.number} of the template cannot be read.`,
   "template.condition": (p) =>
     `A condition on ${p.field === "age" ? "age" : field(p.field)} needs a least or a most value, the least first.`,
@@ -157,6 +158,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `The limits must be in order and between ${p.min} and ${p.max}.`,
   "freezer.until": () => `That day is over already.`,
+  "freezer.held": (p) => `Limits in the freezer hold ${field(p.field)}. Take them off before undoing this.`,
   "team.noTactics": () =>
     "The editor cannot read how well this team knows its tactic: this version of the game has not been checked for it, or the team does not play a tactic you pick.",
   "edit.unknownField": (p) => `There is no editable field “${p.field}” here.`,
@@ -183,6 +185,9 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `The move can be on ${dayText(p.earliest)} at the soonest.`
       : `The move must be between ${dayText(p.earliest)} and ${dayText(p.latest)}: after today, and while he is under contract with the club he leaves.`,
+  "arrange.underWay": () => "He already has a move agreed, or an offer not yet answered. One agreed can be called off under Future transfers.",
+  "arrange.dayOver": (p) => `Its day, ${dayText(p.day)}, is over: arrange the move again.`,
+  "move.noValue": () => "The game gives him no value to take a share of: choose the same fee for each instead.",
   "arrange.notPending": () => "This move no longer waits for its day: the game made it, or it was called off.",
   "arrange.clauseLayout": () =>
     "This version of the game does not support instalments, bonuses, a buy back price or a wage contribution.",
@@ -5004,6 +5009,8 @@ export const en = {
     buildNote: "New attributes for a position, role, ability and kind of player",
     /** Under the title of Build a player. */
     buildIntro: "Spreads new attributes as the game's own players of that place have them.",
+    /** The closed list of what is written beside the attributes shown: ratings of positions, say. */
+    others: (count: number) => `Other values that change (${format(count)})`,
     /** The result line of both: how many values were written. */
     written: (count: number) => (count === 1 ? "1 value written" : `${format(count)} values written`),
     /** The search for a player to copy from, and the list of the ones picked. */

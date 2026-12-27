@@ -286,6 +286,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Non c'è posto per un altro modello. Eliminane prima uno.",
   "template.taken": (p) => `Esiste già un modello chiamato ${p.name}.`,
   "template.notOne": () => "Questo non è un modello di FMLibreEditor.",
+  "template.unknownPart": (p) => `Questa versione non conosce “${p.part}” nel modello. Potrebbe venire da una versione più recente.`,
   "template.step": (p) => `La modifica ${p.number} del modello non si legge.`,
   "template.condition": (p) =>
     `La condizione su ${p.field === "age" ? "Età" : field(p.field)} richiede un minimo o un massimo, il più piccolo per primo.`,
@@ -295,6 +296,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `I limiti devono essere in ordine e tra ${p.min} e ${p.max}.`,
   "freezer.until": () => `Quel giorno è già passato.`,
+  "freezer.held": (p) => `Dei limiti di blocco tengono ${field(p.field)}. Toglili prima di annullare questa modifica.`,
   "team.noTactics": () =>
     "L'editor non riesce a leggere quanto questa squadra conosce la sua tattica: questa versione del gioco non è stata verificata, oppure la squadra non gioca una tattica scelta da te.",
   "guard.unknownBuild": () =>
@@ -352,7 +354,7 @@ const errors: ErrorTexts = {
     "Il gioco non ha posto per un altro contratto finché non ne crea uno lui, come fa con il passare dei giorni: " +
     "continua di un giorno nel gioco e riprova.",
   "arrange.unknown": () => "L'editor non trova dove il gioco tiene i suoi trasferimenti in questa versione del gioco.",
-  "arrange.underWay": () => "Il giocatore ha già uno spostamento concordato, o un'offerta ancora senza risposta.",
+  "arrange.underWay": () => "Il giocatore ha già uno spostamento concordato, o un'offerta ancora senza risposta. Uno concordato si può annullare in “Trasferimenti futuri”.",
   "arrange.noMemory": () =>
     "L'editor non ha potuto prendere memoria nel gioco per questo: il sistema non gli ha lasciato eseguire al suo posto " +
     "le funzioni del gioco.",
@@ -367,6 +369,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Il trasferimento può essere al più presto il ${dayText(p.earliest)}.`
       : `Il trasferimento deve essere tra il ${dayText(p.earliest)} e il ${dayText(p.latest)}: dopo oggi e finché è sotto contratto con la società che lascia.`,
+  "arrange.dayOver": (p) => `Il suo giorno, ${dayText(p.day)}, è passato: concorda di nuovo lo spostamento.`,
+  "move.noValue": () => "Il gioco non gli dà un valore: scegli invece la stessa cifra per ciascuno.",
   "arrange.notPending": () =>
     "Questo trasferimento non aspetta più il suo giorno: il gioco l'ha fatto, o è stato annullato.",
   "arrange.clauseLayout": () =>
@@ -4342,6 +4346,7 @@ export const it: Strings = {
     buildMenu: "Crea un giocatore…",
     buildTitle: "Crea un giocatore",
     buildNote: "Nuove qualità per posizione, ruolo, abilità e tipo di giocatore",
+    others: (count) => `Altri valori che cambiano (${format(count)})`,
     buildIntro: "Distribuisce nuove qualità come le hanno i giocatori del gioco in quella posizione.",
     written: (count: number) => (count === 1 ? "1 valore scritto" : `${format(count)} valori scritti`),
     search: "Giocatore da cui copiare",
