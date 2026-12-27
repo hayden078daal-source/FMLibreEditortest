@@ -12,16 +12,16 @@ use std::time::Instant;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use fmlibre_core::{
-    ATTRIBUTE_GROUPS, ArrayCandidate, ArrayRvas, ArraySource, AttributeBound, BondTo, BuildProfile, Buyer, CaptainRole,
-    ClubIndex, Entity, ExportFormat, ExportHeader, Exported, Field, FmDate, Found, GAME_EXE, GAME_PLUGIN, GameInfo,
-    GamePictures, GraphicsIndex, Kind, LimitCount, LoadedSave, Loan, LoanDeal, MANAGER, Manager, MoveTerms, NameKind,
-    PERSONALITY, POSITIONS, PermitState, PersonDetails, PersonNames, Picture, PlanRequest, PlayerFilter, PlayerIndex,
-    PlayerOrder, PlayerSort, PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes, PromiseEdit, Prospect, Purpose,
-    STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season,
-    Session, SessionError, SponsorshipReadError, SquadLimits, SquadRule, StaffIndex, StrongFoot, Target, Tie,
-    TieTarget, ValueModel, WonderkidOrder, WonderkidRequest, date_line, diagnostics_report, finance_line, find_game,
-    future_profile, job_name, layout_line, manager_line, nations, profile_text, retirement_line, saves_loaded_line,
-    scan_object_arrays, secondary_nation_names, sort_players, trained_names,
+    ATTRIBUTE_GROUPS, ArrayCandidate, ArrayRvas, ArraySource, AttributeBound, BackroomRequest, BondTo, BuildProfile,
+    Buyer, CaptainRole, ClubIndex, Entity, ExportFormat, ExportHeader, Exported, Field, FmDate, Found, GAME_EXE,
+    GAME_PLUGIN, GameInfo, GamePictures, GraphicsIndex, Kind, LimitCount, LoadedSave, Loan, LoanDeal, MANAGER, Manager,
+    MoveTerms, NameKind, NationKnowledge, PERSONALITY, POSITIONS, PermitState, PersonDetails, PersonNames, Picture,
+    PlanRequest, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort, PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes,
+    PromiseEdit, Prospect, Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions,
+    ScoutOrder, ScoutRequest, Season, Session, SessionError, SponsorshipReadError, SquadLimits, SquadRule, StaffIndex,
+    StrongFoot, Target, Tie, TieTarget, ValueModel, WonderkidOrder, WonderkidRequest, date_line, diagnostics_report,
+    finance_line, find_game, future_profile, job_name, layout_line, manager_line, nations, profile_text,
+    retirement_line, saves_loaded_line, scan_object_arrays, secondary_nation_names, sort_players, trained_names,
 };
 use fmlibre_core::{
     Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, PendingMove, TransferClauses, TransferDeal,
@@ -292,6 +292,24 @@ enum Command {
     StaffMember {
         /// The staff id.
         uid: u32,
+    },
+    /// The best first-team staff a club can have for its wages, place by place, as the app's Best staff suggests it.
+    /// Only reads memory
+    BestStaff {
+        /// The club's UID.
+        club: u32,
+        /// The most all of them may be paid a week, pounds; what the club pays now and has left without it.
+        #[arg(long)]
+        wages: Option<i64>,
+        /// Look at other clubs' staff too.
+        #[arg(long)]
+        employed: bool,
+        /// How many of a job, by its code: 2=3 for three coaches; the club's and its league's usual number without it.
+        #[arg(long = "place", value_parser = job_count)]
+        places: Vec<(u8, u8)>,
+        /// Only the jobs given with --place.
+        #[arg(long, requires = "places")]
+        only: bool,
     },
     /// Where clubs keep their staff, job by job: how many of each job the club's medical, coaching and scouting lists
     /// hold, and at which offsets the club or one of its teams points at a member of staff itself. Only reads memory
@@ -795,8 +813,8 @@ enum Command {
         #[arg(long)]
         restore: bool,
     },
-    /// Sign a member of staff who has no club for a club in the running game, as JOB, under a contract the editor makes
-    /// in a slot of the game's own pool of contracts, modelled on one of the club's staff's.
+    /// Sign a member of staff who has no club for a club in the running game, as JOB, under a contract the editor makes,
+    /// modelled on one of the club's staff's.
     StaffSign {
         /// The member of staff's id.
         id: u32,
@@ -1804,6 +1822,9 @@ fn run(cli: Cli) -> Result<()> {
             staff(&session, text.as_deref(), limit, export)
         }
         Command::StaffMember { uid } => staff_member(&connect(process, ArraySource::ProfileFirst)?, uid),
+        Command::BestStaff { club, wages, employed, places, only } => {
+            best_staff(&connect(process, ArraySource::ProfileFirst)?, club, wages, employed, places, only)
+        }
         Command::StaffPlaces { club_offset: Some(offset), .. } => {
             club_slot(&connect(process, ArraySource::ProfileFirst)?, offset)
         }
@@ -5460,6 +5481,109 @@ fn staff_member(session: &Session, uid: u32) -> Result<()> {
     }
     if let Some(team) = d.contract.and_then(|c| c.team) {
         println!("  contract team  {} (kind {})", team.index, team.kind);
+    }
+    println!();
+    let stars: Vec<String> =
+        d.coaching.iter().map(|(kind, half)| format!("{kind} {}", f32::from(*half) / 2.0)).collect();
+    println!("  stars          {}", stars.join(", "));
+    let suits: Vec<String> = d.suits.iter().map(|&(job, rating)| format!("{} {rating}", staff_job_name(job))).collect();
+    println!("  suits          {}", suits.join(", "));
+    if let Some(style) = &d.style {
+        let jobs = style.preferred_jobs.map(staff_job_name);
+        println!("  would like     {}, {}; coaching focus {}", jobs[0], jobs[1], style.coaching_focus);
+        let ratings: Vec<String> = style.ratings.iter().map(|(key, value)| format!("{key} {value}")).collect();
+        println!("  style          {}", ratings.join(", "));
+        println!("  formations     {:02x?}, set pieces {:?}", style.formations, style.set_pieces);
+    }
+    if let Some(traits) = &d.manager_traits {
+        println!("  as a manager   {traits:?}");
+    }
+    if let Some(tendencies) = &d.tendencies {
+        let held: Vec<String> = tendencies.iter().map(|t| format!("{:02x}: {}", t.id, t.value)).collect();
+        println!("  tendencies     {}", held.join(", "));
+    }
+    let known = |n: &NationKnowledge| {
+        format!("{}{} {}", n.name.as_deref().unwrap_or("?"), if n.women { " (women)" } else { "" }, n.level)
+    };
+    let nations: Vec<String> = d.knowledge.iter().map(known).collect();
+    println!("  knows          {}", if nations.is_empty() { "-".to_owned() } else { nations.join(", ") });
+    Ok(())
+}
+
+/// A contract code with what it means.
+fn staff_job_name(job: u8) -> String {
+    if job == 0 { "-".to_owned() } else { job_name(job).map_or_else(|| format!("job {job}"), str::to_owned) }
+}
+
+/// "2=3" as three of the job 2.
+fn job_count(text: &str) -> Result<(u8, u8), String> {
+    let (job, count) = text.split_once('=').ok_or("a job's code, = and how many, like 2=3")?;
+    Ok((job.parse().map_err(|err| format!("{err}"))?, count.parse().map_err(|err| format!("{err}"))?))
+}
+
+fn best_staff(
+    session: &Session,
+    club: u32,
+    wages: Option<i64>,
+    employed: bool,
+    places: Vec<(u8, u8)>,
+    only: bool,
+) -> Result<()> {
+    let wage = |amount: i64| {
+        let text = pounds(u32::try_from(amount.unsigned_abs()).unwrap_or(u32::MAX));
+        if amount < 0 { format!("-{text}") } else { text }
+    };
+    let staff = StaffIndex::new(session.staff()?);
+    let clubs = ClubIndex::new(session.clubs()?);
+    let club = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
+    let finances = session.club_details(club)?.and_then(|details| details.finances);
+    let room = Buyer::new(club, finances).wage_room();
+    let started = Instant::now();
+    let mut request = BackroomRequest { employed, ..BackroomRequest::default() };
+    if !only {
+        request.places = fmlibre_core::usual_places(club, staff.iter(), &clubs);
+    }
+    request.places.extend(places);
+    let usual = started.elapsed();
+    request.wages = i64::MAX;
+    let now = session.best_staff(club, &clubs, staff.iter(), &request).wages_now;
+    request.wages = wages.unwrap_or(now + room.unwrap_or(0).max(0));
+    let started = Instant::now();
+    let plan = session.best_staff(club, &clubs, staff.iter(), &request);
+    println!(
+        "{}: £{} a week now, room £{}, asked for up to £{}: £{} a week (places in {:.0} ms, the team in {:.0} ms)",
+        club.name,
+        wage(plan.wages_now),
+        room.map_or_else(|| "?".to_owned(), wage),
+        wage(request.wages),
+        wage(plan.wages),
+        usual.as_secs_f64() * 1000.0,
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+    let who = |pick: &Option<fmlibre_core::BackroomPick>| {
+        pick.as_ref().map_or_else(
+            || "-".to_owned(),
+            |pick| {
+                let stars = pick.half_stars.map_or_else(String::new, |half| format!(" {}*", f32::from(half) / 2.0));
+                format!("{} ({}) {}{stars} £{}", pick.name, pick.uid, pick.rating, wage(pick.wage))
+            },
+        )
+    };
+    for place in &plan.places {
+        let training =
+            if place.training.is_empty() { String::new() } else { format!(" [{}]", place.training.join(" ")) };
+        let stays = place.now.as_ref().zip(place.suggested.as_ref()).is_some_and(|(now, then)| now.uid == then.uid);
+        let then = match &place.suggested {
+            _ if stays => "stays".to_owned(),
+            Some(pick) => format!(
+                "{} age {} {}",
+                who(&place.suggested),
+                pick.age.unwrap_or_default(),
+                pick.club.as_deref().unwrap_or("")
+            ),
+            None => "-".to_owned(),
+        };
+        println!("  {:<52} {:<52} {then}", staff_job_name(place.job) + &training, who(&place.now));
     }
     Ok(())
 }

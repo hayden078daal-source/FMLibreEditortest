@@ -15,6 +15,7 @@ import {
   jobLabel,
   peopleText,
   profileText,
+  staffStyleText,
   swapNote,
   substitutionRuleText,
   teamLabel,
@@ -142,6 +143,8 @@ function personSides(
     }
     case "language":
       return { from: languageText(old), to: languageText(now) };
+    case "knowledge":
+      return { from: levelText(old), to: levelText(now) };
     case "promise.until":
       return { from: formatDate(dateFromNumber(old)), to: formatDate(dateFromNumber(now)) };
     case "promise.kept":
@@ -158,8 +161,14 @@ function promiseState(state: number): string {
   return [open, kept, broken][state] ?? open;
 }
 
-/** What such a change is about: the club, the person or the language, or what the promise is about. */
-function personNotes({ name, about }: NonNullable<LoggedChange["person"]>): string[] {
+/** How much someone tends to do something or knows of a nation, on one side of a change: 0 for not at all. */
+const levelText = (level: number): string => (level === 0 ? profileText.none : formatNumber(level));
+
+/** What such a change is about: the club, the person, the language or the nation, or what the promise is about. */
+function personNotes(field: string, { name, about }: NonNullable<LoggedChange["person"]>): string[] {
+  if (field === "knowledge") {
+    return name === null ? [] : [about === "women" ? staffStyleText.womenOf(name) : name];
+  }
   return about !== undefined ? [promiseText(about, name)] : name !== null ? [name] : [];
 }
 
@@ -250,7 +259,11 @@ export function changeWords(change: LoggedChange, field: EditField | undefined):
     return { ...sides(days(from), days(to)), notes: [...notes, about.join(" · ")] };
   }
   if (change.person) {
-    return { ...personSides(change, change.person), notes: [...notes, ...personNotes(change.person)], summary: null };
+    const about = personNotes(change.field, change.person);
+    return { ...personSides(change, change.person), notes: [...notes, ...about], summary: null };
+  }
+  if (change.field.startsWith("tendency.")) {
+    return sides(levelText(change.old), levelText(change.new));
   }
   if (change.objects) {
     return sides(change.objects.from ?? unknownObject, change.objects.to ?? unknownObject);

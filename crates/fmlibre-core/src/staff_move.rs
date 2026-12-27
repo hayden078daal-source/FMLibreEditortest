@@ -18,9 +18,8 @@
 //! places take one only while they are empty: the editor does not put anyone out of his job, and never takes the
 //! human manager's place.
 //!
-//! Signing a member of staff who has no club: like a free agent (see `signing.rs`), he gets a contract the editor makes
-//! in a slot of the game's own pool of contracts, a copy of one of the club's own staff's contracts (see
-//! [`Session::plan_staff_signing`]), and joins where his job is.
+//! Signing a member of staff who has no club: like a free agent (see `signing.rs`), he gets a contract the editor makes,
+//! a copy of one of the club's own staff's contracts (see [`Session::plan_staff_signing`]), and joins where his job is.
 //!
 //! Releasing a member of staff (see [`Session::plan_staff_release`]) takes him out of his club as a move does, and then
 //! leaves him with no contract, as the game's own staff without a club are; the contract is left as it was, as only he
@@ -45,6 +44,7 @@ use serde::Serialize;
 use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::edit::Kind;
+use crate::object_pool::NewObject;
 use crate::own_memory::Growth;
 use crate::profile::Layout;
 use crate::session::Session;
@@ -164,10 +164,14 @@ pub struct StaffPlan {
     pub to_club: u32,
     /// The job he has (0 for one signed), and the one he will have (0 for one released).
     pub job: (u8, u8),
+    /// Whether his contract will be with the club's first team; false for one released.
+    pub first_team: bool,
     /// Whether a department list he joins is grown into memory of the editor's own, its block having no room.
     pub grows: bool,
-    /// For one signed, the contract the editor makes for him.
+    /// For one signed, what the contract the editor makes for him says.
     pub contract: Option<NewStaffContract>,
+    /// That contract, written first: a member of a department has one.
+    object: Option<NewObject>,
     patches: Vec<Patch>,
     grow: Vec<Growth>,
 }
@@ -179,6 +183,7 @@ pub struct StaffChange {
     pub from_club: u32,
     pub to_club: u32,
     pub job: (u8, u8),
+    pub first_team: bool,
     /// Whether a department list was grown.
     pub grew: bool,
     patches: Vec<Patch>,
@@ -308,8 +313,10 @@ impl Session {
             from_club: holder.club_uid,
             to_club: club.uid,
             job: (holder.job, job),
+            first_team: true,
             grows: !grow.is_empty(),
             contract: None,
+            object: None,
             patches: patches.0,
             grow,
         })
@@ -389,24 +396,26 @@ impl Session {
             from_club: holder.club_uid,
             to_club: holder.club_uid,
             job: (holder.job, job),
+            first_team: target == self.senior_team(holder.club, holder.club_uid)?.0,
             grows: !grow.is_empty(),
             contract: None,
+            object: None,
             patches: patches.0,
             grow,
         })
     }
 
-    /// Works out signing `member`, who has no club, to `club` as `job` under a contract the editor makes on `terms`:
-    /// a slot of the game's own pool of contracts (see `object_pool.rs`) holding a copy of the full contract of the
-    /// member of the club's staff the job is most like his (the same job, else one in the same department, else any),
-    /// whose current ability is nearest his, with:
+    /// Works out signing `member`, who has no club, to `club` as `job` under a contract the editor makes on `terms`,
+    /// where the game keeps its own or in its heap (see `object_pool.rs`): a copy of the full contract of the member of
+    /// the club's staff the job is most like his (the same job, else one in the same department, else any), whose
+    /// current ability is nearest his, with:
     /// - him as its owner, and the club's senior team as his employer, with the job;
     /// - the wage given, or the one it is modelled on;
     /// - today as the day he signed and joined, and the end date given, or 30 June at the end of next season;
     /// - none of the other's clauses, bonuses, reasons to be unhappy, or other records of its own
     ///   ([`crate::ContractLayout::cleared`]).
     ///
-    /// He then joins where the job is (see [`STAFF_JOBS`]), and points at the contract. Nothing is written.
+    /// He points at the contract, and then joins where the job is (see [`STAFF_JOBS`]). Nothing is written.
     pub fn plan_staff_signing(
         &self,
         member: &StaffSummary,
@@ -443,27 +452,23 @@ impl Session {
         self.join_post(club.address, post, object, &mut joining, &mut grow)?;
 
         let model = self.staff_model_contract(club.address, senior, member, job, post)?;
-        let pool = self.pool_holding(model, size)?;
-        let taken = pool.take(process, pools)?;
+        let placement = self.placement(model, size, pools)?;
         let model = process.read_bytes(model, size as usize)?;
         let contract = self.new_staff_contract(model, object, senior, job, terms, today);
         let c = &layout.contract;
         let field = |offset: u64, kind: Kind| kind.decode(&contract[offset as usize..offset as usize + 4]);
         let made = NewStaffContract { wage: field(c.wage, Kind::I32), expires: field(c.expires, Kind::Date) };
 
-        let mut patches = Patches::default();
-        patches.push(taken.pool.address, taken.pool.before, taken.pool.after);
-        patches.push(taken.slot, taken.was, contract);
-        patches.0.extend(joining.0);
-        patches.push(object + s.contract, 0u64.to_le_bytes(), taken.slot.to_le_bytes());
         Ok(StaffPlan {
             member: member.uid,
             from_club: 0,
             to_club: club.uid,
             job: (0, job),
+            first_team: true,
             grows: !grow.is_empty(),
             contract: Some(made),
-            patches: patches.0,
+            object: Some(NewObject { bytes: contract, placement, pointer: object + s.contract }),
+            patches: joining.0,
             grow,
         })
     }
@@ -487,8 +492,10 @@ impl Session {
             from_club: holder.club_uid,
             to_club: 0,
             job: (holder.job, 0),
+            first_team: false,
             grows: false,
             contract: None,
+            object: None,
             patches: patches.0,
             grow: Vec::new(),
         })
@@ -497,14 +504,16 @@ impl Session {
     /// Writes a plan, each write over the bytes it expects, after checking them all. A department list to grow gets
     /// its buffer first, and is pointed at it before the rest is written.
     pub fn apply_staff_plan(&self, plan: &StaffPlan) -> Result<StaffChange, MoveError> {
-        let mut patches = Vec::new();
+        let mut grown = Vec::new();
         for growth in &plan.grow {
-            patches.extend(self.grown_for_undo(growth)?);
+            grown.extend(self.grown_for_undo(growth)?);
         }
+        let (mut patches, block) = self.make_object(plan.object.as_ref())?;
+        patches.extend(grown);
         patches.extend(plan.patches.iter().cloned());
-        self.apply_patches(&patches)?;
-        let StaffPlan { member, from_club, to_club, job, grows, .. } = *plan;
-        Ok(StaffChange { member, from_club, to_club, job, grew: grows, patches })
+        self.apply_patches(&patches).inspect_err(|_| self.give_back(block.as_slice()))?;
+        let StaffPlan { member, from_club, to_club, job, first_team, grows, .. } = *plan;
+        Ok(StaffChange { member, from_club, to_club, job, first_team, grew: grows, patches })
     }
 
     /// Puts the member of staff back as he was, provided memory still holds everything the change wrote: for one
@@ -993,27 +1002,8 @@ mod tests {
         session.put_pointer(contract + c.senior_team, senior);
         session.put(contract + c.job, &[2]);
         session.put(contract + c.wage, &1234u32.to_le_bytes());
-        let member = StaffSummary {
-            uid: 2,
-            name: "Coach".into(),
-            full_name: None,
-            date_of_birth: None,
-            age: None,
-            nation: None,
-            nation_uid: None,
-            nation_address: 0,
-            club: None,
-            club_uid: Some(1),
-            job: Some(2),
-            current_ability: 0,
-            potential_ability: 0,
-            is_human: false,
-            attributes: Vec::new(),
-            contract_expires: None,
-            woman: None,
-            address: object,
-            shift: 0,
-        };
+        let member =
+            StaffSummary { club_uid: Some(1), job: Some(2), address: object, ..StaffSummary::test(2, "Coach") };
         let read = |address| session.process.read_u64(address).expect("test memory");
         let record = || session.process.read_bytes(contract, c.end() as usize).expect("contract");
         let before = record();
@@ -1037,6 +1027,7 @@ mod tests {
                 from_club: plan.from_club,
                 to_club: plan.to_club,
                 job: plan.job,
+                first_team: plan.first_team,
                 grew: plan.grows,
                 patches: plan.patches,
             }

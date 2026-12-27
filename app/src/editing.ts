@@ -41,6 +41,11 @@ import type {
   MassFilters,
   MassPreview,
   MassReport,
+  Tendency,
+  BackroomChange,
+  BackroomPlan,
+  BackroomRequest,
+  BackroomStart,
   MatchDay,
   NextMatch,
   RecipeInfo,
@@ -153,6 +158,30 @@ export const setBond = (entity: "player" | "staff", uid: number, to: BondEnd, st
 /** Has the player or member of staff `uid` speak `language` (by its id) as well as `level` says, or not at all (null). */
 export const setLanguage = (entity: "player" | "staff", uid: number, language: number, level: number | null) =>
   call<LoggedChange>("set_language", { entity, uid, language, level });
+
+/** Has the member of staff `uid` tend to do what `tendency` names as much as it says (1 to 20), or have no word on it (0). */
+export const setTendency = (uid: number, tendency: Tendency) => call<LoggedChange>("set_tendency", { uid, tendency });
+
+/**
+ * Has the member of staff `uid` know a nation's football as well as `level` says (0 to 100), or nothing of it (null):
+ * the men's or the women's, or where `women` is null the kind he knows of other nations.
+ */
+export const setNationKnowledge = (uid: number, nation: number, women: boolean | null, level: number | null) =>
+  call<LoggedChange>("set_nation_knowledge", { uid, nation, women, level });
+
+/** Has the player `uid` want nothing more than to manage or coach, with the best coaching licence. */
+export const prepareForCoaching = (uid: number) => call<MassReport>("prepare_for_coaching", { uid });
+
+/** How many of each job the club `club` could have on its staff, and what its wage budget has left. Only reads. */
+export const backroom = (club: number) => call<BackroomStart>("backroom", { club });
+
+/** The best staff the club `club` can have for the wages of `request`. Only reads. */
+export const planBackroom = (club: number, request: BackroomRequest) =>
+  call<BackroomPlan>("plan_backroom", { club, request });
+
+/** Makes the changes to the staff of the club `club`, as one batch, undone with `undoBatch`. */
+export const buildBackroom = (club: number, changes: BackroomChange[]) =>
+  call<MassReport>("build_backroom", { club, changes });
 
 /** Has the player `uid` retire from international football, or play for his country again. */
 export const setInternationalRetirement = (uid: number, retired: boolean) =>

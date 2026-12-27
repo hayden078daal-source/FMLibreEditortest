@@ -155,8 +155,9 @@ squad number, listing, unhappiness, clauses or bonuses, and zero at `+0x28`, `+0
 department (grown when full) or the club's place for a director of football (if empty), and his object's contract
 (`+0x1A8`) points at the slot. The undo takes it all back, the slot free again and first in the pool's chain.
 
-Right after a save is loaded the pool has no free slot (70,826 used, 0 free on this save), and the signing is refused
-until the game makes a contract itself, as it does when the days go by.
+Right after a save is loaded the pool has no free slot (70,826 used, 0 free on this save), until the game makes a
+contract itself, as it does when the days go by. The contract then goes into a block of the game's heap (see "Signing"
+in `fm27-object-pools.md`).
 
 ## Releasing staff
 
@@ -324,44 +325,129 @@ manager (16) among them; the Transfer dialog offered both in its Job select, mov
 manager and signed Jürgen Klopp as R. Madrid's director of football (£5,295 a week, the model's, to 30 June 2029),
 each read back with the probe and undone from Changes, the clubs' places read as before afterwards.
 
-## Tendencies (read, not editable yet)
+## How a member of staff works
 
-Read on Windows, Game Pass, FM 27.2.0, over the 500 best members of staff of a test save and three managers' profiles
-in the game.
+Read on the Windows Steam build 27314995 (FM 27.2.1), on a save of 26 July 2027 with 28,234 staff, and checked against
+the profiles and the Coach Assignments page of the running game. The offsets are from the start of his object
+(`db::NON_PLAYING_DATA`), before his person block, so the human manager's are the same. The game's own code names the
+fields: `0x301b490(out, field, form)` gives a field's name and `0x18b2da0(record, field, shown)` its value.
 
-**Where they are.** A member of staff's object (`db::NON_PLAYING_DATA` at its start) holds at `+0x90` a pointer to a
-list `(begin, end, capacity)` of two-byte entries, `(id, value)`: 291 of the 500 had one, every manager, director of
-football, coach and physio among them and next to no scout or analyst, with up to 12 entries. Only fifteen ids occur
-(`0x04 0x0C 0x0D 0x1B 0x1E 0x1F 0x20 0x22 0x23 0x24 0x25 0x26 0x27 0x31 0x33`), each with values from 1 to 10. A
-manager's profile in the game lists as many tendencies ("Tendencies" and "Tends Not To" together) as his list has
-entries: seven for one, six for another, eight or more for a third.
+### Ratings the game keeps to itself
 
-**What the game shows.** Its own names for them are in the language file, in runs of keys: "Fit players into preferred
-tactic", "Have a large senior squad", "Hire a domestic Manager", "Make early tactical changes", "Rely on set pieces",
-"Sign domestic-based players", "Use counter-attacks", "Use loan market", "Select a substitute Goalkeeper" (from
-`0x100661D1`), and "Allow creative freedom", "Sit back and protect a lead", "Use substitutes", "Focuses play down the
-flanks", "Plays out of defence", "Uses crosses", "Works the ball into the box", "Uses counter-pressing", "Uses intense
-pressing", "Tries to prevent crosses" (from `0x10071F3F`), and more elsewhere ("Holds a high defensive line", "Loan out
-hot prospects", "Have experienced leaders in squad", "Delegates to a Set Piece Coach", "Sign versatile players",
-"Prioritise continental cups over league"). There are far more names than ids, so an entry's value picks among several
-names of its id, or says how strongly; which, I did not work out.
+`+0x10` to `+0x40` are the ratings of a non-player, in the order of the game's `0x301aa20` (jump table `0x5094bec`).
+Besides the attributes his page shows they are:
 
-**What tells them apart, as far as three profiles go.** "Use non-first team goalkeeper for domestic cup games" was on
-all three and the ids `0x0D 0x1E 0x1F 0x27` are the ones all three hold; "Plays out of defence" was on the two that
-hold `0x26`; "Have experienced leaders in squad" on the two that hold `0x25`.
+| Offset | Rating | Offset | Rating | Offset | Rating |
+|---|---|---|---|---|---|
+| `0x10` | Attacking | `0x19` | Patience | `0x23` | Depth (the lower, the higher the line) |
+| `0x11` | Business | `0x1A` | Trigger press | `0x24` | Fluidity |
+| `0x12` | Coaching technique | `0x1B` | Resources | `0x25` | Flexibility |
+| `0x13` | Directness | `0x1E` | Buying players | `0x26` | Hardness of training |
+| `0x15` | Free roles | `0x1F` | Mind games | `0x27` | Squad rotation |
+| `0x16` | Interference | `0x20` | Sitting back | `0x28` | Tempo |
+| `0x17` | Marking (low zonal, high man) | `0x21` | Use of a playmaker | `0x29` | Width |
+| `0x18` | Offside trap | `0x22` | Use of substitutes | | |
 
-**Why it is not editable yet.**
-- The game works a person's tendencies out once and keeps them while it runs: writing other values, or other ids, into
-  the list of a manager whose profile had been open changed nothing on his profile, not after leaving it and finding
-  him again. Whether a change shows on somebody whose profile was not opened yet, I did not try; if the list is what
-  the profile reads, each try needs a new person. The counts and the three profiles above are all that ties the list
-  to what the profile shows.
-- The names are not one to an id, and the order on the profile is not the list's.
-- The map from `(id, value)` to a name needs a few dozen profiles read against their lists; three are not enough.
+Those up to `0x29` run from 1 to 20 (determination at `0x1D` alone from 0 to 100); the ones after it from 0 to 100, as
+the coaching attributes do. `0x38` to `0x3B` are dirtiness allowance, a goalkeeping coach's handling and distribution
+and versatility, `0x40` eccentricity; the editor leaves those out. A coach's page words three of them: attacking as a
+mentality (15 and more Attacking, 13 Adventurous, 8 Balanced, 5 Cautious, below Very Cautious), trigger press (14 and
+more More Often, 6 and less Less Often) and marking (14 and more Man, 6 and less Zonal). A human manager's stand at
+nothing.
 
-**Twenty-three more ratings, not named.** The bytes `+0x10` to `+0x29` of the object are 1–20 ratings in every member
-of staff but for determination at `+0x1D` (0–100): authority (`+0x14`) and working with youngsters (`+0x1C`) are two of
-them, the other 23 are the hidden ratings of a non-player (how attacking, how hard his training, and so on). Setting
-all 23 to 20 for a manager whose profile had not been opened gave no longer list of tendencies, so the profile does not
-show them, and I have no second way to tell which is which. A list of 23 more `(id, value)` entries with values 1–20
-is at `+0xA8`.
+### Formations, set pieces, focus and preferred jobs
+
+- `+0xDF`: eight bytes, the formations he prefers: the first, the second, a defensive and an attacking one with the
+  ball, then the same four without it. His profile shows the two first ones. The codes are the game's own list of
+  formations; each of the two halves has its own set.
+- `+0xEE`: seven bytes for set pieces: delivery (0 inswinging, 1 outswinging), posts (none, near, both), target (near,
+  centre, far), marking (zonal, mixed, tight), players attacking (defend the transition, balanced, attack the box),
+  players defending (defend the box, balanced, counter) and line (high, balanced, defend the box). 135 staff, the human
+  managers among them, have none: 2 for the delivery and 3 for the rest.
+- `+0xE9`: what he coaches most: 0 nothing, 1 general, 2 goalkeeping, 3 fitness, 4 attacking, 5 defending, 6 tactical,
+  7 technical, 8 possession, 9 set pieces. It has no part in his stars.
+- `+0xDE` and `+0xE7`: the jobs he would like best, by the codes of a contract, 0 for none. They are what is left when he
+  has no club; 7,520 of the 12,527 without one have none.
+- `+0x42D` to `+0x433`, in a human manager's object alone (from the object's start, as No Sacking): seven traits from 0
+  to 100: control of finances, handling of discipline, loyalty to players, tactical consistency, domestic player bias,
+  hands-on approach, media handling.
+
+### Tendencies
+
+`+0xA8` points at a holder whose first pointer leads to a list `(begin, end, capacity)` of two-byte entries: what, by
+the game's code, and how much, 1 to 20. 14,280 of the staff have one, with 1 to 54 entries, in no order, none twice and
+with no room to spare. A manager's profile lists the entries of 15 and more under "Tendencies" and those below 6 under
+"Tends Not To" (`0x54d871` to `0x54d93c`), but for those `0x3125160` says it words elsewhere (`0x1B 0x1F 0x21`–`0x25
+0x30`–`0x37 0x5E`: what a board looks for in a manager, for the most part); a coach's page shows none of it.
+`0x3125190` gives the words of each code (jump table `0x509fdd4`).
+
+Proven on a Premier League manager's page: entries raised to 20 came to the page, one lowered to 1 went to "Tends Not
+To", and a new entry in a longer list showed as the game's own do. A page keeps the text it showed for the day: a change
+shows once a day has passed, or on a page not opened that day. (An earlier version of these notes took the list at
+`+0x90`, with values up to 10, for the tendencies. It is something else, and is not used.)
+
+An entry is written where it is; one taken out has those after it move up; a new one goes to a longer block of the
+game's heap, which the list then points at, as in `languages.rs`.
+
+### Knowledge of nations
+
+`+0xB0` points at a holder with a list of pointers to records of `0x28` bytes, one for each nation he knows something of:
+
+| Offset | What |
+|---|---|
+| `+0x00` | the nation's `db::NATIONAL_TEAM_CONTAINER`, the men's or the women's (its nation at `+0x170`, the women's flag at `+0xB9`) |
+| `+0x08` | himself, in a fifth of the records |
+| `+0x20` | the day it was last brought up to date |
+| `+0x24` | the level, 0 to 100 |
+| `+0x25` | a second level, 0 in four of five; not known |
+
+All 52,965 records were like that, and every list in the order of the ids of the containers. The most nations one person
+knows are 26. Staff of men's clubs know the men's football (14,130 of 14,204 no other); of the four at women's clubs on this
+save three know both. A new record goes into a block of the game's heap, and into the list at its place.
+
+### The stars of the Coach Assignments page
+
+For someone who takes **one** kind of training, the points are twice each of his determination, authority and
+motivating, and nine times what the training is about, on the attributes as shown (1 to 20):
+
+| Training | Nine times |
+|---|---|
+| Attacking, tactical / technical | 6 × attacking + 3 × tactical / technical |
+| Defending, tactical / technical | 6 × defending + 3 × tactical / technical |
+| Possession, tactical | 6 × tactical + 3 × possession |
+| Possession, technical | 6 × technical + 3 × possession |
+| Goalkeeping, fitness | 9 × goalkeeping, 9 × fitness |
+| Set pieces | 6 × set pieces + 3 × tactical knowledge |
+
+Every 30 points are another half star, from a half to five. Worked out from some thirty changes of one attribute at a
+time and right for all of them. Taking a second kind lowers the stars of each; so does a byte at `+0xC2` of the contract,
+which is 0 for all but 273 of 13,971. What someone coaches most and his rating for youngsters change nothing.
+
+### How well someone suits a job
+
+`0x3667530` works out someone's ability for a job as the average of his attributes, each as often as a table says
+(static `0x58ec810`, by the kind of job, which `0x36697f0` makes of a contract's code). The weights are in
+`staff_ratings.rs`. The game keeps none for doctors, the board and an owner; a goalkeeping coach's also has the two
+ratings of handling and distribution, which the editor leaves out.
+
+### Short contracts
+
+1,734 of the staff have a contract of the class `db::BASIC_CONTRACT`: `0x28` bytes, with the wage and the job but without
+the dates, the team and the rest. Doctors, directors and owners have them. The memory after one is another record, so the
+class is read before anything past the job is.
+
+### On the Mac
+
+Read with the probe on Steam build 27314995 for Apple silicon, on a save of 19 July 2027. All of this stands before the
+person block, and at the same offsets as on Windows: the ratings, the focus, the preferred jobs, the formations, the set
+pieces, the tendencies, the knowledge of nations and a human manager's seven traits. Of the save's 25,203 staff but the
+human managers:
+
+- every rating the editor shows runs from 1 to 20, and every formation is one the game's staff prefer in that half;
+- 70 have no set pieces, and 12,032 have tendencies, 91,105 in all, each of a known code, from 1 to 20 and none twice;
+- 23,724 know something of 43,204 nations, from 0 to 100, in the order of the ids of the containers.
+
+The human manager's traits read 47, 55, 50, 65, 50, 35 and 42, and 50 each for a manager who had just been made.
+
+Two tendencies of Chelsea's manager raised from 3 and 7 to 20 were on his page the next day, and a save and a load kept
+them.

@@ -42,6 +42,7 @@ use crate::coded::Coded;
 use crate::date::FmDate;
 use crate::edit::{EditError, Entity, Field, Kind, Target};
 use crate::health::Lock;
+use crate::object_pool::NewObject;
 use crate::own_memory::Growth;
 use crate::players::{PlayerIndex, PlayerSummary};
 use crate::profile::{ContractLayout, HeapLayout};
@@ -102,6 +103,8 @@ pub struct MovePlan {
     pub other: Option<u32>,
     /// The player of the club he joins who is released to make room for him, if any.
     pub released: Option<u32>,
+    /// For a free agent, the contract the editor makes for him, written first: a member of a squad list has one.
+    pub(crate) object: Option<NewObject>,
     /// The writes, in the order they are made.
     pub(crate) patches: Vec<Patch>,
     /// Those who leave a club a human manager runs: their places in its selections are emptied too, found as the move
@@ -112,7 +115,7 @@ pub struct MovePlan {
     pub(crate) grow: Vec<Growth>,
     /// The squad numbers its undo gives back: those of the players who leave a team and wore one there.
     pub(crate) numbers: Vec<ReturnedNumber>,
-    /// For a free agent, the contract the editor makes for him (see `signing.rs`).
+    /// For a free agent, what that contract says (see `signing.rs`).
     pub contract: Option<NewContract>,
     /// The work permits those who join a club need there and have not, given once the move is written (see
     /// `work_permit.rs`).
@@ -122,7 +125,7 @@ pub struct MovePlan {
 impl MovePlan {
     /// How many writes the move takes, besides those to selections.
     pub fn writes(&self) -> usize {
-        self.patches.len() + self.grow.len()
+        self.object.as_ref().map_or(0, NewObject::writes) + self.patches.len() + self.grow.len()
     }
 
     /// How many squad lists the move grows.
@@ -291,6 +294,10 @@ pub enum MoveError {
     UnknownLanguage,
     /// The language a person grew up with is not one of those learned.
     NativeLanguage,
+    /// Something nobody can tend to do, or more of it than the game takes.
+    UnknownTendency,
+    /// More than all there is to know of a nation, or nothing where something was asked for.
+    UnknownKnowledge,
     /// The person has no such promise any more.
     NoPromise,
     /// More or fewer lists hold the promise than it says itself.
@@ -408,7 +415,8 @@ pub enum MoveError {
     /// The editor cannot find the game's pool of contracts in this build, or it does not check out (see
     /// `object_pool.rs`).
     NoPool,
-    /// The game's pool of contracts has no free slot: the game takes more room only when it makes a contract itself.
+    /// The game's pool of contracts has no free slot, as the game takes more room only when it makes a contract itself,
+    /// and the editor cannot take a block of the game's heap for one.
     PoolFull,
     /// The club has no player under a plain contract with its senior team whose contract a new one can be modelled on.
     NoModel,
@@ -529,6 +537,8 @@ impl fmt::Display for MoveError {
             MoveError::GoneBond => f.write_str("the tie is no longer in the game"),
             MoveError::UnknownLanguage => f.write_str("a language of the game's, and a level from 1 to 10"),
             MoveError::NativeLanguage => f.write_str("it is the language they grew up with"),
+            MoveError::UnknownTendency => f.write_str("a tendency of the game's, and how much of it from 0 to 20"),
+            MoveError::UnknownKnowledge => f.write_str("a nation is known from 1 to 100"),
             MoveError::NoPromise => f.write_str("the promise is no longer in the game"),
             MoveError::HeldPromise => f.write_str("the game keeps this promise in a place the editor does not know"),
             MoveError::PromiseDay { earliest, latest } => {
@@ -719,6 +729,8 @@ impl Coded for MoveError {
             MoveError::GoneBond => "relation.gone",
             MoveError::UnknownLanguage => "language.unknown",
             MoveError::NativeLanguage => "language.native",
+            MoveError::UnknownTendency => "tendency.unknown",
+            MoveError::UnknownKnowledge => "knowledge.unknown",
             MoveError::NoPromise => "promise.gone",
             MoveError::HeldPromise => "promise.held",
             MoveError::PromiseDay { .. } => "promise.day",
@@ -996,6 +1008,7 @@ impl Session {
             to_club: joining.club_uid,
             other: None,
             released: None,
+            object: None,
             patches: patches.0,
             leavers: self.leavers(&[&leaving])?,
             grow: grow.into_iter().collect(),
@@ -1074,6 +1087,7 @@ impl Session {
             to_club: joining.club_uid,
             other: None,
             released: Some(released.uid),
+            object: None,
             patches: patches.0,
             leavers: self.leavers(&[&leaving, &released])?,
             grow: Vec::new(),
@@ -1131,6 +1145,7 @@ impl Session {
             to_club: 0,
             other: None,
             released: None,
+            object: None,
             patches: patches.0,
             leavers: self.leavers(&[&leaving])?,
             grow: Vec::new(),
@@ -1296,6 +1311,7 @@ impl Session {
             to_club: new_uid,
             other: None,
             released: None,
+            object: None,
             patches: patches.0,
             leavers,
             grow: Vec::new(),
@@ -1359,6 +1375,7 @@ impl Session {
             to_club: second.club_uid,
             other: Some(second.uid),
             released: None,
+            object: None,
             patches: patches.0,
             leavers: self.leavers(&[&first, &second])?,
             grow,
@@ -1606,13 +1623,15 @@ impl Session {
             selections.extend(self.selection_patches(leaver)?);
         }
         // A list grown for him points at its new buffer first: he is in it already.
-        let mut patches = Vec::new();
+        let mut grown = Vec::new();
         for growth in &plan.grow {
-            patches.extend(self.grown_for_undo(growth)?);
+            grown.extend(self.grown_for_undo(growth)?);
         }
+        let (mut patches, block) = self.make_object(plan.object.as_ref())?;
+        patches.extend(grown);
         patches.extend(plan.patches.iter().cloned());
         let all: Vec<Patch> = selections.iter().chain(&patches).cloned().collect();
-        self.apply_patches(&all)?;
+        self.apply_patches(&all).inspect_err(|_| self.give_back(block.as_slice()))?;
         let MovePlan { player, from_club, to_club, other, released, .. } = *plan;
         let numbers = plan.numbers.clone();
         let grew = plan.grow.len();

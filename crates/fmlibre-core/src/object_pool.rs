@@ -1,5 +1,5 @@
-//! The game's pools of objects, and taking a slot of one as the game does: for a contract the editor makes for a free
-//! agent it signs (see `signing.rs`).
+//! The game's pools of objects, and taking a slot of one as the game does: for a contract the editor makes for someone
+//! who has none (see `signing.rs`), and what a transfer it arranges needs (see `arranged.rs`).
 //!
 //! The game keeps the objects of many of its classes in pools, statics of the game plugin's writable data laid out as
 //! [`PoolLayout`] says. A pool hands out slots of one size from chunks it takes from the game's allocator: the first as
@@ -16,7 +16,11 @@
 //! next one as its first, with one slot fewer free and one more used. The editor writes the three at once, and only
 //! while the game is not making objects of that class itself, as with every change to the game's lists: the game should
 //! be paused, or a slot it took at the same moment would be handed out twice. Undone, the slot is first in the chain
-//! again, as it was. With no slot free the game would take another chunk; the editor does not, and refuses.
+//! again, as it was.
+//!
+//! With no slot free, as from a load until the game makes an object of the class, the game would take another chunk. The
+//! editor puts its object into a block of the game's heap instead (see `heap.rs`). The game finds it there as anywhere,
+//! by the pointers to it, and once it lets go of it, the block joins the pool's chain of free slots like one of its own.
 
 use fmlibre_mem::{Process, is_user_pointer};
 
@@ -117,6 +121,32 @@ pub(crate) struct TakenSlot {
     pub(crate) slot: u64,
     pub(crate) was: Vec<u8>,
     pub(crate) pool: Patch,
+}
+
+/// Where an object the editor makes goes: the first free slot of the game's pool of its class, or a block of the game's
+/// heap, taken as the object is written (see the module's notes).
+#[derive(Debug, Clone)]
+pub(crate) enum Placement {
+    Slot { slot: u64, was: Vec<u8>, pool: Patch },
+    Heap,
+}
+
+/// An object the editor makes, as planned: what it holds, where it goes, and where the pointer to it is, null now.
+#[derive(Debug, Clone)]
+pub(crate) struct NewObject {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) placement: Placement,
+    pub(crate) pointer: u64,
+}
+
+impl NewObject {
+    /// How many writes it takes: its own, its pointer's, and its pool's when it takes a slot of one.
+    pub(crate) fn writes(&self) -> usize {
+        match self.placement {
+            Placement::Slot { .. } => 3,
+            Placement::Heap => 2,
+        }
+    }
 }
 
 impl ObjectPool {
@@ -229,15 +259,56 @@ impl Session {
             .collect()
     }
 
+    /// Where a new object of `size` bytes goes, of the class of the one at `model` (see [`Placement`]). The model may be
+    /// in no pool: one the editor put into a block of the heap, as the offer of a transfer it arranged before, which can
+    /// be the best model, or the contract of someone it signed. So may the pool's first free slot, once the game has let
+    /// go of one: the editor does not take that.
+    pub(crate) fn placement(&self, model: u64, size: u64, layout: &PoolLayout) -> Result<Placement, MoveError> {
+        let pool = match self.pool_holding(model, size) {
+            Err(MoveError::NoPool) => self.pool_of_class(model, size)?,
+            found => found?,
+        };
+        match pool.take(&self.process, layout) {
+            Ok(TakenSlot { slot, was, pool }) => Ok(Placement::Slot { slot, was, pool }),
+            Err(MoveError::PoolFull | MoveError::NoPool) if self.takes_heap_blocks() => Ok(Placement::Heap),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// The writes that put `new`, if there is one, where it goes and point at it, for the caller to make before its
+    /// others; and the block of the game's heap it went into, if it did, to give back when they fail. An undo leaves
+    /// that block as it is: the game may have noted elsewhere where the object is.
+    pub(crate) fn make_object(&self, new: Option<&NewObject>) -> Result<(Vec<Patch>, Option<u64>), MoveError> {
+        let Some(NewObject { bytes, placement, pointer }) = new else {
+            return Ok((Vec::new(), None));
+        };
+        let (at, block, mut patches) = match placement {
+            Placement::Slot { slot, was, pool } => {
+                let filled = Patch { address: *slot, before: was.clone(), after: bytes.clone() };
+                (*slot, None, vec![pool.clone(), filled])
+            }
+            Placement::Heap => {
+                if let Some(lock) = self.structure_lock() {
+                    return Err(MoveError::Locked(lock));
+                }
+                let block = self.heap_block(bytes.len())?;
+                self.process.write_bytes(block, bytes)?;
+                (block, Some(block), vec![Patch::kept(block, bytes)])
+            }
+        };
+        patches.push(Patch { address: *pointer, before: vec![0; 8], after: at.to_le_bytes().to_vec() });
+        Ok((patches, block))
+    }
+
     /// The pool whose slots of `size` bytes hold the object at `object` (see [`Session::find_pool`]).
     pub(crate) fn pool_holding(&self, object: u64, size: u64) -> Result<ObjectPool, MoveError> {
         self.find_pool(size, |pool| pool.is_slot(object))
     }
 
-    /// The pool whose slots of `size` bytes hold objects of the class of the one at `object`, which is in none: one
-    /// the editor put in a block of the game's heap when the pool had no slot free (see `arranged.rs`). Its class is
-    /// its first word, the vtable, which the objects in a pool's slots in use start with.
-    pub(crate) fn pool_of_class(&self, object: u64, size: u64) -> Result<ObjectPool, MoveError> {
+    /// The pool whose slots of `size` bytes hold objects of the class of the one at `object`, which is in none (see
+    /// [`Session::placement`]). Its class is its first word, the vtable, which the objects in a pool's slots in use
+    /// start with.
+    fn pool_of_class(&self, object: u64, size: u64) -> Result<ObjectPool, MoveError> {
         let vtable = self.process.read_u64(object)?;
         self.find_pool(size, |pool| pool.holds_class(&self.process, vtable))
     }
@@ -413,6 +484,68 @@ mod tests {
         // Only the free slot, and slots of another size, which the vtables do not start.
         assert!(!holds_vtable(&bytes[..16], 16, vtable));
         assert!(!holds_vtable(&bytes, 24, vtable));
+    }
+
+    /// A pool of two contracts in memory of the test's own: Windows only (see `Session::over`).
+    #[cfg(windows)]
+    #[test]
+    fn a_new_object_goes_into_the_heap_where_the_pool_has_no_slot_of_its_own_for_it() {
+        use crate::session::{Blocks, Session};
+
+        const SIZE: u64 = 200;
+        let memory = Blocks::new(3);
+        let process = Process::open_read_write(std::process::id()).expect("the test opens its own process");
+        let session = Session::over(process, crate::layout_for(27).expect("FM27 layout")).unlocked();
+        let l = session.layout.pool.clone().expect("FM27's pools");
+        let (at, chunk, elsewhere) = (memory.at(0), memory.at(1), memory.at(2));
+        let list = at + 0x100;
+        let lay_out = |first_free: u64, free: u32| {
+            for (offset, word) in
+                [(l.chunks, list), (l.chunks + 8, list + 8), (l.chunks + 16, list + 8), (l.first_free, first_free)]
+            {
+                session.put_pointer(at + offset, word);
+            }
+            let halves = [(l.free, free), (l.used, 2 - free), (l.slot_size, SIZE as u32)];
+            for (offset, half) in halves.into_iter().chain([(l.first_chunk, 2), (l.later_chunks, 1024)]) {
+                session.put(at + offset, &half.to_le_bytes());
+            }
+        };
+        let vtable = 0x7ffe_abd4_7778_u64;
+        for (place, word) in [(list, chunk), (chunk, vtable), (chunk + SIZE, vtable), (elsewhere, vtable)] {
+            session.put_pointer(place, word);
+        }
+        session.pools_found.lock().expect("the test's own").push(at);
+        let placement = |model: u64| session.placement(model, SIZE, &l).expect("a place");
+
+        // Both slots in use: whether the one it is modelled on is in the pool or was put into the heap before.
+        lay_out(0, 0);
+        assert!(matches!(placement(chunk), Placement::Heap));
+        assert!(matches!(placement(elsewhere), Placement::Heap));
+        // The game has let go of the one in the heap: the pool's first free slot is none of its own.
+        session.put_pointer(elsewhere, 0);
+        lay_out(elsewhere, 1);
+        assert!(matches!(placement(chunk), Placement::Heap));
+        // And of its second.
+        session.put_pointer(chunk + SIZE, 0);
+        lay_out(chunk + SIZE, 1);
+        assert!(matches!(placement(chunk), Placement::Slot { slot, .. } if slot == chunk + SIZE));
+
+        let pointer = at + 0x200;
+        let bytes: Vec<u8> = (1..=SIZE as u8).collect();
+        let new = NewObject { bytes: bytes.clone(), placement: Placement::Heap, pointer };
+        let (patches, block) = session.make_object(Some(&new)).expect("a block of the heap");
+        let block = block.expect("a block of the heap");
+        session.apply_patches(&patches).expect("the writes");
+        let held = |at: u64| session.process.read_bytes(at, SIZE as usize).expect("its bytes");
+        let led = || session.process.read_u64(pointer).expect("the pointer");
+        assert_eq!((led(), held(block)), (block, bytes.clone()));
+        // Once the game has changed it, it is not undone; and undone, nothing points at it, and it is left as it was.
+        session.put(block + 8, &[0xFF]);
+        assert!(session.undo_patches(&patches).is_err());
+        session.put(block, &bytes);
+        session.undo_patches(&patches).expect("as it was");
+        assert_eq!((led(), held(block)), (0, bytes));
+        std::hint::black_box(&memory);
     }
 
     /// Two chunks laid out in memory of the test's own, as the pool of the shares of next sales keeps its slots of 40

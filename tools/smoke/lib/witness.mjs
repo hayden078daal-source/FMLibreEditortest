@@ -33,6 +33,23 @@ export async function findPlayer(app, wanted, { clubs = 30, perClub = 30 } = {})
   return null;
 }
 
+/** The game's pool of contracts as the probe reads it: how many slots are free and used. */
+export function contractPool(probe) {
+  const line = probe.run(["pools"]).split(/\r?\n/).find((l) => l.includes("FULL_CONTRACT"));
+  const match = line?.match(/(\d+) free\s+(\d+) used/);
+  return match ? { free: Number(match[1]), used: Number(match[2]) } : null;
+}
+
+/**
+ * Whether the pool, read as `was` and then as `now`, gave one slot in between, or is as it was: with no slot of its own
+ * free, the app puts a contract into the game's heap.
+ */
+export function poolGaveOne(was, now) {
+  if (!was || !now) return false;
+  const given = was.free - now.free;
+  return given === now.used - was.used && (given === 1 || given === 0);
+}
+
 /** The players the game plans to retire, from the probe's list: UIDs, soonest first. */
 export function retiringPlayers(probe) {
   const uids = [];

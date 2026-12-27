@@ -14,12 +14,13 @@ use crate::{AppState, Connection, Failure, LoggedChange, Undo, not_connected};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PersonNote {
-    /// The club, the other person or the language, by name; the competition of a promise about one.
+    /// The club, the other person, the language or the nation, by name; the competition of a promise about one.
     name: Option<String>,
     /// Why he likes the club or the person since the change, by the game's code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<u8>,
-    /// What the promise is about (see `fmlibre_core::Promise`).
+    /// What the promise is about (see `fmlibre_core::Promise`); "women" for what someone knows of a nation's women's
+    /// football.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     about: Option<String>,
 }
@@ -27,6 +28,11 @@ pub(crate) struct PersonNote {
 impl PersonNote {
     fn named(name: Option<String>) -> Self {
         Self { name, reason: None, about: None }
+    }
+
+    /// The nation `name`, for its women's football or its men's.
+    pub(crate) fn nation(name: String, women: bool) -> Self {
+        Self { about: women.then(|| "women".to_owned()), ..Self::named(Some(name)) }
     }
 }
 
@@ -70,13 +76,15 @@ impl Connection {
         person.managers = humans.iter().map(bond).collect();
     }
 
-    /// Logs a change of what the game keeps of `person`, of his `field` from `old` to `new`, with what it is about.
-    fn log_person(
+    /// Logs a change of what the game keeps of `person`, of his `field` from `old` to `new`, with what it is about, in
+    /// `batch` when it is one of several made at once.
+    pub(crate) fn log_person(
         &mut self,
         person: &Target,
         field: &str,
         (old, new): (i64, i64),
         note: Option<PersonNote>,
+        batch: Option<u32>,
         undo: Undo,
     ) -> LoggedChange {
         let change = Change { entity: person.entity, uid: person.uid, field: field.to_owned(), old, new };
@@ -84,7 +92,7 @@ impl Connection {
             Entity::Player => self.player_name(person.uid),
             _ => self.staff_name(person.uid),
         };
-        let entry = self.entry(change, name, None);
+        let entry = self.entry(change, name, batch);
         self.push_log(LoggedChange { person: note, undo: Some(undo), ..entry })
     }
 
@@ -102,7 +110,7 @@ impl Connection {
         let reason = done.after.as_ref().map(|bond| bond.reason).filter(|&reason| reason > 0);
         let note = PersonNote { reason, ..PersonNote::named(name) };
         let person = done.person;
-        self.log_person(&person, field, change, Some(note), Undo::Bond(done))
+        self.log_person(&person, field, change, Some(note), None, Undo::Bond(done))
     }
 
     /// Logs how well someone speaks a language, as a change of his `language` from one level to the other (0 for not at
@@ -111,13 +119,14 @@ impl Connection {
         let level = |level: Option<u8>| i64::from(level.unwrap_or(0));
         let change = (level(done.before), level(done.after));
         let (person, note) = (done.person, PersonNote::named(Some(done.language.name.clone())));
-        self.log_person(&person, "language", change, Some(note), Undo::Language(done))
+        self.log_person(&person, "language", change, Some(note), None, Undo::Language(done))
     }
 
     /// Logs whether someone has retired from international football, as a change of his `international.retired`.
     fn log_international(&mut self, done: InternationalSet) -> LoggedChange {
         let (person, retired) = (done.person, i64::from(done.retired));
-        self.log_person(&person, "international.retired", (1 - retired, retired), None, Undo::International(done))
+        let undo = Undo::International(done);
+        self.log_person(&person, "international.retired", (1 - retired, retired), None, None, undo)
     }
 
     /// Logs a promise given another last day, as a change of `promise.until` from one day to the other; one now kept, of
@@ -138,7 +147,7 @@ impl Connection {
         let about = Some(done.before.about.to_owned());
         let note = PersonNote { about, ..PersonNote::named(done.before.competition.clone()) };
         let person = done.person;
-        self.log_person(&person, field, change, Some(note), Undo::Promise(done))
+        self.log_person(&person, field, change, Some(note), None, Undo::Promise(done))
     }
 }
 

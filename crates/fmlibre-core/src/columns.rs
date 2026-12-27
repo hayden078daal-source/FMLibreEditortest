@@ -182,25 +182,13 @@ mod tests {
         let mut attributes: Vec<u8> = attribute_keys(STAFF_ATTRIBUTE_GROUPS).map(|_| 5).collect();
         attributes[staff_attribute("tactical").unwrap()] = 19;
         let coach = StaffSummary {
-            uid: 3,
-            name: "Coach".to_owned(),
-            full_name: None,
-            date_of_birth: None,
             age: Some(50),
-            nation: None,
-            nation_uid: None,
-            nation_address: 0,
-            club: None,
-            club_uid: None,
             job: Some(2),
             current_ability: 120,
             potential_ability: 130,
-            is_human: false,
             attributes,
             contract_expires: Some(FmDate { year: 2027, month: 6, day: 30 }),
-            woman: None,
-            address: 0,
-            shift: 0,
+            ..StaffSummary::test(3, "Coach")
         };
         let asked =
             ids(&["attribute.tactical", "attribute.attacking", "contractExpires", "fullName", "attribute.pace"]);

@@ -5,6 +5,7 @@
 
 mod addressables;
 mod arranged;
+mod backroom;
 mod best_eleven;
 mod bonds;
 #[cfg(target_os = "macos")]
@@ -32,6 +33,7 @@ mod graphics;
 mod health;
 mod heap;
 mod index;
+mod knowledge;
 mod languages;
 mod loans;
 mod locate;
@@ -72,10 +74,13 @@ mod squad_report;
 mod stadium_name;
 mod staff;
 mod staff_move;
+mod staff_ratings;
+mod staff_style;
 mod substitutes;
 mod tables;
 mod tactical_areas;
 mod templates;
+mod tendencies;
 mod text;
 mod timeline;
 mod transfer;
@@ -90,6 +95,7 @@ mod work_permit;
 mod youth_intake;
 
 pub use arranged::{Arranged, ArrangedPlan, LoanDeal, TransferDeal, season_loan_end};
+pub use backroom::{BACKROOM_JOBS, BackroomPick, BackroomPlace, BackroomPlan, BackroomRequest, usual_places};
 pub use best_eleven::{
     Averages, BestEleven, ElevenPick, ElevenPlace, ElevenSquad, MOST_RANKED, PlaceFit, Raise, Ranked, Spare, SquadPlan,
     Unavailable, best_eleven, eleven_gain, place_fit, squad_plan,
@@ -105,6 +111,7 @@ pub use clubs::{
     FinanceItem, FinancePeriod, Finances, League, RIVAL, Rival, SHOWN_RIVALRY, SUPPORTER_MIX, SUPPORTER_TRAITS,
     finance_period, leagues, read_club_details, read_clubs,
 };
+
 pub use coded::Coded;
 pub use cohesion::{COHESION_RANGE, CohesionPlan, CohesionSet};
 pub use columns::{ColumnValue, PlayerColumn, StaffColumn, player_extra, staff_extra};
@@ -134,6 +141,7 @@ pub use game_pictures::GamePictures;
 pub use graphics::{GraphicsCounts, GraphicsIndex, Picture, logo_accent};
 pub use health::{Check, CheckResult, DateEvidence, DateFit, Health, Lock, STRUCTURE};
 pub use index::{Listed, SearchIndex};
+pub use knowledge::{KnowledgeSet, MOST_KNOWLEDGE, NationKnowledge};
 pub use languages::{Language, LanguageSet, MOST_LEVEL, Spoken};
 pub use loans::{LastClub, LoanDetails, LoanEnd, LoanTerms};
 pub use locate::{
@@ -212,6 +220,10 @@ pub use staff::{
 pub use staff_move::{
     DIRECTOR_OF_FOOTBALL, Department, MANAGER, NewStaffContract, Post, STAFF_JOBS, StaffChange, StaffPlan, post_of,
 };
+pub use staff_ratings::{TRAINING, coaching_stars, half_stars, job_rating, job_ratings, training_rating};
+pub use staff_style::{
+    MANAGER_TRAITS, MOST_FOCUS, PREFERRED_FORMATIONS, PREFERRED_JOBS, SET_PIECES, STYLE_GROUPS, StaffStyle,
+};
 pub use substitutes::{
     CompetitionSubstitutes, SUBSTITUTION_RULES, SubstitutionChange, SubstitutionError, SubstitutionRule, offered,
     substitution_rule,
@@ -221,6 +233,7 @@ pub use templates::{
     Change as TemplateChange, Condition, Fields as TemplateFields, Kept, LeftOut, ListStep, MOST_STEPS, MassPlan,
     Ready, Step, Subject, Template, TemplateError, TemplatePlan, Unmet, Who,
 };
+pub use tendencies::{MOST_TENDENCY, TENDENCIES, Tendency, TendencySet};
 pub use text::{fold, is_name_like, read_fm_string, read_name_entry};
 pub use timeline::{
     DEVELOPMENT_GIVEN, Earlier, Lately, Progress, RECORD_EVERY_DAYS, Timeline, timeline_fields, timeline_values,

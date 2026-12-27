@@ -501,6 +501,8 @@ export interface RatingRow {
   lowerIsBetter?: boolean;
   /** How the value moved lately, shown as a small arrow before it: up or down, and whether that is for the better. */
   trend?: { up: boolean; good: boolean; title: string };
+  /** A high value is no better than a low one: it is shown in the colour of text. */
+  neutral?: boolean;
 }
 
 
@@ -642,7 +644,8 @@ function RatingItem({ row }: { row: RatingRow }) {
   const shown = useShownValue(row.field);
   // A lock after the name of a value a rule holds.
   const rule = useContext(HeldRulesContext)?.get(row.field ?? "");
-  const band = row.value === undefined ? "value" : `value ${tierClass(row.value, row.lowerIsBetter)}`;
+  const colour = row.neutral ? "neutral" : row.value !== undefined && tierClass(row.value, row.lowerIsBetter);
+  const band = colour ? `value ${colour}` : "value";
   return (
     <div className="stat" title={row.title}>
       <dt>

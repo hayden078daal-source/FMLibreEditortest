@@ -726,13 +726,18 @@ impl Session {
 
     /// Reads the full profile of `member`; `None` when its object has changed. Only reads memory.
     pub fn staff_details(&self, member: &StaffSummary) -> Result<Option<StaffDetails>, SessionError> {
-        let Some(mut details) = read_staff_details(&self.process, &self.layout, member)? else {
+        let Some(mut details) = read_staff_details(&self.process, &self.plugin, &self.layout, member)? else {
             return Ok(None);
         };
         if let Ok(date) = self.planned_staff_retirement(member) {
             (details.retirement_known, details.retires) = (true, date);
         }
         details.person = self.person_details(&member.target());
+        details.style = self.staff_style(member)?;
+        details.manager_traits = self.manager_traits(member)?;
+        // A list the editor does not make sense of leaves the profile without it.
+        details.tendencies = self.tendencies(member).unwrap_or_default();
+        details.knowledge = self.nation_knowledge(member).unwrap_or_default();
         Ok(Some(details))
     }
 

@@ -43,6 +43,8 @@ export interface EditorState {
   changesWindows: boolean;
   /** Whether it can give a player the work permit he lacks. */
   givesPermits: boolean;
+  /** Whether it can look for the best staff a club can have. */
+  findsStaff: boolean;
   /** The day the game is on; null where it cannot be read. */
   gameDate: FmDate | null;
   /** Called after changes were written or undone: the lists, the open profile and the change log read again. */
@@ -64,6 +66,7 @@ export const EditorContext = createContext<EditorState>({
   registersSquads: false,
   changesWindows: false,
   givesPermits: false,
+  findsStaff: false,
   gameDate: null,
   onEdited: () => {},
 });

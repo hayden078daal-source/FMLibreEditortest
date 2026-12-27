@@ -667,25 +667,16 @@ mod tests {
 
     fn staff(name: &str, age: Option<u16>, ca: u16, club: Option<&str>, job: Option<u8>) -> StaffSummary {
         StaffSummary {
-            uid: 1,
-            name: name.to_owned(),
-            full_name: None,
-            date_of_birth: None,
             age,
             nation: Some("Nederland".to_owned()),
-            nation_uid: None,
-            nation_address: 0,
             club: club.map(str::to_owned),
-            club_uid: None,
             job,
             current_ability: ca,
             potential_ability: ca as i16 + 5,
-            is_human: false,
             attributes: vec![10; STAFF_ATTRIBUTES.len()],
             contract_expires: club.map(|_| FmDate { year: 2027, month: 7, day: 31 }),
             woman: Some(false),
-            address: 0,
-            shift: 0,
+            ..StaffSummary::test(1, name)
         }
     }
 

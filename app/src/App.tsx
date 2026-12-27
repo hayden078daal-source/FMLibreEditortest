@@ -558,6 +558,7 @@ function App() {
   const registersSquads = connection?.registersSquads ?? false;
   const changesWindows = connection?.changesWindows ?? false;
   const givesPermits = connection?.givesPermits ?? false;
+  const findsStaff = connection?.findsStaff ?? false;
   const gameDate = connection?.gameDate ?? null;
   const editor = useMemo(
     () => ({
@@ -571,6 +572,7 @@ function App() {
       registersSquads,
       changesWindows,
       givesPermits,
+      findsStaff,
       gameDate,
       onEdited: edited,
       openFreezes,
@@ -587,6 +589,7 @@ function App() {
       registersSquads,
       changesWindows,
       givesPermits,
+      findsStaff,
       gameDate,
       edited,
       openFreezes,

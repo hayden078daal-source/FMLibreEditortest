@@ -118,6 +118,8 @@ export interface ConnectionInfo {
   changesWindows: boolean;
   /** Whether it can give a player the work permit he lacks. */
   givesPermits: boolean;
+  /** Whether it can look for the best staff a club can have (see `planBackroom`). */
+  findsStaff: boolean;
   /** What the checks the editor makes before it writes found on this game. */
   health: Health;
   /** Only from `connect`: what it froze again of what was frozen in this save before, when there was any. */
@@ -1060,7 +1062,48 @@ export interface PersonDetails {
   managers: { uid: number; name: string; strength: number }[];
 }
 
+/** How a member of staff works, as the game keeps it. */
+export interface StaffStyle {
+  /** His ratings, 1 to 20, by a key of `staffStyleText.ratings`. */
+  ratings: Record<string, number>;
+  /** What he coaches most: an index into `staffStyleText.focusNames`. */
+  coachingFocus: number;
+  /** The jobs he would like best and next best, by their codes; 0 for none. */
+  preferredJobs: number[];
+  /** The codes of the formations he prefers: four with the ball, then four without it (see `FORMATION_PLACES`). */
+  formations: number[];
+  /** What he wants of set pieces, in the order of `SET_PIECES`. */
+  setPieces: number[];
+}
+
+/** Something a member of staff tends to do, by the game's code, and how much: 1 to 20. */
+export interface Tendency {
+  id: number;
+  value: number;
+}
+
+/** A nation whose football a member of staff knows, and how well: 0 to 100. */
+export interface NationKnowledge {
+  uid: number;
+  name: string | null;
+  /** Whether it is the nation's women's football. */
+  women: boolean;
+  level: number;
+}
+
 export interface StaffDetails extends StaffSummary {
+  /** How good he is at each kind of training, in half stars (1 to 10), by a key of `staffStyleText.training`. */
+  coaching: Record<string, number>;
+  /** The jobs by how well his attributes suit them, the best first: their codes, and how well, 0 to 100. */
+  suits: [number, number][];
+  /** Null where the editor cannot read it on this version of the game. */
+  style: StaffStyle | null;
+  /** Only the human manager's, by a key of `staffStyleText.traitNames`: 0 to 100. */
+  managerTraits: Record<string, number> | null;
+  /** What he tends to do; null where the editor cannot read it on this version of the game. */
+  tendencies: Tendency[] | null;
+  /** The nations he knows; null likewise. */
+  knowledge: NationKnowledge[] | null;
   /** Null where the editor cannot read it on this version of the game. */
   person: PersonDetails | null;
   reputation: Reputation;
@@ -1697,16 +1740,17 @@ export interface LoggedChange {
    */
   registration?: { club: string; competitions: string[] };
   /**
-   * For a change to what someone likes, speaks or was promised, logged as a change of his `bond.club` or `bond.person`
-   * (from one strength to the other, 0 for no tie), his `language` (from one level to the other, 0 for not at all), or
-   * his `promise.until` (from one day to the other), `promise.kept` or `promise.held`: what it is about.
+   * For a change to what someone likes, speaks, knows or was promised, logged as a change of his `bond.club` or
+   * `bond.person` (from one strength to the other, 0 for no tie), his `language` or `knowledge` (from one level to the
+   * other, 0 for not at all), or his `promise.until` (from one day to the other), `promise.kept` or `promise.held`:
+   * what it is about.
    */
   person?: {
-    /** The club, the other person or the language; the competition of a promise about one. */
+    /** The club, the other person, the language or the nation; the competition of a promise about one. */
     name: string | null;
     /** Why he likes the club or the person since the change, by the game's code. */
     reason?: number;
-    /** What the promise is about: a key of `peopleText.promises.about`. */
+    /** What the promise is about, a key of `peopleText.promises.about`; "women" for a nation's women's football. */
     about?: string;
   };
   /**
@@ -2278,6 +2322,75 @@ export interface MassPreview {
   skipped: SkippedField[];
   /** Why it heals nobody, or keeps nobody from retiring, where the editor cannot do it in this game at all. */
   left: LeftOutStep[];
+}
+
+/** How many of a job a club looks for (see `BackroomRequest`): what it has or is usual, and the most it can ask for. */
+export interface BackroomJob {
+  job: number;
+  count: number;
+  most: number;
+}
+
+/**
+ * What Best staff starts from: the jobs, what the club pays those in them a week, and what its wage budget has left
+ * (null when unknown).
+ */
+export interface BackroomStart {
+  jobs: BackroomJob[];
+  wages: number;
+  wageRoom: number | null;
+}
+
+export interface BackroomRequest {
+  /** How many of each job, by its code. */
+  places: Record<number, number>;
+  /** The most they are paid a week together, in pounds. */
+  wages: number;
+  /** Whether staff of other clubs are looked at too. */
+  employed: boolean;
+  /** Those not to suggest, by UID. */
+  without: number[];
+}
+
+/** Someone who has a place on the staff, or is suggested for one. */
+export interface BackroomPick {
+  uid: number;
+  name: string;
+  age: number | null;
+  nationUid: number | null;
+  /** The club he works for; null for one without a club. */
+  club: string | null;
+  clubUid: number | null;
+  /** How good he is in the place, 0 to 100. */
+  rating: number;
+  /** For a coach, how many half stars that is. */
+  halfStars: number | null;
+  /** Pounds a week: what he is paid, or would be. */
+  wage: number;
+}
+
+export interface BackroomPlace {
+  job: number;
+  /** For a coach, the kinds of training he is to take, by a key of `staffStyleText.training`. */
+  training: string[];
+  now: BackroomPick | null;
+  /** The same as `now` for one who stays; null for a place nobody is to have. */
+  suggested: BackroomPick | null;
+}
+
+export interface BackroomPlan {
+  places: BackroomPlace[];
+  /** What the staff in these jobs are paid a week now, and what the suggested ones would be. */
+  wagesNow: number;
+  wages: number;
+}
+
+/** One change to a club's staff: who leaves, and who joins in the job, by UID, and the wage of one without a club. */
+export interface BackroomChange {
+  job: number;
+  leaves: number | null;
+  joins: number | null;
+  wage: number | null;
 }
 
 /** From `apply_mass_edit`. */

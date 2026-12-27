@@ -430,7 +430,7 @@ function PlayerPanels({ details, progress, version, ids, seen, part, onPart }: P
             aside={<PersonalityTypeNote details={details} />}
             rows={personalityRows(details.personality)}
           />
-          {details.person && <JobsGroup entity="player" person={details.person} />}
+          {details.person && <JobsGroup entity="player" uid={details.uid} person={details.person} goalkeeper={goalkeeper} />}
         </div>
         <CareerGroup details={details} />
         {details.person && (

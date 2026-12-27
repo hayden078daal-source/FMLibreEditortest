@@ -1,3 +1,4 @@
+mod backroom;
 mod boost;
 mod bridge;
 mod careers;
@@ -39,7 +40,7 @@ use fmlibre_core::{
     competition_prizes, diagnostics_report, fill_tie_names, find_game, logo_accent, lower_is_better, nations,
     secondary_nation_names, sort_players_by, sort_staff_by, timeline_values, trained_names,
 };
-use fmlibre_core::{BondSet, InternationalSet, LanguageSet, PromiseSet};
+use fmlibre_core::{BondSet, InternationalSet, KnowledgeSet, LanguageSet, PromiseSet, TendencySet};
 use fmlibre_core::{ColumnValue, player_extra, staff_extra};
 use fmlibre_core::{
     CompetitionSubstitutes, SUBSTITUTION_RULES, SubstitutionChange, SubstitutionError, SubstitutionRule, offered,
@@ -2540,6 +2541,7 @@ impl Connection {
             registers_squads: self.session.registers_squads(),
             changes_windows: self.session.changes_windows(),
             gives_permits: self.session.gives_permits(),
+            finds_staff: self.session.layout.staff.style.is_some(),
             health: Health::clone(&self.session.health()),
             refrozen: None,
         }
@@ -3059,10 +3061,8 @@ impl Connection {
     /// `contract.job`, and brings his list row up to date: for one signed, with the end of the contract `made`; for one
     /// released, with no club, job or contract. `batch` groups the releases or moves of a club's whole staff.
     fn log_staff(&mut self, done: StaffChange, made: Option<NewStaffContract>, batch: Option<u32>) -> LoggedChange {
-        let row = self.staff.get(done.member);
-        let (club, club_uid, job, contract_expires) =
-            row.map_or((None, None, None, None), |s| (s.club.clone(), s.club_uid, s.job, s.contract_expires));
-        let name = row.map_or_else(String::new, |s| s.name.clone());
+        let before = self.staff.get(done.member).cloned();
+        let name = before.as_ref().map_or_else(String::new, |s| s.name.clone());
         let moved = done.from_club != done.to_club;
         // One signed had no club, and one released has none.
         let from = (done.from_club != 0).then(|| self.club_name(done.from_club));
@@ -3074,11 +3074,12 @@ impl Connection {
                 member.club_uid = (!released).then_some(done.to_club);
             }
             member.job = (!released).then_some(done.job.1);
+            member.first_team = done.first_team;
             if released {
-                member.contract_expires = None;
+                (member.contract_expires, member.wage) = (None, None);
             }
             if let Some(made) = made {
-                member.contract_expires = FmDate::from_number(made.expires);
+                (member.contract_expires, member.wage) = (FmDate::from_number(made.expires), Some(made.wage as i32));
             }
         });
         let (field, old, new) = if moved {
@@ -3090,7 +3091,7 @@ impl Connection {
         let entry = self.entry(change, name, batch);
         self.push_log(LoggedChange {
             moved: moved.then(|| MovedClubs { from, to, ..MovedClubs::default() }),
-            undo: Some(Undo::Staff(LoggedStaff { done, club, club_uid, job, contract_expires })),
+            undo: Some(Undo::Staff(LoggedStaff { done, before })),
             ..entry
         })
     }
@@ -3638,12 +3639,16 @@ impl Connection {
             Some(Undo::Clause(clause)) => self.session.undo_clause(&clause)?,
             Some(Undo::Staff(logged)) => {
                 self.session.undo_staff_change(&logged.done)?;
-                self.staff.update(logged.done.member, |member| {
-                    member.club = logged.club;
-                    member.club_uid = logged.club_uid;
-                    member.job = logged.job;
-                    member.contract_expires = logged.contract_expires;
-                });
+                if let Some(before) = logged.before {
+                    self.staff.update(logged.done.member, |member| {
+                        member.club = before.club;
+                        member.club_uid = before.club_uid;
+                        member.job = before.job;
+                        member.first_team = before.first_team;
+                        member.contract_expires = before.contract_expires;
+                        member.wage = before.wage;
+                    });
+                }
             }
             Some(Undo::Captain(captaincy)) => self.session.undo_captain(&captaincy)?,
             Some(Undo::Prize(done)) => {
@@ -3673,6 +3678,8 @@ impl Connection {
             Some(Undo::Language(done)) => self.session.undo_language(&done)?,
             Some(Undo::International(done)) => self.session.undo_international_retirement(&done)?,
             Some(Undo::Promise(done)) => self.session.undo_promise(&done)?,
+            Some(Undo::Tendency(done)) => self.session.undo_tendency(&done)?,
+            Some(Undo::Knowledge(done)) => self.session.undo_nation_knowledge(&done)?,
             None => {
                 self.refuse_past_limits(&entry.change)?;
                 let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
@@ -4185,7 +4192,7 @@ struct LoggedChange {
     #[serde(skip_serializing_if = "Option::is_none")]
     window: Option<WindowNote>,
     /// For a change to what someone likes, speaks or was promised, logged as a change of his field `bond.club`,
-    /// `bond.person`, `language`, `promise.until`, `promise.kept` or `promise.held`: what it is about.
+    /// `bond.person`, `language`, `knowledge`, `promise.until`, `promise.kept` or `promise.held`: what it is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     person: Option<PersonNote>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4332,6 +4339,9 @@ enum Undo {
     International(InternationalSet),
     /// A promise given another day or outcome, or taken away.
     Promise(PromiseSet),
+    /// How much a member of staff tends to do something, and how well he knows a nation: set back likewise.
+    Tendency(TendencySet),
+    Knowledge(KnowledgeSet),
 }
 
 /// A member of staff's move, new job or signing as the log keeps it: the writes to undo, and what his list row said
@@ -4339,10 +4349,7 @@ enum Undo {
 #[derive(Clone)]
 struct LoggedStaff {
     done: StaffChange,
-    club: Option<String>,
-    club_uid: Option<u32>,
-    job: Option<u8>,
-    contract_expires: Option<FmDate>,
+    before: Option<StaffSummary>,
 }
 
 /// A tie before and after a change: none before for one added, none after for one taken out.
@@ -4936,6 +4943,8 @@ struct ConnectionInfo {
     changes_windows: bool,
     /// Whether it can give a player the work permit he lacks.
     gives_permits: bool,
+    /// Whether the layout places what staff would like to do: Best staff asks it of those without a club.
+    finds_staff: bool,
     /// What the checks the editor makes before it writes found on this game.
     health: Health,
     /// Only from `connect`: what it froze again of what was frozen in this save before, when there was any.
@@ -8907,6 +8916,12 @@ pub fn run() {
             people::set_language,
             people::set_international_retirement,
             people::change_promise,
+            backroom::set_tendency,
+            backroom::set_nation_knowledge,
+            backroom::prepare_for_coaching,
+            backroom::backroom,
+            backroom::plan_backroom,
+            backroom::build_backroom,
             national_status,
             search_national_teams,
             national_squad,

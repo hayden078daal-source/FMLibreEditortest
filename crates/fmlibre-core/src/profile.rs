@@ -1299,6 +1299,33 @@ pub struct StaffLayout {
     pub attributes: BTreeMap<String, u64>,
     /// Ratings stored as shown (1..20) by key.
     pub ratings: BTreeMap<String, u64>,
+    /// How he works; unset where the layout has not placed it yet.
+    #[serde(default)]
+    pub style: Option<StaffStyleLayout>,
+}
+
+/// Where a member of staff keeps how he works, in his object before his person block (see `staff_style.rs`,
+/// `tendencies.rs` and `knowledge.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StaffStyleLayout {
+    /// Ratings stored as shown (1..20) by key; see [`crate::STYLE_GROUPS`].
+    pub ratings: BTreeMap<String, u64>,
+    /// `u8`: what he coaches most, by [`crate::MOST_FOCUS`]'s codes.
+    pub coaching_focus: u64,
+    /// `u8` each: the jobs he would like best and next best, by their contract codes; 0 for none.
+    pub preferred_job: u64,
+    pub second_job: u64,
+    /// The first of eight `u8`, the formations he prefers, in [`crate::PREFERRED_FORMATIONS`] order.
+    pub formations: u64,
+    /// The first of seven `u8`, what he wants of set pieces, in [`crate::SET_PIECES`] order.
+    pub set_pieces: u64,
+    /// The first of seven `u8` (0..100) in a human manager's own block, in [`crate::MANAGER_TRAITS`] order.
+    pub manager_traits: u64,
+    /// A pointer to `(begin, end, capacity)` of what he tends to do: a `u8` for what and a `u8` (1..20) for how much.
+    pub tendencies: u64,
+    /// A pointer to `(begin, end, capacity)` of pointers to how well he knows each nation.
+    pub knowledge: u64,
 }
 
 impl StaffLayout {
@@ -1329,7 +1356,12 @@ impl StaffLayout {
         ];
         let single_bytes =
             self.attributes.values().chain(self.ratings.values()).chain(&self.gender).map(|offset| offset + 1);
-        fields.into_iter().chain(single_bytes).max().unwrap_or(0)
+        // The style lies before all of these but for the traits of a human manager, which only his object has.
+        let style = self.style.iter().flat_map(|style| {
+            let ratings = style.ratings.values().map(|offset| offset + 1);
+            ratings.chain([style.formations + 8, style.set_pieces + 7, style.tendencies + 8, style.knowledge + 8])
+        });
+        fields.into_iter().chain(single_bytes).chain(style).max().unwrap_or(0)
     }
 
     pub fn max_shift(&self) -> u64 {
@@ -2094,6 +2126,9 @@ mod tests {
         assert_eq!(mac.staff.attributes, windows.staff.attributes);
         assert_eq!(mac.staff.current_ability, windows.staff.current_ability);
         assert_eq!(mac.staff.uid - mac.staff.identity(), windows.staff.uid - windows.staff.identity());
+        // How a member of staff works comes before his person block too, and sits alike.
+        assert!(windows.staff.style.is_some());
+        assert_eq!(mac.staff.style, windows.staff.style);
 
         // Competitions and their prize money are laid out alike.
         assert!(windows.prize_money.is_some());

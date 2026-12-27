@@ -1,13 +1,23 @@
 // What a profile shows of the person, whether he plays or works at a club: how he feels about you, the clubs and people
-// he likes and dislikes, and what he speaks, with the dialog that changes them; whether he still plays for his country;
-// and how much he would like each job in football, beside his coaching licence. Each change of the dialog is written at
-// once, logged like any change and undone from the Changes view.
+// he likes and dislikes, what he speaks and, for a member of staff, the nations whose football he knows, with the dialog
+// that changes them; whether he still plays for his country; and how much he would like each job in football, beside
+// his coaching licence. Each change of the dialog is written at once, logged like any change and undone from the Changes
+// view.
 
 import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ClubSearch } from "./ClubSearch";
 import { EditableValue } from "./EditControls";
-import { type BondEnd, listLanguages, setBond, setInternationalRetirement, setLanguage } from "./editing";
+import {
+  type BondEnd,
+  listLanguages,
+  listNations,
+  prepareForCoaching,
+  setBond,
+  setInternationalRetirement,
+  setLanguage,
+  setNationKnowledge,
+} from "./editing";
 import { describeError, formatNumber } from "./format";
 import {
   choiceLabel,
@@ -16,30 +26,37 @@ import {
   interestJobLabel,
   peopleText as text,
   profileText,
+  staffStyleText,
   tieText,
 } from "./labels";
 import { ClubLine } from "./MoveDialog";
 import { PersonSearch } from "./PersonSearch";
-import { ClubLink } from "./Picture";
+import { ClubLink, NationFlag, WithPicture } from "./Picture";
 import { Fact, RatingList, type RatingRow } from "./ProfileParts";
-import type { Bond, Language, PersonDetails } from "./types";
+import { MOST_KNOWLEDGE } from "./staffStyle";
+import type { Bond, Language, Nation, NationKnowledge, PersonDetails } from "./types";
 import { useModal } from "./useModal";
 import { EditorContext } from "./useProfileEditing";
-import { useWriting } from "./useWriting";
+import { useWriting, type Writing } from "./useWriting";
 
 type PersonEntity = "player" | "staff";
 
 /** The strongest a tie is. */
 const MOST_STRENGTH = 100;
 
-/** How strong a new tie is until another strength is typed. */
+/** How strong a new tie is, and how well a new nation is known, until another number is typed. */
 const NEW_STRENGTH = 80;
+const NEW_KNOWLEDGE = 80;
 
 /** How many of the clubs or people liked, or disliked, the profile names; the dialog lists them all. */
 const NAMED = 6;
 
 /** How well a language can be spoken. */
 const MOST_LEVEL = 10;
+
+/** How keen on a job someone can be, and the best coaching licence, by the game's code. */
+const KEENEST = 20;
+const BEST_LICENCE = 1;
 
 /** Why someone likes a human manager, by the game's code: as his manager. */
 const AS_MANAGER = 6;
@@ -97,10 +114,18 @@ interface PeopleGroupProps {
   uid: number;
   name: string;
   person: PersonDetails;
+  /** The nations a member of staff knows, the best known first; left out for a player. */
+  knowledge?: NationKnowledge[];
+}
+
+/** The name of a nation someone knows, and that it is its women's football. */
+function nationName({ uid, name, women }: NationKnowledge): string {
+  const nation = name ?? String(uid);
+  return women ? staffStyleText.womenOf(nation) : nation;
 }
 
 /** The group in the profile, and the button that opens its dialog while the game can be written to. */
-export function PeopleGroup({ entity, uid, name, person }: PeopleGroupProps) {
+export function PeopleGroup({ entity, uid, name, person, knowledge }: PeopleGroupProps) {
   const { editable, readOnlyNote } = useContext(EditorContext);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -159,6 +184,26 @@ export function PeopleGroup({ entity, uid, name, person }: PeopleGroupProps) {
             ))
           )}
         </Fact>
+        {knowledge && (
+          <Fact label={staffStyleText.nations}>
+            {knowledge.length === 0 ? (
+              <span className="muted">{tieText.none}</span>
+            ) : (
+              <>
+                {knowledge.slice(0, NAMED).map((nation, index) => (
+                  <span key={`${nation.uid} ${nation.women}`}>
+                    {index > 0 && ", "}
+                    {nationName(nation)}
+                    <span className="tie-rule">{` (${formatNumber(nation.level)})`}</span>
+                  </span>
+                ))}
+                {knowledge.length > NAMED && (
+                  <span className="muted">{` ${text.more(knowledge.length - NAMED)}`}</span>
+                )}
+              </>
+            )}
+          </Fact>
+        )}
       </dl>
       <div className="ties-foot">
         <button
@@ -167,14 +212,21 @@ export function PeopleGroup({ entity, uid, name, person }: PeopleGroupProps) {
           className="heal-toggle"
           aria-haspopup="dialog"
           disabled={!editable}
-          data-tip={editable ? text.changeTitle : readOnlyNote}
+          data-tip={editable ? (knowledge ? text.changeStaffTitle : text.changeTitle) : readOnlyNote}
           onClick={() => setOpen(true)}
         >
           {tieText.change}
         </button>
       </div>
       {open && (
-        <PeopleDialog entity={entity} uid={uid} name={name} person={person} onClose={() => setOpen(false)} />
+        <PeopleDialog
+          entity={entity}
+          uid={uid}
+          name={name}
+          person={person}
+          knowledge={knowledge}
+          onClose={() => setOpen(false)}
+        />
       )}
     </section>
   );
@@ -214,10 +266,11 @@ type Adding =
   | null;
 
 /**
- * How he feels about the human managers of the save, the clubs and people he likes and dislikes, and what he speaks,
- * with the controls that change them. A write keeps every control busy until the profile has read the game again.
+ * How he feels about the human managers of the save, the clubs and people he likes and dislikes, what he speaks and,
+ * for a member of staff, the nations he knows, with the controls that change them. A write keeps every control busy
+ * until the profile has read the game again.
  */
-function PeopleDialog({ entity, uid, name, person, onClose }: PeopleGroupProps & { onClose: () => void }) {
+function PeopleDialog({ entity, uid, name, person, knowledge, onClose }: PeopleGroupProps & { onClose: () => void }) {
   const base = useId();
   const id = (part: string) => `${base}-${part}`;
   const dialog = useRef<HTMLDivElement>(null);
@@ -445,6 +498,8 @@ function PeopleDialog({ entity, uid, name, person, onClose }: PeopleGroupProps &
               </button>
             </div>
           </section>
+
+          {knowledge && <KnowledgeSection uid={uid} knowledge={knowledge} busy={busy} write={write} />}
         </div>
 
         <div className="ties-status" role="status">
@@ -464,6 +519,110 @@ function PeopleDialog({ entity, uid, name, person, onClose }: PeopleGroupProps &
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** The nations whose football a member of staff knows, how well, and the row that adds one: the last of the dialog. */
+function KnowledgeSection({
+  uid,
+  knowledge,
+  busy,
+  write,
+}: {
+  uid: number;
+  knowledge: NationKnowledge[];
+  busy: boolean;
+  write: Writing["write"];
+}) {
+  const heading = useId();
+  const [nations, setNations] = useState<Nation[]>([]);
+  const [added, setAdded] = useState("");
+  const [typed, setTyped] = useState(String(NEW_KNOWLEDGE));
+
+  useEffect(() => {
+    let alive = true;
+    listNations().then(
+      (all) => alive && setNations(all.filter((nation) => nation.uid !== null)),
+      // The nations he knows can be changed without the list.
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // A nation is known by its men's football or its women's, whichever he knows of the others: once is enough.
+  const known = new Set(knowledge.map((nation) => nation.uid));
+  const level = numberIn(typed, 1, MOST_KNOWLEDGE);
+  const add = () => {
+    if (level !== null && added !== "" && !busy) {
+      void write(async () => {
+        await setNationKnowledge(uid, Number(added), null, level);
+        setAdded("");
+      });
+    }
+  };
+  return (
+    <section className="move-section" aria-labelledby={heading}>
+      <h3 id={heading}>{staffStyleText.nations}</h3>
+      <ul className="tie-rows">
+        {knowledge.map((nation) => {
+          const name = nationName(nation);
+          return (
+            <li key={`${nation.uid} ${nation.women}`} className="tie-row bond-row">
+              <Strength
+                label={staffStyleText.knowledgeOf(name)}
+                value={nation.level}
+                min={1}
+                busy={busy}
+                name={() => (
+                  <WithPicture inline picture={<NationFlag uid={nation.uid} />}>
+                    {name}
+                  </WithPicture>
+                )}
+                onSave={(value) => void write(() => setNationKnowledge(uid, nation.uid, nation.women, value))}
+              />
+              <button
+                type="button"
+                disabled={busy}
+                title={tieText.removeTitle(name)}
+                onClick={() => void write(() => setNationKnowledge(uid, nation.uid, nation.women, null))}
+              >
+                {tieText.remove}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="tie-row bond-row">
+        <select
+          aria-label={staffStyleText.addNation}
+          value={added}
+          disabled={busy}
+          onChange={(e) => setAdded(e.currentTarget.value)}
+        >
+          <option value="">{staffStyleText.addNation}</option>
+          {nations
+            .filter((nation) => nation.uid !== null && !known.has(nation.uid))
+            .map((nation) => (
+              <option key={nation.address} value={nation.uid ?? ""}>
+                {nation.name}
+              </option>
+            ))}
+        </select>
+        <StrengthBox
+          label={staffStyleText.newKnowledge}
+          typed={typed}
+          min={1}
+          busy={busy}
+          onType={setTyped}
+          onEnter={add}
+        />
+        <button type="button" disabled={busy || added === "" || level === null} onClick={add}>
+          {tieText.add}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -538,11 +697,14 @@ function Strength({
   );
 }
 
-/** The strength typed, when it is a whole number from `min` to the most there is; null otherwise. */
-function strengthIn(typed: string, min: number): number | null {
+/** What was typed, when it is a whole number from `min` to `most`; null otherwise. */
+function numberIn(typed: string, min: number, most: number): number | null {
   const value = Number(typed.trim());
-  return typed.trim() !== "" && Number.isInteger(value) && value >= min && value <= MOST_STRENGTH ? value : null;
+  return typed.trim() !== "" && Number.isInteger(value) && value >= min && value <= most ? value : null;
 }
+
+/** The strength typed, when it is a whole number from `min` to the most there is; null otherwise. */
+const strengthIn = (typed: string, min: number): number | null => numberIn(typed, min, MOST_STRENGTH);
 
 function StrengthBox({
   label,
@@ -743,9 +905,24 @@ export function InternationalPlan({ uid, retired }: { uid: number; retired: bool
 
 /**
  * How much he would like each job in football, as ratings, beside his coaching licence: what the game goes by when he
- * plays no more. It gives a player these plans late in his career; before, there is nothing to change.
+ * plays no more. It gives a player these plans late in his career; before, there is nothing to change. Over them, the
+ * two jobs a member of staff would like best; under them, the button that readies a player for coaching.
  */
-export function JobsGroup({ entity, person }: { entity: PersonEntity; person: PersonDetails }) {
+export function JobsGroup({
+  entity,
+  uid,
+  person,
+  goalkeeper = false,
+  preferred,
+}: {
+  entity: PersonEntity;
+  uid: number;
+  person: PersonDetails;
+  /** Of a player: whether he keeps goal, and so would coach goalkeepers. */
+  goalkeeper?: boolean;
+  /** The codes of the jobs a member of staff would like best and next best, 0 for none; left out for a player. */
+  preferred?: number[];
+}) {
   const { jobInterests: interests, coachingLicence: licence } = person;
   const rows = (keys: readonly string[]): RatingRow[] =>
     keys.map((key) => ({
@@ -761,11 +938,24 @@ export function JobsGroup({ entity, person }: { entity: PersonEntity; person: Pe
       <h3 className="with-aside">
         {text.jobs}
         {/* A licence says what it is; only "None" needs the word before it. */}
-        <span className="licence" data-tip={licence ? licenceField : undefined}>
+        <span className="title-value" data-tip={licence ? licenceField : undefined}>
           {licence === 0 && <span className="muted">{licenceField} </span>}
           <EditableValue field="coaching_licence">{choiceLabel("coaching_licence", licence)}</EditableValue>
         </span>
       </h3>
+      {preferred && (
+        <div className="profile-split preferred-jobs">
+          {["preferred_job.first", "preferred_job.second"].map((field, index) => (
+            <dl key={field} className="stats">
+              <Fact label={fieldLabel(entity, field)}>
+                <EditableValue field={field} inFact>
+                  {choiceLabel(field, preferred[index])}
+                </EditableValue>
+              </Fact>
+            </dl>
+          ))}
+        </div>
+      )}
       {interests === null ? (
         <p className="note">{text.noJobs}</p>
       ) : (
@@ -774,10 +964,77 @@ export function JobsGroup({ entity, person }: { entity: PersonEntity; person: Pe
           <RatingList rows={rows(JOB_INTERESTS.slice(half))} />
         </div>
       )}
+      {entity === "player" && interests !== null && (
+        <CoachingPlan
+          uid={uid}
+          person={person}
+          ready={
+            licence === BEST_LICENCE &&
+            ["manager", "assistant", "coach", ...(goalkeeper ? ["goalkeeping_coach"] : [])].every(
+              (job) => interests[job] === KEENEST,
+            )
+          }
+        />
+      )}
     </section>
   );
 }
 
+/**
+ * The button that readies a player for a job in coaching: as keen on it as can be, with the best licence. Like healing,
+ * it asks no question; Changes undoes it. `ready` when there is nothing left of it to do.
+ */
+function CoachingPlan({ uid, person, ready }: { uid: number; person: PersonDetails; ready: boolean }) {
+  const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // The button stays busy until the profile has read the game again.
+  useEffect(() => {
+    setBusy(false);
+  }, [person]);
+
+  const prepare = async () => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const { applied, failed } = await prepareForCoaching(uid);
+      if (failed.length > 0) {
+        setError(describeError(failed[0].error));
+      }
+      if (applied > 0) {
+        onEdited();
+      } else {
+        setBusy(false);
+      }
+    } catch (e) {
+      setError(describeError(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="ties-foot">
+        <button
+          type="button"
+          className="heal-toggle"
+          disabled={!editable || ready}
+          aria-disabled={busy || undefined}
+          aria-busy={busy || undefined}
+          data-tip={!editable ? readOnlyNote : ready ? text.prepared : text.prepareTitle}
+          onClick={() => void prepare()}
+        >
+          {text.prepare}
+        </button>
+      </div>
+      {error && <p className="banner">{error}</p>}
+    </>
+  );
+}
 
 /** What a change to how someone feels about a club or a person came to, on one side: "Friend · 80", "Dislikes · 40". */
 export function bondText(kind: Bond["kind"], strength: number, reason: number | undefined): string {

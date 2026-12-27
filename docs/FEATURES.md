@@ -127,6 +127,13 @@ shows them.
   why and how strongly, how he feels about you, and the languages he speaks and how well.
 - A player's **interest in jobs** once he retires, his coaching licence, and whether he still plays
   for his country.
+- **How a coach works**: his Overview shows the stars he has for each kind of training, as the
+  game's Coach Assignments page does, and the jobs that suit him best. His Tactics tab has the
+  formations and set pieces he prefers, the style of play and the hidden ratings behind it, and what
+  he tends to do and not to do, from signing young players to playing out of defence. All of it can
+  be changed, as can what he coaches most, the jobs he would like and the nations he knows.
+- **Prepare for coaching**, beside a player's interest in jobs: the most interest in managing and
+  coaching, and the best licence, for a player near the end of his career.
 - **Promises**, in the Contract tab: what was promised to whom and until when. Give one another
   year, have it count as kept, or take it away; your own profile lists all of yours.
 - Rename a player: first, last, common and full name. The game keeps names in its saves, so a
@@ -206,6 +213,9 @@ it connects again and puts it back. A value you write yourself during the boost 
 - Move staff between clubs in their own job or another (doctors, analysts and directors of
   football too), one by one or a club's whole staff at once, or sign staff who have no club.
 - Assign staff to their club's youth or reserve teams, including as manager. The game refreshes its staff list on Continue.
+- **Best staff**, in a club's Staff tab: the best coaches, physios, scouts and others for a wage
+  limit, from those without a club or from other clubs too. It says who would come and go, place by
+  place; tick the changes you want, ask for somebody else, or choose how many of each you need.
 - Arrange a transfer for the game to make, on its next day or a later one (Windows, and Macs with
   Apple silicon): the game moves the player, pays the fee, and keeps the move in his career
   history, with this season's matches at his old club, as it does for its own transfers.

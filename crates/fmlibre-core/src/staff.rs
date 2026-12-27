@@ -8,8 +8,13 @@ use crate::date::FmDate;
 use crate::details::{Attribute, PERSONALITY, Reputation};
 use crate::filter::attribute_keys;
 use crate::index::{Listed, SearchIndex};
+use crate::knowledge::NationKnowledge;
 use crate::players::{club_of_team, club_uid_of_team, is_woman, nation_name, nation_uid};
 use crate::profile::{Layout, StaffLayout};
+use crate::rtti::{class_of, mangled};
+use crate::staff_move::BASIC_CONTRACT_BYTES;
+use crate::staff_style::StaffStyle;
+use crate::tendencies::Tendency;
 use crate::text::{Memo, display_name, is_name_like, read_fm_string, read_name_entry};
 
 /// Staff attributes grouped the way FM shows them.
@@ -120,9 +125,19 @@ pub struct StaffSummary {
     /// the layout does not place.
     #[serde(skip)]
     pub attributes: Vec<u8>,
-    /// When the contract ends, for the list's filter.
+    /// When the contract ends, for the list's filter; none in a contract without dates.
     #[serde(skip)]
     pub contract_expires: Option<FmDate>,
+    /// Pounds per week, for who would cost what.
+    #[serde(skip)]
+    pub wage: Option<i32>,
+    /// Whether his contract is with his club's first team, rather than a youth or reserve team of it.
+    #[serde(skip)]
+    pub first_team: bool,
+    /// The jobs he would like best and next best, by their contract codes; 0 for none, and where the layout does not
+    /// place them.
+    #[serde(skip)]
+    pub preferred_jobs: [u8; 2],
     /// Whether this is a woman, for the list's filter; unknown where the layout does not place the gender flags.
     #[serde(skip)]
     pub woman: Option<bool>,
@@ -131,6 +146,37 @@ pub struct StaffSummary {
     /// How far this object's identity block is shifted (see [`StaffLayout::identity_shifts`]).
     #[serde(skip)]
     pub shift: u64,
+}
+
+#[cfg(test)]
+impl StaffSummary {
+    /// A summary for tests: `uid` and `name` as given, and nothing else known (see `PlayerSummary::test`).
+    pub(crate) fn test(uid: u32, name: &str) -> Self {
+        Self {
+            uid,
+            name: name.to_owned(),
+            full_name: None,
+            date_of_birth: None,
+            age: None,
+            nation: None,
+            nation_uid: None,
+            nation_address: 0,
+            club: None,
+            club_uid: None,
+            job: None,
+            current_ability: 0,
+            potential_ability: 0,
+            is_human: false,
+            attributes: Vec::new(),
+            contract_expires: None,
+            wage: None,
+            first_team: false,
+            preferred_jobs: [0; 2],
+            woman: None,
+            address: 0,
+            shift: 0,
+        }
+    }
 }
 
 impl Listed for StaffSummary {
@@ -180,6 +226,7 @@ pub fn read_staff(
         .collect();
 
     let mut shifts: HashMap<u64, u64> = HashMap::new();
+    let mut basic_contracts: HashMap<u64, bool> = HashMap::new();
     let mut names = Memo::default();
     let mut clubs = Memo::default();
     let mut club_uids: HashMap<u64, Option<u32>> = HashMap::new();
@@ -225,18 +272,26 @@ pub fn read_staff(
         let nation_uid = *nation_uids.entry(nation_ptr).or_insert_with(|| nation_uid(process, layout, nation_ptr));
 
         let contract_ptr = u64_at(at(s.contract));
-        let (job, club, club_uid, contract_expires) = if is_user_pointer(contract_ptr)
+        let mut first_team = false;
+        let (job, club, club_uid, wage, contract_expires) = if is_user_pointer(contract_ptr)
             && process.read_into(contract_ptr, &mut contract).is_ok()
         {
-            let team = u64::from_le_bytes(contract[c.team as usize..c.team as usize + 8].try_into().expect("8 bytes"));
+            let pointer = |offset: usize| u64::from_le_bytes(contract[offset..offset + 8].try_into().expect("8 bytes"));
+            let team = pointer(c.team as usize);
+            first_team = team == pointer(c.senior_team as usize);
             let club = clubs.get(team, |team| club_of_team(process, layout, team));
             let club_uid = *club_uids.entry(team).or_insert_with(|| club_uid_of_team(process, layout, team));
             let contract_u16 =
                 |offset: u64| u16::from_le_bytes([contract[offset as usize], contract[offset as usize + 1]]);
-            let expires = FmDate::from_raw(contract_u16(c.expires), contract_u16(c.expires + 2));
-            (Some(contract[c.job as usize]), club.clone(), club.and(club_uid), expires)
+            // A basic contract ends before its dates would be: what lies there is another's.
+            let basic =
+                *basic_contracts.entry(pointer(0)).or_insert_with(|| is_basic_contract(process, module, contract_ptr));
+            let expires = FmDate::from_raw(contract_u16(c.expires), contract_u16(c.expires + 2)).filter(|_| !basic);
+            let wage = contract[c.wage as usize..c.wage as usize + 4].try_into().expect("4 bytes");
+            let job = contract[c.job as usize];
+            (Some(job), club.clone(), club.and(club_uid), Some(i32::from_le_bytes(wage)), expires)
         } else {
-            (None, None, None, None)
+            (None, None, None, None, None)
         };
 
         staff.push(StaffSummary {
@@ -263,12 +318,23 @@ pub fn read_staff(
                 })
                 .collect(),
             contract_expires,
+            wage,
+            first_team,
+            preferred_jobs: s
+                .style
+                .as_ref()
+                .map_or([0; 2], |style| [style.preferred_job, style.second_job].map(|offset| buf[offset as usize])),
             woman: s.gender.map(|offset| is_woman(buf[at(offset)])),
             address: object,
             shift,
         });
     }
     Ok(staff)
+}
+
+/// Whether the contract at `contract` is a basic one, which ends after the job (see [`BASIC_CONTRACT_BYTES`]).
+fn is_basic_contract(process: &Process, module: &Module, contract: u64) -> bool {
+    class_of(process, module, contract).is_some_and(|class| class == mangled("db::BASIC_CONTRACT"))
 }
 
 /// Reads only the UIDs of the human managers in `array`, in the order they are found there. They are the members of
@@ -369,6 +435,20 @@ pub struct StaffDetails {
     /// Whom he likes, what he speaks and which jobs he would like (see [`crate::Session::person_details`]): none where
     /// the layout does not place it.
     pub person: Option<crate::PersonDetails>,
+    /// The half stars, 1 to 10, he has for each kind of training (see [`crate::coaching_stars`]).
+    pub coaching: BTreeMap<&'static str, u8>,
+    /// How well he suits each kind of job, by one of its contract codes, 0 to 100 and the best first (see
+    /// [`crate::job_ratings`]).
+    pub suits: Vec<(u8, u8)>,
+    /// How he works (see [`crate::Session::staff_style`]): none for a human manager, who has the traits instead, and
+    /// where the layout does not place it.
+    pub style: Option<StaffStyle>,
+    /// What the game says of a human manager, by [`crate::MANAGER_TRAITS`] key.
+    pub manager_traits: Option<BTreeMap<&'static str, u8>>,
+    /// What he tends to do and not to (see [`crate::Session::tendencies`]); none as for the style.
+    pub tendencies: Option<Vec<Tendency>>,
+    /// The nations he knows, the best known first.
+    pub knowledge: Vec<NationKnowledge>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -396,6 +476,7 @@ pub struct StaffTeam {
 /// to them. Only reads memory.
 pub fn read_staff_details(
     process: &Process,
+    module: &Module,
     layout: &Layout,
     member: &StaffSummary,
 ) -> fmlibre_mem::Result<Option<StaffDetails>> {
@@ -412,7 +493,7 @@ pub fn read_staff_details(
         return Ok(None);
     }
     let personality = PERSONALITY.iter().enumerate().map(|(i, &key)| (key, u8_at(s.personality + i as u64))).collect();
-    let attributes = s
+    let attributes: BTreeMap<String, Attribute> = s
         .attributes
         .iter()
         .map(|(key, &offset)| (key.clone(), Attribute::from_raw(u8_at(offset))))
@@ -421,6 +502,8 @@ pub fn read_staff_details(
             (key.clone(), Attribute { raw: value, value })
         }))
         .collect();
+    let shown = |key: &str| attributes.get(key).map_or(0, |attribute| attribute.value);
+    let (coaching, suits) = (crate::coaching_stars(shown), crate::job_ratings(shown));
     // Only the human manager's object has the block it lies in: anyone else's holds his person block there.
     let unsackable = match s.unsackable {
         Some(offset) if member.is_human => {
@@ -433,7 +516,7 @@ pub fn read_staff_details(
         _ => None,
     };
 
-    let (contract, club_teams) = read_staff_contract(process, layout, u64_at(s.contract))
+    let (contract, club_teams) = read_staff_contract(process, module, layout, u64_at(s.contract))
         .map_or((None, Vec::new()), |(contract, teams)| (Some(contract), teams));
     Ok(Some(StaffDetails {
         summary: member.clone(),
@@ -450,17 +533,29 @@ pub fn read_staff_details(
         retirement_known: false,
         retires: None,
         person: None,
+        coaching,
+        suits,
+        style: None,
+        manager_traits: None,
+        tendencies: None,
+        knowledge: Vec::new(),
     }))
 }
 
-fn read_staff_contract(process: &Process, layout: &Layout, address: u64) -> Option<(StaffContract, Vec<StaffTeam>)> {
+fn read_staff_contract(
+    process: &Process,
+    module: &Module,
+    layout: &Layout,
+    address: u64,
+) -> Option<(StaffContract, Vec<StaffTeam>)> {
     if !is_user_pointer(address) {
         return None;
     }
     let c = &layout.contract;
+    let whole = if is_basic_contract(process, module, address) { BASIC_CONTRACT_BYTES } else { c.end() };
     let buf = process
-        .read_bytes(address, c.end() as usize)
-        .or_else(|_| process.read_bytes(address, crate::staff_move::BASIC_CONTRACT_BYTES as usize))
+        .read_bytes(address, whole as usize)
+        .or_else(|_| process.read_bytes(address, BASIC_CONTRACT_BYTES as usize))
         .ok()?;
     let date_at = |offset: u64| {
         let [lo, hi, flags_lo, flags_hi] = *buf.get(offset as usize..offset as usize + 4)? else {
