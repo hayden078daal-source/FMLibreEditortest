@@ -70,6 +70,14 @@ On the save of Slovan Bratislava in November 2033, with the Champions League's r
 
 A page of the game keeps what it was built with during the day: a change shows there once a day has passed.
 
+## On the Mac
+
+Read with the probe on Steam build 27314995 for Apple silicon, on a save of 19 July 2027. The entry is the same, in the
+list a player's `+0x2C0` leads to, and a set of fixture rules has the kind of list and the most players where Windows
+has them (`+0xF1`, `+0xF0`): 8 and 25 for the Premier League, 8 and 28 for Türkiye's top division, 4 and 30 for Major
+League Soccer. Arsenal had 21 players on its league's list and Liverpool 24. Saka was taken off Arsenal's and put back,
+and Ethan Nwaneri registered and taken off again.
+
 ## Who needs no registering
 
 The game's page says who may play without: "Players of the age of 20 or younger on 1/1/2033 who have been at the club

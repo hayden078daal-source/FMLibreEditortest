@@ -1,7 +1,7 @@
-// How a member of staff works (Windows), where the build's layout places it: his stars and best jobs, his style, his
-// formations and set pieces, what he tends to do and the nations he knows, read as the probe's `staff-member` reads
-// them. Then each kind of change through its command, and a tendency through the dialog of his Tactics tab: the probe
-// reads each back, and each is undone. A human manager's seven traits, and a player readied for coaching, the same way.
+// How a member of staff works, where the build's layout places it: his stars and best jobs, his style, his formations
+// and set pieces, what he tends to do and the nations he knows, read as the probe's `staff-member` reads them. Then
+// each kind of change through its command, and a tendency through the dialog of his Tactics tab: the probe reads each
+// back, and each is undone. A human manager's seven traits, and a player readied for coaching, the same way.
 import { SHOWN, VIS } from "../lib/app.mjs";
 import { clubPlayers, topClubs } from "../lib/witness.mjs";
 

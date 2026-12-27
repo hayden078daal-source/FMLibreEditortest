@@ -179,7 +179,7 @@ type Picking = { kind: "change"; tie: Tie } | { kind: "add" } | null;
  * has read the game again; then the dialog shows the ties the game holds.
  */
 function TiesDialog({ details, onClose }: TiesDialogProps) {
-  const { onEdited, registersSquads } = useContext(EditorContext);
+  const { onEdited, registersSquads, givesPermits } = useContext(EditorContext);
   const base = useId();
   const id = (part: string) => `${base}-${part}`;
   const dialog = useRef<HTMLDivElement>(null);
@@ -497,15 +497,17 @@ function TiesDialog({ details, onClose }: TiesDialogProps) {
                 {kind === "workPermit" && details.permit === "lacks" && (
                   <div className="tie-row permit-row">
                     <span className="tie-target permit-lacks">{`${text.permit} · ${text.permitLacks}`}</span>
-                    <button
-                      type="button"
-                      className="give-permit"
-                      disabled={busy}
-                      data-tip={text.givePermitTitle}
-                      onClick={() => void write(() => giveWorkPermit(uid))}
-                    >
-                      {text.givePermit}
-                    </button>
+                    {givesPermits && (
+                      <button
+                        type="button"
+                        className="give-permit"
+                        disabled={busy}
+                        data-tip={text.givePermitTitle}
+                        onClick={() => void write(() => giveWorkPermit(uid))}
+                      >
+                        {text.givePermit}
+                      </button>
+                    )}
                   </div>
                 )}
                 {kind === "nationality" && room && (

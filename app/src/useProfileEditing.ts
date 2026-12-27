@@ -41,6 +41,8 @@ export interface EditorState {
   /** Whether it can register a club's players for its competitions, and give transfer windows other days. */
   registersSquads: boolean;
   changesWindows: boolean;
+  /** Whether it can give a player the work permit he lacks. */
+  givesPermits: boolean;
   /** Whether it can look for the best staff a club can have. */
   findsStaff: boolean;
   /** The day the game is on; null where it cannot be read. */
@@ -63,6 +65,7 @@ export const EditorContext = createContext<EditorState>({
   arrangesClauses: false,
   registersSquads: false,
   changesWindows: false,
+  givesPermits: false,
   findsStaff: false,
   gameDate: null,
   onEdited: () => {},

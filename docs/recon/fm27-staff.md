@@ -435,3 +435,16 @@ ratings of handling and distribution, which the editor leaves out.
 1,734 of the staff have a contract of the class `db::BASIC_CONTRACT`: `0x28` bytes, with the wage and the job but without
 the dates, the team and the rest. Doctors, directors and owners have them. The memory after one is another record, so the
 class is read before anything past the job is.
+
+### On the Mac
+
+Read with the probe on Steam build 27314995 for Apple silicon, on a save of 19 July 2027. All of this stands before the
+person block, and at the same offsets as on Windows: the ratings, the focus, the preferred jobs, the formations, the set
+pieces, the tendencies, the knowledge of nations and a human manager's seven traits. Of the save's 25,203 staff but the
+human managers:
+
+- every rating the editor shows runs from 1 to 20, and every formation is one the game's staff prefer in that half;
+- 70 have no set pieces, and 12,032 have tendencies, 91,105 in all, each of a known code, from 1 to 20 and none twice;
+- 23,724 know something of 43,204 nations, from 0 to 100, in the order of the ids of the containers.
+
+The human manager's traits read 47, 55, 50, 65, 50, 35 and 42, and 50 each for a manager who had just been made.

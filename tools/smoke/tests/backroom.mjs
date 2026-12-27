@@ -1,6 +1,6 @@
-// The best staff a club can have for its wages (Windows): the plan through the command, within the wage limit, with as
-// many of each job as asked for and nobody twice, then the dialog of the club's Staff tab. With --writes: some of its
-// changes made from the dialog, each read back by the probe, and undone in one from the line under the buttons.
+// The best staff a club can have for its wages: the plan through the command, within the wage limit, with as many of
+// each job as asked for and nobody twice, then the dialog of the club's Staff tab. With --writes: some of its changes
+// made from the dialog, each read back by the probe, and undone in one from the line under the buttons.
 import { SHOWN, VIS } from "../lib/app.mjs";
 import { humanClubs, topClubs } from "../lib/witness.mjs";
 
