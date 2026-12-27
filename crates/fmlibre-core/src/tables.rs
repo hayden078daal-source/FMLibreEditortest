@@ -8,6 +8,8 @@
 //!
 //! Read on Steam 27314995: 24 tables, among them 8,331 competitions, 126 languages and 251 nations.
 
+use std::sync::PoisonError;
+
 use fmlibre_mem::{Process, is_user_pointer};
 
 use crate::locate::{objects_of, statics_at};
@@ -20,22 +22,48 @@ const MOST_RECORDS: u64 = 1 << 18;
 const NEAR: u64 = 0x1000;
 const PIECE: u64 = 1 << 20;
 
+/// Where a table was found: the static of the plugin that points at it, and the vtable of its class.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TablePlace {
+    at: u64,
+    vtable: u64,
+}
+
 impl Session {
     /// Where the records of a kind are, by their rows: `record` is the class in the namespace `db` (`COMP`). None where
-    /// the layout does not place the tables, or the game keeps no such table; a row without a record holds 0.
-    pub(crate) fn table(&self, record: &str) -> Option<Vec<u64>> {
+    /// the layout does not place the tables, or the game keeps no such table; a row without a record holds 0. The table
+    /// is looked for once, which takes about a hundredth of a second: every profile asks for the languages.
+    pub(crate) fn table(&self, record: &'static str) -> Option<Vec<u64>> {
         let list_at = self.layout.database.as_ref()?.table_records;
+        let mut found = self.tables_found.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = found.get(record).and_then(|&place| self.table_at(place));
+        if let Some(records) = kept.and_then(|table| self.records_at(table + list_at)) {
+            return Some(records);
+        }
         let tables = objects_of(self, &format!("?$DATABASE_TABLE@V{record}@db@@@db"));
-        tables.into_iter().find_map(|table| {
-            let list = self.process.read_u64(table + list_at).ok().filter(|&list| is_user_pointer(list))?;
-            let (begin, end) = (self.process.read_u64(list).ok()?, self.process.read_u64(list + 8).ok()?);
-            let bytes = end.checked_sub(begin).filter(|&bytes| is_user_pointer(begin) && bytes.is_multiple_of(8))?;
-            if bytes == 0 || bytes / 8 > MOST_RECORDS {
-                return None;
-            }
-            let records = self.process.read_bytes(begin, bytes as usize).ok()?;
-            Some(records.as_chunks::<8>().0.iter().map(|word| u64::from_le_bytes(*word)).collect())
-        })
+        let (table, records) = tables.into_iter().find_map(|table| Some((table, self.records_at(table + list_at)?)))?;
+        if let (Some(&at), Ok(vtable)) = (statics_at(self, table).first(), self.process.read_u64(table)) {
+            found.insert(record, TablePlace { at, vtable });
+        }
+        Some(records)
+    }
+
+    /// The table that was found at `place`, or the one the game has put there since: none where there is no such object.
+    fn table_at(&self, place: TablePlace) -> Option<u64> {
+        let table = self.process.read_u64(place.at).ok().filter(|&table| is_user_pointer(table))?;
+        (self.process.read_u64(table).ok()? == place.vtable).then_some(table)
+    }
+
+    /// The records of the table whose pointer to its list is at `list_at`.
+    fn records_at(&self, list_at: u64) -> Option<Vec<u64>> {
+        let list = self.process.read_u64(list_at).ok().filter(|&list| is_user_pointer(list))?;
+        let (begin, end) = (self.process.read_u64(list).ok()?, self.process.read_u64(list + 8).ok()?);
+        let bytes = end.checked_sub(begin).filter(|&bytes| is_user_pointer(begin) && bytes.is_multiple_of(8))?;
+        if bytes == 0 || bytes / 8 > MOST_RECORDS {
+            return None;
+        }
+        let records = self.process.read_bytes(begin, bytes as usize).ok()?;
+        Some(records.as_chunks::<8>().0.iter().map(|word| u64::from_le_bytes(*word)).collect())
     }
 
     /// The places `beside` bytes past where the plugin points at the table of clubs. The statics of the tables are the
@@ -99,6 +127,42 @@ mod tests {
         let long: Vec<u64> = (0..5000).map(|record| 0x1000 + record * 0x1B0).collect();
         assert_eq!(run(&long) as u64, PIECE / 0x1B0 + 1);
         assert_eq!((run(&[]), run(&[0x1000])), (0, 1));
+    }
+
+    /// A table found before is read where the plugin points at it now, as the game may have made another since. Memory
+    /// of the test's own: Windows only (see `Session::over`).
+    #[cfg(windows)]
+    #[test]
+    fn a_table_is_looked_for_once() {
+        let memory = crate::session::Blocks::new(5);
+        let process = Process::open_read_write(std::process::id()).expect("the test opens its own process");
+        let session = Session::over(process, crate::layout_for(27).expect("FM27 layout"));
+        let list_at = session.layout.database.as_ref().expect("the tables are placed").table_records;
+        let (at, vtable) = (memory.at(0), 0x7ffe_abd4_7778_u64);
+        // Two tables, each with the list of its one record right behind it.
+        for (block, record) in [(1, memory.at(3)), (2, memory.at(4))] {
+            let (table, list) = (memory.at(block), memory.at(block) + list_at + 8);
+            for (place, word) in [
+                (table, vtable),
+                (table + list_at, list),
+                (list, list + 24),
+                (list + 8, list + 32),
+                (list + 24, record),
+            ] {
+                session.put_pointer(place, word);
+            }
+        }
+        // Not found yet, and the test's own process has no such table to find.
+        session.put_pointer(at, memory.at(1));
+        assert_eq!(session.table("LANGUAGE"), None);
+        session.tables_found.lock().expect("a mutex of the test's own").insert("LANGUAGE", TablePlace { at, vtable });
+        assert_eq!(session.table("LANGUAGE"), Some(vec![memory.at(3)]));
+        assert_eq!(session.table("NATION"), None);
+        session.put_pointer(at, memory.at(2));
+        assert_eq!(session.table("LANGUAGE"), Some(vec![memory.at(4)]));
+        // Another object is there now.
+        session.put_pointer(memory.at(2), vtable + 8);
+        assert_eq!(session.table("LANGUAGE"), None);
     }
 
     /// Records read together are each what is at their own place, whatever their order.

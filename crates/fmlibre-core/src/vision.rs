@@ -367,7 +367,7 @@ impl Session {
     /// What the row `row` of the table of a sort of target is.
     fn objective_target(&self, sort: u8, row: usize, tables: &Tables) -> ObjectiveTarget {
         let layout = &self.layout;
-        let table = |cell: &OnceCell<Vec<u64>>, class: &str| -> Option<u64> {
+        let table = |cell: &OnceCell<Vec<u64>>, class: &'static str| -> Option<u64> {
             let rows = cell.get_or_init(|| self.table(class).unwrap_or_default());
             rows.get(row).copied().filter(|&at| is_user_pointer(at))
         };

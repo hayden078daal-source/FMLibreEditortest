@@ -73,9 +73,10 @@ the save laid them out when it was loaded; no pool's chunks held them.
    no loyalty bonus, no squad number, off the transfer and loan lists, no unhappiness record, no clauses or
    competition bonuses, and zero at `+0x28`, `+0x98` and `+0xA0` (`cleared` in `layout.toml`). Its kind of contract,
    squad status and happiness are the other's;
-3. the senior team's list: the player in its first free slot, or, when its block is full (as every one is after a
+3. the player's contract, so that no list holds him without one;
+4. the senior team's list: the player in its first free slot, or, when its block is full (as every one is after a
    load), a list grown into memory the editor takes, with room for three more (see `own_memory.rs`);
-4. the player: his contract and his team.
+5. the player's team.
 
 The undo writes it all back: the player a free agent, the list in its old buffer, the slot a free one with its pointer
 to the next, first in the chain again, and the pool's counts. It is refused once the game has made or let go of a
