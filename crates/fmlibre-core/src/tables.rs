@@ -6,7 +6,8 @@
 //! had room for them, which is that of their rows in the first save a game loads and any other after a second: where
 //! one is says nothing of where the next is, so the editor asks the table.
 //!
-//! Read on Steam 27314995: 24 tables, among them 8,331 competitions, 126 languages and 251 nations.
+//! Read on Steam 27314995: 24 tables, among them 8,331 competitions, 126 languages and 251 nations. On the Mac the same
+//! build keeps the same tables, their lists 8 bytes further on.
 
 use std::sync::PoisonError;
 
@@ -40,7 +41,7 @@ impl Session {
         if let Some(records) = kept.and_then(|table| self.records_at(table + list_at)) {
             return Some(records);
         }
-        let tables = objects_of(self, &format!("?$DATABASE_TABLE@V{record}@db@@@db"));
+        let tables = objects_of(self, &format!("db::DATABASE_TABLE<db::{record}>"));
         let (table, records) = tables.into_iter().find_map(|table| Some((table, self.records_at(table + list_at)?)))?;
         if let (Some(&at), Ok(vtable)) = (statics_at(self, table).first(), self.process.read_u64(table)) {
             found.insert(record, TablePlace { at, vtable });

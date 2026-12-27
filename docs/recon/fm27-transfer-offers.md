@@ -184,6 +184,39 @@ the game took each clause into its own records, as it does for its own transfers
 bonuses for a competition, the buy-back price with its days, the plan of instalments, and the wage contribution as a
 block of two clubs, the player, the pounds a week and the day it ends.
 
+### On the Mac
+
+Read on Steam 27314995, Apple silicon, on a save of 5 October 2026: 374 of 6,232 transfer offers have a record, `0xC8`
+bytes long, with the same lists at the same places; so do 758 of 7,547 on a save of 19 July 2027. Two kinds of entry
+differ:
+
+- One of the instalments takes 8 bytes: `u32` pounds in all, `u8` the months it is paid over, and at `+0x05` a `u8`, the
+  months between two parts (164 plans, and 410 on the later save: 36 months yearly, 24 yearly or half-yearly, 12
+  half-yearly).
+- One of a buy-back price takes 16 as on Windows, but its days are at `+0x06` and `+0x0A`, right after the mark.
+
+The byte after a bonus's count is no mark here but what was there before (0, 6 or 12). The lists were named by what the
+game keeps of the 191 of these moves it had made:
+
+| Record | Kept by the game as |
+| --- | --- |
+| Bonuses at `+0x18`, `+0x30`, `+0x48`, `+0x60` | `db::APPEARANCE_MONEY_INFO` of the player, with the same amount and count (226 of 227): its `+0x20` is 0, 1, 2 and 3 in turn |
+| Buy-back price (2) | `db::PLAYER_BUY_BACK_INFO` with the same amount and days |
+| Bonuses for a competition (6) | `db::COMPETITION_BONUS_INFO` with the same amount, place and `u8` of what for |
+| Bonus for an award (1) | `db::AWARD_BONUS_INFO` with the same award and amount |
+| Instalments (90) | the two clubs, the pounds a month, and the months between two parts |
+| Wage contribution (9) | the two clubs, the player's row, the pounds a week, and the day it ends |
+
+The game took what the editor wrote too, in three transfers from Sevilla to Fulham it made on 6 and 9 October 2026: a
+share of the next sale and one of the profit, instalments over 24 and 36 months, a bonus of each kind for appearances,
+caps and goals, one for winning the Premier League and one for staying up in it, a wage contribution, and a buy-back
+price with days and one without. A buy-back price with its days where Windows has them was dropped without a word.
+
+**The kind does not tell a loan.** 6,092 of these transfer offers have the kind of a loan (1) at `+0x86` (6,860 on the
+later save), 38 of them agreed for a later day, with a fee, clauses and a full contract. What a loan offer holds past
+`0xD0` is the next offer's there. So the editor goes by the class, `LOAN_OFFER` or `FULL_TRANSFER_OFFER`, and by the kind
+only where the class is not found.
+
 ## When the move is completed
 
 From RootTourist's one case, Bilal El Khannouss from Stuttgart to Al Ittihad: the contract Al Ittihad offered is his
