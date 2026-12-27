@@ -1,21 +1,15 @@
 // Signing a free agent: the best free agent the app agrees to sign goes to one of the best known clubs, whose squad
 // list is full once a save is loaded (the app grows it), under a contract the app makes in a slot of the game's own pool
-// of contracts. The probe reads him at the club with that contract, one more player in the squad and one slot fewer
-// free; the undo makes him a free agent again and gives the slot back. Then two for a club whose list is full: the
+// of contracts, or in the game's heap while the pool has none free, as right after a load. The probe reads him at the
+// club with that contract, one more player in the squad and one slot fewer free; the undo makes him a free agent again
+// and gives the slot back. Then two for a club whose list is full: the
 // first cannot be undone while the second is in the list grown for him. Then the same through his profile's Transfer
 // dialog: no fee and no swap, the club picked, the contract the plan shows, Sign, and the undo from the Changes tab.
 import { SHOWN, VIS, sleep } from "../lib/app.mjs";
-import { topClubs } from "../lib/witness.mjs";
+import { contractPool, poolGaveOne, topClubs } from "../lib/witness.mjs";
 
 export const name = "sign";
 export const writes = true;
-
-/** The game's pool of contracts as the probe reads it: how many slots are free and used. */
-function contractPool(probe) {
-  const line = probe.run(["pools"]).split(/\r?\n/).find((l) => l.includes("FULL_CONTRACT"));
-  const match = line?.match(/(\d+) free\s+(\d+) used/);
-  return match ? { free: Number(match[1]), used: Number(match[2]) } : null;
-}
 
 /** The club the probe reads the player at ("-" for none), and his contract ("none" for none). */
 function probedPlayer(probe, uid) {
@@ -98,11 +92,6 @@ export async function run({ app, report, probe }) {
     }
     refusals.add(plan.error.code);
   }
-  if (!found && refusals.has("sign.poolFull")) {
-    // Right after a save is loaded the game's pool of contracts is full, until the game makes a contract itself.
-    report.skip("signs a free agent", "the game has no free contract slot yet: continue a day in the game");
-    return;
-  }
   if (!found) {
     report.check("finds a free agent the app agrees to sign", false, `${agents.length} refused: ${[...refusals].join(", ")}`);
     return;
@@ -135,11 +124,7 @@ export async function run({ app, report, probe }) {
     now.contract,
   );
   const poolNow = contractPool(probe);
-  report.check(
-    "in a slot of the game's pool",
-    pool && poolNow && poolNow.free === pool.free - 1 && poolNow.used === pool.used + 1,
-    `${JSON.stringify(pool)} → ${JSON.stringify(poolNow)}`,
-  );
+  report.check("where the game has room for it", poolGaveOne(pool, poolNow), `${JSON.stringify(pool)} → ${JSON.stringify(poolNow)}`);
   report.check("one more player in the squad list", squad !== null && squadSize(probe, club.uid) === squad + 1, `${squad} → ${squadSize(probe, club.uid)}`);
 
   await app.must("undo_change", { id: signed.id });

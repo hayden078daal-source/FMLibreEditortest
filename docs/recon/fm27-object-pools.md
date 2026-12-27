@@ -82,8 +82,21 @@ to the next, first in the chain again, and the pool's counts. It is refused once
 contract (the pool's first free slot or counts have changed). The game should be paused while the editor writes: a
 contract the game made at the same moment would take the same slot.
 
-With no slot free, which is the case from a load until the game makes its first contract, the signing is refused; the
-game takes a new chunk only when it makes a contract itself.
+**With no slot free**, as from the first load after the game starts until it makes a contract itself, the contract goes
+into a block of the game's heap, as an arranged transfer's does (see `heap.rs`), and the pool stays as it was. The undo
+leaves the block as it is, with nothing pointing at it.
+
+Seen on Game Pass 0.9.2701.0, on a save of 21 July 2027 whose 62,474 slots were all used: Jack Grealish signed for
+Arsenal, Mateo Kovačić for Real Madrid, Ferland Mendy for Manchester City, Jürgen Klopp for Inter, and Thomas Tuchel and
+Carlo Ancelotti for Real Madrid. The game showed Grealish at Arsenal under his contract, and took a chunk of 1,024 more
+slots for its own contracts that day. On 24 July it made the transfers arranged for Grealish and Kovačić, and let go of
+the contracts they had: their two blocks then held contracts the game had made for others, and the chain of free slots
+ran through as many as the pool counted. So the game puts a contract it lets go of into the chain wherever it is, and
+hands its block out again. Saved, and loaded again, all six were at their clubs under their contracts, in slots of the
+pool, and `heap-check` found the heap whole. The pool does not count the blocks from the heap among its used slots.
+
+While the first free slot is such a block, which is none of the pool's own, the editor leaves it to the game, and takes
+a block of the heap again.
 
 A full squad list is grown the same way for a transfer and a swap now. Where the editor cannot grow it, the dialog
 still offers to make room.

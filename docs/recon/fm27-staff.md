@@ -155,8 +155,9 @@ squad number, listing, unhappiness, clauses or bonuses, and zero at `+0x28`, `+0
 department (grown when full) or the club's place for a director of football (if empty), and his object's contract
 (`+0x1A8`) points at the slot. The undo takes it all back, the slot free again and first in the pool's chain.
 
-Right after a save is loaded the pool has no free slot (70,826 used, 0 free on this save), and the signing is refused
-until the game makes a contract itself, as it does when the days go by.
+Right after a save is loaded the pool has no free slot (70,826 used, 0 free on this save), until the game makes a
+contract itself, as it does when the days go by. The contract then goes into a block of the game's heap (see "Signing"
+in `fm27-object-pools.md`).
 
 ## Releasing staff
 

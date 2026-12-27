@@ -14,9 +14,9 @@ use std::ops::Range;
 use fmlibre_mem::is_user_pointer;
 use serde::{Deserialize, Serialize};
 
-use crate::arranged::Placement;
 use crate::date::FmDate;
 use crate::edit::{Kind, Target};
+use crate::object_pool::Placement;
 use crate::own_memory::CAN_ALLOCATE;
 use crate::profile::ClubRecordsLayout;
 use crate::session::Session;

@@ -820,8 +820,8 @@ enum Command {
         #[arg(long)]
         restore: bool,
     },
-    /// Sign a member of staff who has no club for a club in the running game, as JOB, under a contract the editor makes
-    /// in a slot of the game's own pool of contracts, modelled on one of the club's staff's.
+    /// Sign a member of staff who has no club for a club in the running game, as JOB, under a contract the editor makes,
+    /// modelled on one of the club's staff's.
     StaffSign {
         /// The member of staff's id.
         id: u32,

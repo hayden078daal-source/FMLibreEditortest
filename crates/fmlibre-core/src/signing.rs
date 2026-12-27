@@ -2,11 +2,11 @@
 //! makes for him.
 //!
 //! The game's free agents have no team and no contract, and nothing but the game's list of players points at them. To
-//! sign one, the editor takes a slot of the game's own pool of contracts as the game does when it makes one (see
-//! `object_pool.rs`): the contract is then the game's like any other, saved with the others and let go of as they are.
-//! It is a copy of the contract of the player of the club's senior team whose current ability is nearest his, among
-//! those with a squad status fit for him (a goalkeeper's for a goalkeeper; for a player of 21 or more, no youngster's
-//! and no youth contract), with:
+//! sign one, the editor takes a slot of the game's own pool of contracts as the game does when it makes one, or, with
+//! none free, as right after a load, a block of the game's heap (see `object_pool.rs`): the contract is then the game's
+//! like any other, saved with the others and let go of as they are. It is a copy of the contract of the player of the
+//! club's senior team whose current ability is nearest his, among those with a squad status fit for him (a goalkeeper's
+//! for a goalkeeper; for a player of 21 or more, no youngster's and no youth contract), with:
 //! - the player as its owner, and the senior team as his employer;
 //! - the wage given, or the one it is modelled on;
 //! - today as the day he signed and joined, and the end date given, or 30 June at the end of next season;
@@ -15,8 +15,9 @@
 //!   ([`crate::ContractLayout::cleared`]).
 //!
 //! The kind of contract (full-time, part-time, ...), the squad status, how happy he is with it and the rest are the
-//! other's. He then joins the senior team's list, grown when it is full (see [`Session::join_squad`]), and points at
-//! the team and the contract. The undo takes all of it back, the slot first in the pool's chain again.
+//! other's. He points at the contract, then joins the senior team's list, grown when it is full (see
+//! [`Session::join_squad`]), and points at the team. The undo takes all of it back, the slot first in the pool's chain
+//! again.
 
 use fmlibre_mem::is_user_pointer;
 use serde::Serialize;
@@ -24,6 +25,7 @@ use serde::Serialize;
 use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::edit::Kind;
+use crate::object_pool::NewObject;
 use crate::players::{PLAYABLE_RATING, PlayerSummary};
 use crate::session::Session;
 use crate::transfer::{LISTED, MoveError, MovePlan, MoveTerms, NO_SQUAD_NUMBER, PLAYER_JOB, Patches};
@@ -123,8 +125,7 @@ impl Session {
         }
 
         let (model, status) = self.model_contract(senior, &elements, player)?;
-        let pool = self.pool_holding(model, size)?;
-        let taken = pool.take(process, pools)?;
+        let placement = self.placement(model, size, pools)?;
         let model = process.read_bytes(model, size as usize)?;
         let contract = self.new_contract(model, object, senior, terms, today, today, status);
         let c = &layout.contract;
@@ -136,10 +137,7 @@ impl Session {
         };
 
         let mut patches = Patches::default();
-        patches.push(taken.pool.address, taken.pool.before, taken.pool.after);
-        patches.push(taken.slot, taken.was, contract);
         let grow = self.join_squad(&list, &elements, object, &mut patches)?;
-        patches.push(object + p.at(p.contract, player.shift), 0u64.to_le_bytes(), taken.slot.to_le_bytes());
         patches.push(object + p.team, 0u64.to_le_bytes(), senior.to_le_bytes());
         Ok(MovePlan {
             player: player.uid,
@@ -147,6 +145,7 @@ impl Session {
             to_club: club.uid,
             other: None,
             released: None,
+            object: Some(NewObject { bytes: contract, placement, pointer: object + p.at(p.contract, player.shift) }),
             patches: patches.0,
             leavers: Vec::new(),
             grow: grow.into_iter().collect(),
