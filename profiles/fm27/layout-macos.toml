@@ -267,6 +267,48 @@ sports_science = 0x3F
 working_with_youngsters = 0x1C
 authority = 0x14
 
+# How a member of staff works (see layout.toml), where Windows has it, as the rest of what comes before his person block.
+# Read on Steam build 27314995 (Apple silicon, a save of 19 July 2027) from all 25,203 staff but the human managers: every
+# rating below from 1 to 20; every formation one of the codes staff prefer with the ball or without it; what they coach
+# most from 0 to 9; the set pieces from 0 to 2, and 3 where they have none (70 of them). 12,032 have tendencies, 91,105
+# in all, each of a code the editor has a name for and from 1 to 20, none twice; 23,724 know 43,204 nations, from 0 to
+# 100, in the order of the national teams' UIDs. The human manager's seven traits are 47, 55, 50, 65, 50, 35 and 42, and
+# 50 each for a new one.
+[staff.style]
+coaching_focus = 0xE9
+preferred_job = 0xDE
+second_job = 0xE7
+formations = 0xDF
+set_pieces = 0xEE
+manager_traits = 0x42D
+tendencies = 0xA8
+knowledge = 0xB0
+
+[staff.style.ratings]
+attacking = 0x10
+directness = 0x13
+tempo = 0x28
+width = 0x29
+depth = 0x23
+pressing = 0x1A
+marking = 0x17
+offside = 0x18
+sitting_back = 0x20
+free_roles = 0x15
+fluidity = 0x24
+flexibility = 0x25
+playmaker = 0x21
+substitutions = 0x22
+squad_rotation = 0x27
+buying_players = 0x1E
+business = 0x11
+resources = 0x1B
+interference = 0x16
+patience = 0x19
+mind_games = 0x1F
+hard_training = 0x26
+coaching_technique = 0x12
+
 # The injury, team, club and nation records are laid out as on Windows.
 [injury]
 kind = 0x08

@@ -2126,6 +2126,9 @@ mod tests {
         assert_eq!(mac.staff.attributes, windows.staff.attributes);
         assert_eq!(mac.staff.current_ability, windows.staff.current_ability);
         assert_eq!(mac.staff.uid - mac.staff.identity(), windows.staff.uid - windows.staff.identity());
+        // How a member of staff works comes before his person block too, and sits alike.
+        assert!(windows.staff.style.is_some());
+        assert_eq!(mac.staff.style, windows.staff.style);
 
         // Competitions and their prize money are laid out alike.
         assert!(windows.prize_money.is_some());
