@@ -609,6 +609,7 @@ mod tests {
         assert_eq!(price[..6], [0xa0, 0x71, 0xe6, 0x00, 0xff, 0]);
         assert_eq!((Kind::Date.decode(&price[6..10]), Kind::Date.decode(&price[10..14])), (20340620, 20360620));
         assert_eq!(price[14..], [0, 0]);
+        assert_eq!(Some(read_buy_back(price.first_chunk().expect("one entry"), 6)), clauses.buy_back);
         assert_eq!(at(p.league_goals)[..], [0x80, 0x1a, 0x06, 0, 0x0a, 0, 0, 0, 0x80, 0x1a, 0x06, 0, 0x14, 0, 0, 0]);
         assert_eq!(at(p.league_appearances)[..], [0x90, 0xd0, 0x03, 0, 0x14, 0, 0, 0]);
         // The game's buy-back price of £15,102,368 from 20 June 2034 to 20 June 2036, but for the flags of its days.
@@ -649,6 +650,17 @@ mod tests {
         };
         assert_eq!(paid(1, 24), (vec![1, 0, 0, 0], 6, old.len()));
         assert_eq!(paid(1, 36).1, 12);
+
+        // The same on the Mac, whose entries are shorter; the second plan of a record stays behind the first.
+        let old = [0x80, 0xc3, 0xc9, 0x01, 24, 6, 7, 7, 1, 0, 0, 0, 12, 6, 0, 0];
+        let mut made = vec![1, 0, 0, 0, 24, 12, 0, 0];
+        keep_interval(&mut made, &old, 8);
+        assert_eq!(made, [&[1, 0, 0, 0, 24, 6, 7, 7], &old[8..]].concat());
+        let mut made = vec![1, 0, 0, 0, 36, 12, 0, 0];
+        keep_interval(&mut made, &old[..8], 8);
+        assert_eq!(made, [1, 0, 0, 0, 36, 12, 0, 0]);
+        keep_interval(&mut made, &[], 8);
+        assert_eq!(made.len(), 8);
 
         // A bonus for the same thing keeps the day the game gave it; for more pounds it is another one.
         let rows = CompetitionRows::of(&[11]);

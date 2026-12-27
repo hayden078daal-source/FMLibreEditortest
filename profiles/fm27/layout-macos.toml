@@ -612,7 +612,7 @@ row = 0x08                # 7 the Premier League, 637 the Champions League, as o
 
 # The tables of the game's database (see layout.toml), read on Steam build 27314995, Apple silicon. Their class is
 # N2db14DATABASE_TABLEINS_4COMPEEE, and their list sits 8 bytes further on than on Windows. Every record of the same
-# 24 tables, 8,217 competitions among them, holds the row it is at.
+# 24 tables (0x580EFB8 to 0x580F070), 8,217 competitions among them, holds the row it is at.
 [database]
 table_records = 0x88      # 0x80 on Windows
 
@@ -749,9 +749,9 @@ player_entries = 0x2E8       # 0x328 on Windows
 record_size = 0x18           # (begin, end, capacity), in a block of 24 of the game's; 0x28 on Windows
 
 # What the payment record holds besides (see layout.toml), read on Steam build 27314995, Apple silicon, on a save of 5
-# October 2026, from the 374 records of its 6,232 transfer offers: the lists of Windows at the same places. An entry of
-# the instalments takes 8 bytes, and one of a buy-back price holds its days 2 bytes earlier. What the game keeps of the moves it had made names each: see "On the
-# Mac" in docs/recon/fm27-transfer-offers.md.
+# October 2026 (374 records of 6,232 transfer offers) and one of 19 July 2027 (758 of 7,547): the lists of Windows at the
+# same places. An entry of the instalments takes 8 bytes, and one of a buy-back price holds its days 2 bytes earlier.
+# What the game keeps of the moves it had made names each: see "On the Mac" in docs/recon/fm27-transfer-offers.md.
 [transfers.payment]
 instalments = 0x00
 instalment_size = 8        # 12 on Windows

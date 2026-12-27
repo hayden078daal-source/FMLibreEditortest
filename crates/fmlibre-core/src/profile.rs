@@ -1943,7 +1943,7 @@ mod tests {
         assert_eq!(mac.staff.current_ability, windows.staff.current_ability);
         assert_eq!(mac.staff.uid - mac.staff.identity(), windows.staff.uid - windows.staff.identity());
 
-        // Competitions and their prize money are laid out alike; their array has been read on Windows alone.
+        // Competitions and their prize money are laid out alike.
         assert!(windows.prize_money.is_some());
         assert_eq!(mac.prize_money, windows.prize_money);
         let competition = windows.competition.clone().expect("competitions");
