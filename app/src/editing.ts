@@ -398,6 +398,9 @@ export function shownValue(field: EditField, stored: number): number {
     }
     return isWageField(field.key) ? wageToShown(stored) : toShown(stored);
   }
+  if (field.kind === "pence") {
+    return toShown(stored) / 100;
+  }
   switch (field.scale) {
     case "attribute":
       return Math.min(20, Math.max(1, Math.floor((stored + 2) / 5)));
@@ -415,11 +418,13 @@ export function shownValue(field: EditField, stored: number): number {
  */
 export const isStoredFiner = (field: EditField | undefined): boolean =>
   field !== undefined &&
-  (field.scale !== "plain" || (field.kind === "i32" && (converts || (scalesWages && isWageField(field.key)))));
+  (field.scale === "attribute" ||
+    field.scale === "percent" ||
+    (field.kind === "i32" && (converts || (scalesWages && isWageField(field.key)))));
 
 /**
  * The stored value to write for a value typed as shown: the middle of the stored values the game shows as it; for
- * money, the nearest whole pound (and weekly pound for wages).
+ * money, the nearest whole pound (and weekly pound for wages), or the nearest penny for a price.
  */
 export function storedValue(field: EditField, shown: number): number {
   if (field.kind === "i32") {
@@ -427,6 +432,9 @@ export function storedValue(field: EditField, shown: number): number {
       return shown;
     }
     return isWageField(field.key) ? wageToPounds(shown) : toPounds(shown);
+  }
+  if (field.kind === "pence") {
+    return toPounds(Math.round(shown * 100));
   }
   switch (field.scale) {
     case "attribute":
@@ -437,6 +445,10 @@ export function storedValue(field: EditField, shown: number): number {
       return shown;
   }
 }
+
+/** Whether `field` holds money: whole pounds, or a price in pence. */
+export const isMoneyField = (field: EditField | undefined): field is EditField & { kind: "i32" | "pence" } =>
+  field?.kind === "i32" || field?.kind === "pence";
 
 /** The values an input for `field` takes, as shown. */
 export function shownRange(field: EditField): { min: number; max: number } {

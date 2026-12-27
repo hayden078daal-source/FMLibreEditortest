@@ -539,6 +539,8 @@ export type PrizeUnavailable = "build" | "unreadable";
 
 /** One sponsorship deal a club holds (`club_sponsorships`), amounts in pounds. */
 export interface Sponsorship {
+  /** Where the game has it, by which it is changed. */
+  id: number;
   /** The game's number for the kind of deal. */
   kind: number;
   /** As the game's Sponsorship screen names the kind, in English; none where no name is known. */
@@ -556,6 +558,159 @@ export interface Sponsorship {
   /** Whether it ended before the game's date; none where the date is not known. */
   ended: boolean | null;
 }
+
+/** The lists a club keeps of its own, by what they hold. */
+export type ClubList = "deals" | "debts" | "affiliates" | "objectives" | "kits";
+
+/** What a sponsorship deal is to be. The days are numbers like 20290630. */
+export interface DealTerms {
+  kind: number;
+  /** Pounds. */
+  perSeason: number;
+  start: number;
+  end: number;
+}
+
+/** Something a club owes. */
+export interface Debt {
+  id: number;
+  /** By the game's code (see `clubRecordText.debts.kinds`). */
+  kind: number;
+  /** Pounds: the whole of it, and what is left today without the interest. */
+  original: number;
+  left: number;
+  /** Pounds a month, the interest among them; 0 for a debt repaid at once. */
+  payment: number;
+  /** The interest of a year, in hundredths of a percent of the whole. */
+  interest: number;
+  start: FmDate | null;
+  end: FmDate | null;
+  /** Whether it is paid month by month, rather than at once. */
+  monthly: boolean;
+}
+
+/** What a debt is to be; its kind is that of a new one, as one the club has keeps its own. */
+export interface DebtTerms {
+  kind: number;
+  /** Pounds; null for a debt the club has to go on with what is left of it. */
+  left: number | null;
+  interest: number;
+  end: number;
+}
+
+/** A club another one is affiliated with. */
+export interface Affiliation {
+  id: number;
+  /** The other club. */
+  club: number;
+  name: string | null;
+  /** Whether the other one is the main club of the two. */
+  main: boolean;
+  /** What the two agreed on, by the game's code (see `clubRecordText.ties.kinds`); 0 for nothing in particular. */
+  kind: number;
+  /** Pounds the main club pays the other each year. */
+  fee: number;
+  /** What comes with it, by the game's codes (see `clubRecordText.ties.benefits`). */
+  benefits: number[];
+  start: FmDate | null;
+  end: FmDate | null;
+}
+
+export type AffiliationTerms = Pick<Affiliation, "kind" | "fee" | "benefits">;
+
+/** What an objective is about. */
+export interface ObjectiveTarget {
+  what: "competition" | "club" | "nation" | "nationality" | "continent" | "other";
+  uid: number | null;
+  name: string | null;
+}
+
+/** Something a club's board or its supporters want of it. */
+export interface Objective {
+  id: number;
+  /** What is asked, by the game's code (see `clubRecordText.vision.goals`). */
+  kind: number;
+  target: ObjectiveTarget | null;
+  /** The number that goes with it, for the kinds that have one worth showing: an age or years. */
+  number: number | null;
+  /** The least and the most of that number. */
+  range: [number, number] | null;
+  /** 1 to 10. */
+  importance: number;
+  /** Whether the supporters ask for it, rather than the board. */
+  supporters: boolean;
+  /** Whether it is part of the club's culture, and for one of a later season the year it ends in. */
+  culture: boolean;
+  year: number | null;
+  /** The codes it can be raised or lowered to, its own among them; none for one that stays what it is. */
+  goals: number[];
+}
+
+export interface ObjectiveTerms {
+  kind: number;
+  number: number | null;
+  importance: number;
+  /** Of a new one: whether the supporters ask for it. */
+  supporters: boolean;
+}
+
+/** An objective a club can be given; the supporters can ask for one of the club's culture as well as the board. */
+export type NewObjective = Pick<Objective, "kind" | "range" | "culture">;
+
+/** A part of one of a club's kits; colours are 0xRRGGBB. */
+export interface KitPart {
+  id: number;
+  /** 0 the home kit, 1 the away one, 2 the third. */
+  kit: number;
+  /** A goalkeeper's. */
+  goalkeeper: boolean;
+  /** 1 the shirt, 4 the shorts, 5 the socks. */
+  part: number;
+  main: number;
+  second: number;
+  /** The number on a shirt. */
+  number: number;
+}
+
+export type KitColours = Pick<KitPart, "id" | "main" | "second" | "number">;
+
+/** A club's kits and its own two colours. */
+export interface ClubKits {
+  colours: { foreground: number; background: number } | null;
+  parts: KitPart[];
+}
+
+/**
+ * What a club keeps in lists of its own, but for its sponsorship deals (`club_records`): null for what this version of
+ * the editor cannot read, and a vision or kits also for a club without.
+ */
+export interface ClubRecords {
+  debts: Debt[] | null;
+  affiliations: Affiliation[] | null;
+  vision: { objectives: Objective[]; offered: NewObjective[] } | null;
+  kits: ClubKits | null;
+}
+
+/** What to do with one of those lists: with no id something is added, with no terms it is taken away. */
+export type ClubRecordEdit =
+  | { list: "deals"; id: number | null; terms: DealTerms | null }
+  /** `paid`: of a new debt, whether the money goes into the club's balance. */
+  | { list: "debts"; id: number | null; terms: DebtTerms | null; paid?: boolean }
+  /** `other`: of a new affiliation, the other club, and `main` whether that is the main club of the two. */
+  | { list: "affiliates"; id: number | null; other?: number; main?: boolean; terms: AffiliationTerms | null }
+  | { list: "objectives"; id: number | null; terms: ObjectiveTerms | null }
+  /** Only what changes. */
+  | { list: "kits"; colours: ClubKits["colours"]; parts: KitColours[] };
+
+/** What a change of one of those lists was, for the log: nothing before for something added, nothing after for one gone. */
+export type ClubRecordNote =
+  | { list: "deals"; before: Sponsorship | null; after: Sponsorship | null }
+  /** `paid`: the pounds of a new one that went into the club's balance. */
+  | { list: "debts"; before: Debt | null; after: Debt | null; paid?: number }
+  | { list: "affiliates"; before: Affiliation | null; after: Affiliation | null }
+  | { list: "objectives"; before: Objective | null; after: Objective | null }
+  /** The colours that changed. */
+  | { list: "kits"; before: ClubKits | null; after: ClubKits | null };
 
 /** A club's sponsorship deals, or why this version of the game shows none (`club_sponsorships`). */
 export interface ClubSponsorships {
@@ -837,7 +992,7 @@ export interface ClubPage {
   rows: ClubSummary[];
 }
 
-export interface Finances {
+export interface Finances extends Partial<ClubPlans> {
   /** Pounds. */
   balance: number;
   /** Pounds. */
@@ -848,6 +1003,21 @@ export interface Finances {
   totalWageBudget: number;
   /** Average match ticket, pounds. */
   ticketPrice: number;
+}
+
+/** What a club's board has settled about its money, where the editor reads it. */
+export interface ClubPlans {
+  /** Pounds: next season's transfer budget, and what is added to it, below zero for what is spent of it already. */
+  nextTransferBudget: number;
+  nextTransferAdded: number;
+  /** Pounds per week; null until the board has set it. */
+  nextWageBudget: number | null;
+  /** The percentage of what it gets for a player that goes into its transfer budget. */
+  transferRevenue: number;
+  /** The percentage it asks for a season ticket of what the game works out for it. */
+  seasonTicketPrice: number;
+  /** How the owner puts money in, by the game's code: 0 not at all (see `clubProfileText.backing`). */
+  backing: number;
 }
 
 export interface ClubDetails extends ClubSummary {
@@ -1612,22 +1782,23 @@ export interface EditField {
    * "contract.loan_listed".
    * Clubs: "reputation", "facilities.training", "facilities.youth_facilities", "facilities.youth_coaching",
    * "facilities.youth_recruitment", "facilities.corporate", "finance.balance", "finance.transfer_budget",
-   * "finance.wage_budget", "finance.total_wage_budget".
+   * "finance.wage_budget", "finance.total_wage_budget", "finance.ticket_price", "supporters.loyalty",
+   * "supporter_mix.core", "season_tickets".
    */
   key: string;
   entity: EditEntity;
   /**
-   * "date": values are numbers like 20290630 (see `dateFromNumber` in editing.ts); "i32": money in pounds; "u32": a
-   * count, such as a stadium's capacity; "flag": 0 or 1, a yes-or-no such as being on the transfer list; "pointer":
-   * the address of another of the game's objects, such as a person's nation, picked from the ones the game has (see
-   * `Nation`).
+   * "date": values are numbers like 20290630 (see `dateFromNumber` in editing.ts); "i32": money in pounds; "pence":
+   * money in pence; "u32": a count, such as a stadium's capacity; "share": a part of a usual amount, in
+   * ten-thousandths; "flag": 0 or 1, a yes-or-no such as being on the transfer list; "pointer": the address of another
+   * of the game's objects, such as a person's nation, picked from the ones the game has (see `Nation`).
    */
-  kind: "u8" | "i8" | "u16" | "i16" | "i32" | "u32" | "date" | "flag" | "pointer";
+  kind: "u8" | "i8" | "u16" | "i16" | "i32" | "u32" | "pence" | "share" | "date" | "flag" | "pointer";
   /**
    * "attribute": stored 0–100, shown 1–20 (see `shownValue` in editing.ts); "percent": stored 0–10000, shown as a
-   * percentage 0–100; "plain": shown as stored.
+   * percentage 0–100; "wholePercent": a percentage as stored; "plain": shown as stored.
    */
-  scale: "plain" | "attribute" | "percent";
+  scale: "plain" | "attribute" | "percent" | "wholePercent";
   /** Smallest stored value the editor writes. */
   min: number;
   /** Largest stored value the editor writes. */
@@ -1753,6 +1924,12 @@ export interface LoggedChange {
     /** What the promise is about, a key of `peopleText.promises.about`; "women" for a nation's women's football. */
     about?: string;
   };
+  /**
+   * For a change of a club's sponsorship deals, debts, affiliated clubs, objectives or kits, logged as a change of its
+   * `record.deals` and so on, from 0 to 1 for something added, 1 to 0 for something taken away and 1 to 2 for something
+   * changed: what it was and what it is.
+   */
+  record?: ClubRecordNote;
   /**
    * For a transfer window given other days, logged as a change of the competition's `window` from the day it opened to
    * the day it opens (numbers as 20280701): its days before and after, null where the game counted them another way.

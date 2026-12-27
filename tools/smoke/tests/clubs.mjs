@@ -2,10 +2,11 @@
 // sell-on clauses and the club list's filters. The clubs of the leagues being played keep
 // their finances, which look real and read as the probe reads them (a finance record laid out otherwise leaves every
 // club's finances unread, and no check before a write fails for it). Their sponsorship deals (#114) read as the probe
-// reads them, and the club's Overview lists them; so do its sell-on clauses (#334). The filters: the nation a club is from, the league its first team
-// plays in this season and its reputation. The best known clubs have a nation and a league (where the layout misplaced
-// them they would have none); each filter keeps to what it asks, through the commands and in the list; a mass edit plans
-// for the clubs the list shows. Writes nothing: the mass edit is only planned.
+// reads them, and the club's Finances tab lists them; so do its sell-on clauses (#334). The filters: the nation a club
+// is from, the league its first team plays in this season and its reputation. The best known clubs have a nation and a
+// league (where the layout misplaced them they would have none); each filter keeps to what it asks, through the
+// commands and in the list; a mass edit plans for the clubs the list shows. Writes nothing: the mass edit is only
+// planned.
 import { SHOWN, VIS } from "../lib/app.mjs";
 import { humanClubs } from "../lib/witness.mjs";
 
@@ -99,18 +100,20 @@ async function clubDetails({ app, report, probe }) {
     .filter(Boolean).map(([, period, income, spent]) => `${period} ${income} ${spent}`);
   report.check("and the totals of its four periods", probeTotals.join("|") === totals.join("|"), totals.join(", "));
 
-  // The profile: the rivals beside the club's information, the income and expenditure under its finances.
+  // The profile: the rivals beside the club's information, the income and expenditure beside its finances.
   await app.openClub(club.name, club.uid);
-  const tab = `[...document.querySelectorAll(".profile-tabs [role=tab]")].filter(${SHOWN}).find((t) => t.textContent.trim() === "Overview")`;
-  await app.click(tab, "the Overview tab");
+  await app.profileTab("Overview");
   const profile = `${VIS}(".profile:not(.popup)")`;
   const heading = (text) => `[...(${profile}?.querySelectorAll("section.profile-group h3") ?? [])].find((h) => h.textContent.trim() === ${JSON.stringify(text)})`;
   await app.waitFor(`${heading("Rivalries")}`, `${club.name}'s rivals`, 20000);
   const names = await app.js(`[...${heading("Rivalries")}.closest("section").querySelectorAll("dt")].map((dt) => dt.textContent.trim())`);
   report.check("the Overview lists its rivals", names.length === club.rivals.length && names[0] === club.rivals[0].name,
     names.slice(0, 4).join(", "));
-  const money = await app.js(`!!${heading("Income and expenditure")}`);
-  report.check("and its income and expenditure", money, money ? "shown" : "missing");
+  await app.profileTab("Finances");
+  const period = `${heading("Income and expenditure")}?.closest("section")`;
+  await app.waitFor(period, `${club.name}'s income and expenditure`, 20000);
+  const sides = await app.js(`[...${period}.querySelectorAll(".finance-side h4")].map((h) => h.textContent)`);
+  report.check("and its Finances tab its income and expenditure", sides.length === 2, sides.join(", "));
 }
 
 /** A deal as a key to compare by: kind, amounts, percentage and dates (yyyymmdd, "-" for none). */
@@ -130,18 +133,18 @@ function probeDeals(probe, uid) {
 
 const SPONSORS = `${VIS}(".profile:not(.popup)")?.querySelector("section.sponsorships")`;
 
-/** Opens the club's Overview and waits for its sponsorship deals to be read. */
+/** Opens the club's Finances tab and waits for its sponsorship deals to be read. */
 async function openSponsors(app, club) {
   await app.openClub(club.name, club.uid);
-  const tab = `[...document.querySelectorAll(".profile-tabs [role=tab]")].filter(${SHOWN}).find((t) => t.textContent.trim() === "Overview")`;
-  await app.click(tab, "the Overview tab");
-  await app.waitFor(`${SPONSORS} && ${SPONSORS}.getAttribute("aria-busy") === "false"`, `${club.name}'s sponsorship deals`, 60000);
+  await app.profileTab("Finances");
+  await app.waitFor(`${SPONSORS} && ${SPONSORS}.getAttribute("aria-busy") !== "true"`, `${club.name}'s sponsorship deals`, 60000);
 }
 
 /**
  * The sponsorship deals (#114) of the user's clubs and of the best known men's clubs, where the build's profile turns
  * them on: every club's read, nearly all holding some, the first one's deal by deal as the probe reads them, and its
- * Overview listing them, those that have ended last and marked. Elsewhere, the group's note saying why there are none.
+ * Finances tab listing them, those that have ended last and marked. Elsewhere, the group's note saying why there are
+ * none.
  */
 async function sponsorships({ app, report, probe }) {
   const human = await humanClubs(app);
@@ -176,10 +179,12 @@ async function sponsorships({ app, report, probe }) {
     JSON.stringify(view.deals.map(dealKey)) === JSON.stringify(seen), seen.slice(0, 3).join(", "));
 
   await openSponsors(app, club);
-  const shown = await app.js(`[...${SPONSORS}.querySelectorAll(".sponsor-deal")].map((d) => ({
-    name: d.querySelector("h4 > span")?.textContent, ended: d.classList.contains("ended") }))`);
+  const all = `[...${SPONSORS}.querySelectorAll("button")].find((b) => b.textContent.startsWith("Show all"))`;
+  if (await app.js(`!!${all}`)) await app.click(all, "Show all");
+  const shown = await app.js(`[...${SPONSORS}.querySelectorAll(".record-row")].map((d) => ({
+    name: d.querySelector(".record-name > span")?.textContent, ended: !!d.querySelector(".sponsor-ended") }))`);
   const order = [...view.deals.filter((d) => !d.ended), ...view.deals.filter((d) => d.ended)];
-  report.check("its Overview lists them, those that have ended last and marked",
+  report.check("its Finances tab lists them, those that have ended last and marked",
     JSON.stringify(shown.map((d) => d.ended)) === JSON.stringify(order.map((d) => d.ended === true)) &&
       shown.every((d, i) => d.name === (order[i].name ?? `Type ${order[i].kind}`)),
     shown.map((d) => `${d.name}${d.ended ? " (ended)" : ""}`).join(", "));
@@ -212,8 +217,8 @@ const SELL_ON = `${VIS}(".profile:not(.popup)")?.querySelector(".sell-on")`;
 /**
  * The sell-on clauses (#334) of the first of the user's clubs and the best known men's clubs to have any: those the club
  * is owed and those its players carry, as the probe's `next-sale --club` reads them, a player's profile listing his,
- * and the club's Overview listing them all under its finances. Skipped where no such club has any (or the build's layout
- * does not place them).
+ * and the club's Finances tab listing them all under its finances. Skipped where no such club has any (or the build's
+ * layout does not place them).
  */
 async function sellOnClauses({ app, report, probe }) {
   const human = await humanClubs(app);
@@ -252,12 +257,11 @@ async function sellOnClauses({ app, report, probe }) {
     JSON.stringify(details.saleShares));
 
   await app.openClub(club.name, club.uid);
-  const tab = `[...document.querySelectorAll(".profile-tabs [role=tab]")].filter(${SHOWN}).find((t) => t.textContent.trim() === "Overview")`;
-  await app.click(tab, "the Overview tab");
+  await app.profileTab("Finances");
   await app.waitFor(SELL_ON, `${club.name}'s sell-on clauses`, 60000);
   const total = view.owed.length + view.carried.length;
   const folded = await app.js(`({ open: ${SELL_ON}.open, count: ${SELL_ON}.querySelector("summary .group-aside")?.textContent })`);
-  report.check("its Overview folds them under its finances, the heading counting them",
+  report.check("its Finances tab folds them under its finances, the heading counting them",
     folded.open === false && Number(String(folded.count).replace(/\D/g, "")) === total, JSON.stringify(folded));
   await app.click(`${SELL_ON}.querySelector("summary")`, "the heading of the sell-on clauses");
   const rows = await app.js(`[...${SELL_ON}.querySelectorAll("dl")].map((list) => list.querySelectorAll(".stat").length)`);

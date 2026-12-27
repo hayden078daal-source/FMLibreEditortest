@@ -2271,6 +2271,7 @@ mod tests {
             wage_budget,
             total_wage_budget,
             ticket_price: 27.0,
+            plans: None,
         };
         let buyer = Buyer::new(&club, Some(finances(396_457, 433_501)));
         assert_eq!((buyer.wage_budget, buyer.wage_spending), (Some(433_501), Some(396_457)));

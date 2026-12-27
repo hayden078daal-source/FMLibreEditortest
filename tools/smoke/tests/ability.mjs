@@ -40,10 +40,13 @@ export async function run({ app, report }) {
   const input = (field) => `${profile}.querySelector('.edit-input[data-field="${field}"]')`;
   await app.waitFor(input("current_ability"), "the Current ability input");
   const button = `${profile}.querySelector(".ability-fit-button")`;
-  const ability = Number(await app.js(`${input("current_ability")}.value`));
+  const figure = async () => Number(await app.js(`${button}.querySelector(".ability-fit-figure").textContent`));
+  let ability = Number(await app.js(`${input("current_ability")}.value`));
   if (await app.js(`!!${button}`)) {
-    // His ability is further from his attributes than the game's own are: one set by hand.
+    // His ability is further from his attributes than the game's own are: one set by hand. What fits them now is what
+    // the raised ones are measured against.
     report.note(`a recommendation before anything was typed: ${await app.js(`${button}.textContent`)} (CA ${ability})`);
+    ability = await figure();
   }
 
   for (const field of RAISED) {
@@ -51,7 +54,7 @@ export async function run({ app, report }) {
     await app.setInput(input(field), shown + 3);
   }
   await app.waitFor(`${button}`, "the recommended ability");
-  const offered = Number(await app.js(`${button}.querySelector(".ability-fit-figure").textContent`));
+  const offered = await figure();
   report.check("raised attributes recommend a higher ability", offered > ability, `CA ${ability} → ${offered}`);
   await app.shot("ability-recommended");
 

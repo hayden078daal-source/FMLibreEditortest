@@ -1217,6 +1217,16 @@ interface ChangeRowProps {
   inProfile?: boolean;
 }
 
+/** The colours of `list` ("#d42424 #fafafa"), each a small square that says its code. */
+function Colours({ list }: { list: string }) {
+  return list
+    .split(" ")
+    .filter(Boolean)
+    .map((colour, at) => (
+      <span key={at} className="colour-chip" role="img" aria-label={colour} data-tip={colour} style={{ background: colour }} />
+    ));
+}
+
 /** A change as the Changes view lists it, and a profile's History tab too (see `ProfileHistory`). */
 export function ChangeRow(props: ChangeRowProps) {
   const { change, field, failure, undoing, onUndo, onRedo, onNote, picked = false, onPick, inBatch, inProfile } = props;
@@ -1279,10 +1289,10 @@ export function ChangeRow(props: ChangeRowProps) {
         {inProfile && change.note && <div className="sub change-note">{change.note}</div>}
       </td>
       <td className="change-value" title={storedNote}>
-        {words.from}
+        {change.record?.list === "kits" ? <Colours list={words.from} /> : words.from}
       </td>
       <td className="change-value" title={storedNote}>
-        {words.to}
+        {change.record?.list === "kits" ? <Colours list={words.to} /> : words.to}
         {[...(words.summary === null ? [] : [words.summary]), ...words.notes].map((note) => (
           <div key={note} className="sub">
             {note}

@@ -244,7 +244,20 @@ it connects again and puts it back. A value you write yourself during the boost 
 
 ## Clubs, money and rules
 
-- Edit a club's reputation and finances.
+- Edit a club's reputation, facilities and finances: its balance, this season's transfer and wage
+  budgets, the ticket price and the price of a season ticket, the share of its transfer income a
+  club spends again, the owner's backing, and **next season's** transfer and wage budgets, which the
+  game's own pages then show.
+- Edit its **supporters**: their loyalty, passion, patience and the rest, the mix of them, the
+  season ticket holders and the followers on social media.
+- **Club vision**: what the board and the supporters ask of the club, this season and for its
+  culture. Ask for more or less, change how much it matters, take one away, or add another (Windows,
+  and Macs with Apple silicon).
+- **Affiliated clubs**: change what comes with one (loans, scouting, a friendly...) and its yearly
+  fee, end it, or add one, as the club's affiliate or as its main club (Windows, and Macs with Apple
+  silicon).
+- **Kit colours**: the colours of the home, away and third kit, the goalkeeper's too, and the club's
+  own two colours.
 - Rename a stadium. The game takes stadium names from its database each time it loads a
   save, so the app gives the new name back whenever it does, while the app is open.
 - See and change the prize money a club's league pays this season, by final position and per
@@ -257,8 +270,12 @@ it connects again and puts it back. A value you write yourself during the boost 
   85 as fierce.
 - Change a club's attendance and the least and most the game lets come, beside the stadium's
   capacities: a bigger stadium alone does not bring more fans in.
-- See a club's sponsorship deals in its finances, read only: each deal by the name the game
-  gives its kind, what it pays per season and in all, its term, and what a relegation changes.
+- **Sponsorship deals**, in a club's Finances tab: each by the name the game gives its kind, what it
+  pays per season and in all, its term, and what a relegation changes. Change one, end it, or add
+  another (Windows, and Macs with Apple silicon): the game pays a season's amounts at its start.
+- **Debts**, in the same tab: what is left of each, the interest and the last payment. Change one,
+  clear it, or take a new loan (Windows, and Macs with Apple silicon), whose money can go into the
+  club's balance; the app works out what the club pays a month.
 - See the sell-on clauses the game keeps, read only, also from sales years ago: in a player's
   profile, with his contract clauses, which clubs get a share of his next fee and how much; in a
   club's finances, the shares it is owed and those its players carry, as the game's Finances >

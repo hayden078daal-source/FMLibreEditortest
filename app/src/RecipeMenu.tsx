@@ -46,7 +46,7 @@ import {
 } from "./labels";
 import { undoFailureLines } from "./massDraft";
 import { TeamActionMenu, type MenuAction } from "./TeamActionMenu";
-import { conditionText, recipeName, recipeNote, STEP_FIELDS, templateLine } from "./templateWords";
+import { conditionText, recipeName, recipeNote, STEP_FIELDS, templateLine, worded } from "./templateWords";
 import type {
   EditField,
   LoggedChange,
@@ -503,12 +503,7 @@ function RecipeDialog({ source, entity, uid, name, onClose }: RecipeDialogProps)
                       ? profileText.none
                       : condition.field === "age"
                         ? formatNumber(condition.value)
-                        : valueText(
-                            byKey.get(condition.field),
-                            byKey.get(condition.field)?.kind === "i32"
-                              ? shownValue(byKey.get(condition.field)!, condition.value)
-                              : condition.value,
-                          ),
+                        : worded(byKey.get(condition.field), condition.value),
                   )}
                 </li>
               ))}

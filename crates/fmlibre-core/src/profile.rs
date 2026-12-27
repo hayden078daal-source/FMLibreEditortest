@@ -627,6 +627,9 @@ pub struct CompetitionLayout {
 pub struct DatabaseLayout {
     /// In a table: a pointer to its list (begin, end, capacity) of pointers to the records, by their rows.
     pub table_records: u64,
+    /// From the static that points at the table of clubs to the one that points at the list of every affiliation of two
+    /// clubs (see `affiliates.rs`).
+    pub affiliations: u64,
 }
 
 /// What the game keeps of every person at the same place in his person block, whether he is a player or a member of
@@ -1463,6 +1466,30 @@ pub struct ClubLayout {
     pub foreground_colour: Option<u64>,
     #[serde(default)]
     pub background_colour: Option<u64>,
+    /// Its debts, its affiliated clubs, what it is after and its kits; unset where the layout has not placed them.
+    #[serde(default)]
+    pub records: Option<ClubRecordsLayout>,
+}
+
+/// Where a club keeps its lists `(begin, end, capacity)` of pointers to records of its own, besides its sponsorship
+/// deals (see `club_records.rs` and docs/recon/fm27-club-records.md).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClubRecordsLayout {
+    /// In its info record: its debts.
+    pub debts: u64,
+    /// In the club: its affiliated clubs, those it is the senior club of and those it is the affiliate of.
+    pub affiliates: u64,
+    /// In the record it points at as a team container: its kits.
+    pub kits: u64,
+    /// The way to what the board and the supporters want: from the senior team a pointer to a record, from that one to
+    /// what the game keeps of its manager, and from that to the club's vision, which begins with the list. Only the
+    /// clubs of the biggest leagues and the user's have one.
+    pub team_record: u64,
+    pub team_manager: u64,
+    pub manager_vision: u64,
+    /// In an objective: the day the game made it (see `vision.rs`).
+    pub objective_made: u64,
 }
 
 impl ClubLayout {
@@ -1544,6 +1571,43 @@ pub struct ClubFinanceLayout {
     /// where the layout has not placed them.
     #[serde(default)]
     pub periods: Option<[u64; 4]>,
+    /// Next season's budgets and the rest of what the board has settled; unset where the layout has not placed them.
+    #[serde(default)]
+    pub plans: Option<ClubPlansLayout>,
+}
+
+/// What a club's board has settled about its money, in the full finance record (docs/recon/fm27-club-records.md).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClubPlansLayout {
+    /// `i32` pounds: next season's transfer budget, and what is added to it, below zero for what the club has spent of
+    /// it already; the game shows the two together, and none below zero.
+    pub next_transfer_budget: u64,
+    pub next_transfer_added: u64,
+    /// `i32`: the percentage of what the club gets for a player that goes into its transfer budget.
+    pub transfer_revenue: u64,
+    /// `i32` pounds per week: next season's wage budget, -1 until the board has set it.
+    pub next_wage_budget: u64,
+    /// `f32`: what the club asks for a season ticket, as a share of what the game works out for it.
+    pub season_ticket_price: u64,
+    /// `u8`: how the owner puts money in, 0 for not at all; see [`crate::BACKING`].
+    pub backing: u64,
+}
+
+impl ClubPlansLayout {
+    fn end(&self) -> u64 {
+        [
+            self.next_transfer_budget + 4,
+            self.next_transfer_added + 4,
+            self.transfer_revenue + 4,
+            self.next_wage_budget + 4,
+            self.season_ticket_price + 4,
+            self.backing + 1,
+        ]
+        .into_iter()
+        .max()
+        .unwrap_or(0)
+    }
 }
 
 impl ClubFinanceLayout {
@@ -1555,6 +1619,7 @@ impl ClubFinanceLayout {
             self.wage_budget + 4,
             self.ticket_price + 4,
             self.corporate + 1,
+            self.plans.as_ref().map_or(0, ClubPlansLayout::end),
         ]
         .into_iter()
         .max()
@@ -2136,9 +2201,16 @@ mod tests {
         let competition = windows.competition.clone().expect("competitions");
         assert!(competition.row.is_some());
         assert_eq!(mac.competition, Some(competition));
-        // The tables of the game's database keep their lists 8 bytes later on the Mac.
-        let table = |l: &Layout| l.database.as_ref().expect("the database's tables").table_records;
-        assert_eq!(table(&mac), table(&windows) + 8);
+        // The tables of the game's database keep their lists 8 bytes later on the Mac, and the list of every affiliation
+        // of two clubs is 0xB8 further on from them.
+        let (w, m) = (windows.database.as_ref().expect("tables"), mac.database.as_ref().expect("tables"));
+        assert_eq!((m.table_records, m.affiliations), (w.table_records + 8, w.affiliations + 0xB8));
+        // A club's lists of records sit alike, and so does what its board has settled about the money. In an objective
+        // the day it was made on comes 2 bytes earlier on the Mac.
+        let (w, m) = (windows.club.records.as_ref().expect("lists"), mac.club.records.as_ref().expect("lists"));
+        assert_eq!(*m, ClubRecordsLayout { objective_made: w.objective_made - 2, ..w.clone() });
+        assert!(windows.club_finance.plans.is_some());
+        assert_eq!(mac.club_finance.plans, windows.club_finance.plans);
         assert_eq!(mac.player.identity() - mac.player.person_block, mac.staff.identity() - mac.staff.person_block);
         // What the game keeps of every person sits 0x30 earlier in his block, which starts with the UID and the names on
         // Windows and ends with them on the Mac. The records themselves, and the promises, are laid out alike.

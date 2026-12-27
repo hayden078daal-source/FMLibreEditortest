@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use fmlibre_mem::{Module, Process, is_user_pointer};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::calibrate::ArrayRef;
 use crate::index::{Listed, SearchIndex};
@@ -17,7 +17,7 @@ pub const SUPPORTER_TRAITS: [&str; 6] = ["loyalty", "passion", "patience", "affl
 
 /// A club's two colours as the game has them: the one it writes the club's name in, and the one it writes it on.
 /// Galatasaray's are yellow on red, Beşiktaş's black on white. Each is 0xRRGGBB.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClubColours {
     pub foreground: u32,
     pub background: u32,
@@ -25,7 +25,7 @@ pub struct ClubColours {
 
 /// One colour from the four bytes the game keeps it in: blue, green, red and 0xFF. None for anything else, so that a
 /// place that holds no colour gives none.
-fn colour_of(bytes: [u8; 4]) -> Option<u32> {
+pub(crate) fn colour_of(bytes: [u8; 4]) -> Option<u32> {
     let [blue, green, red, alpha] = bytes;
     (alpha == 0xFF).then(|| u32::from_be_bytes([0, red, green, blue]))
 }
@@ -367,7 +367,8 @@ pub struct FinanceItem {
 pub const FINANCE_PERIODS: [&str; 4] = ["thisMonth", "lastMonth", "thisSeason", "lastSeason"];
 
 /// Where a block of a period keeps each item, as `i32` pounds: the expenditure from `+0x00` to `+0x98`, the income
-/// from `+0x9C` to `+0xE0` (RootTourist, #295). Tax is the sum of four places, as the game's page shows it.
+/// from `+0x9C` to `+0xE0` (RootTourist, #295; the loan repayments are what a club's debts cost it on the first of a
+/// month, see `debts.rs`). Tax is the sum of four places, as the game's page shows it.
 pub const FINANCE_ITEMS: &[(&str, bool, &[u64])] = &[
     ("gate_receipts", true, &[0x9C]),
     ("season_tickets", true, &[0xA4]),
@@ -399,6 +400,7 @@ pub const FINANCE_ITEMS: &[(&str, bool, &[u64])] = &[
     ("travel_costs", false, &[0x8C]),
     ("insurance", false, &[0x94]),
     ("loan_fees", false, &[0x98]),
+    ("loan_repayments", false, &[0x04]),
     ("other_expenditure", false, &[0x00]),
 ];
 
@@ -510,6 +512,43 @@ pub struct Finances {
     pub total_wage_budget: i32,
     /// Average match ticket, pounds.
     pub ticket_price: f32,
+    /// What the board has settled besides, where the layout places it.
+    #[serde(flatten)]
+    pub plans: Option<ClubPlans>,
+}
+
+/// How a club's owner puts money in, by the code the game keeps, in the words of its in-game editor: 0 for not at all.
+pub const BACKING: [&str; 5] = ["none", "foreground", "background", "underwriter", "underwriterWithReturns"];
+
+/// What a club's board has settled about its money: next season's budgets, and what it asks and keeps.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClubPlans {
+    /// Pounds: next season's transfer budget, and what is added to it, below zero for what is spent of it already.
+    pub next_transfer_budget: i32,
+    pub next_transfer_added: i32,
+    /// Pounds per week; None until the board has set it.
+    pub next_wage_budget: Option<i32>,
+    /// The percentage of what it gets for a player that goes into its transfer budget.
+    pub transfer_revenue: i32,
+    /// The percentage it asks for a season ticket of what the game works out for it.
+    pub season_ticket_price: u32,
+    /// How the owner puts money in: see [`BACKING`].
+    pub backing: u8,
+}
+
+/// The plans in the bytes of a finance record (from its start to [`ClubFinanceLayout::end`]).
+fn read_plans(bytes: &[u8], f: &ClubFinanceLayout) -> Option<ClubPlans> {
+    let p = f.plans.as_ref()?;
+    let i32_at = |at: u64| i32::from_le_bytes(bytes[at as usize..at as usize + 4].try_into().expect("4 bytes"));
+    Some(ClubPlans {
+        next_transfer_budget: i32_at(p.next_transfer_budget),
+        next_transfer_added: i32_at(p.next_transfer_added),
+        next_wage_budget: Some(i32_at(p.next_wage_budget)).filter(|&budget| budget >= 0),
+        transfer_revenue: i32_at(p.transfer_revenue),
+        season_ticket_price: (f32_at(bytes, p.season_ticket_price) * 100.0).round() as u32,
+        backing: bytes[p.backing as usize],
+    })
 }
 
 /// Reads the full profile of `club`; `None` when its object no longer belongs to it.
@@ -589,6 +628,7 @@ pub fn read_club_details(
             wage_budget: i32_at(f.wage_budget),
             total_wage_budget: i32_at(f.total_wage_budget),
             ticket_price: f32_at(&bytes, f.ticket_price),
+            plans: read_plans(&bytes, f),
         });
         if let Some(periods) = f.periods {
             for (period, offset) in FINANCE_PERIODS.into_iter().zip(periods) {
@@ -803,6 +843,7 @@ mod tests {
             corporate: 0x8AD,
             class: None,
             periods: None,
+            plans: None,
         }
     }
 
@@ -850,7 +891,8 @@ mod tests {
         let mut block = vec![0u8; FINANCE_BLOCK];
         let mut put = |at: usize, value: i32| block[at..at + 4].copy_from_slice(&value.to_le_bytes());
         put(0x00, 1_464_418);
-        put(0x04, 1_000);
+        put(0x04, 2_036_162);
+        put(0x08, 1_000);
         put(0x10, 334_136);
         put(0x34, 1);
         put(0x38, 3_543);
@@ -869,6 +911,7 @@ mod tests {
         assert_eq!(item(&period.income, "tv_revenue"), Some(504_175));
         assert_eq!(item(&period.income, "unnamed"), Some(77));
         assert_eq!(item(&period.expenditure, "tax"), Some(3_549));
+        assert_eq!(item(&period.expenditure, "loan_repayments"), Some(2_036_162));
         assert_eq!(item(&period.expenditure, "unnamed"), Some(1_000));
         let total: i64 = period.income.iter().map(|item| item.amount).sum();
         assert_eq!(total, 3_102_500);

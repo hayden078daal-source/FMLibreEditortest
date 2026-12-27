@@ -66,6 +66,13 @@ impl Session {
         let records = self.process.read_bytes(begin, bytes as usize).ok()?;
         Some(records.as_chunks::<8>().0.iter().map(|word| u64::from_le_bytes(*word)).collect())
     }
+
+    /// The places `beside` bytes past where the plugin points at the table of clubs. The statics of the tables are the
+    /// start of one struct, the game's database, which goes on with its other lists.
+    pub(crate) fn beside_the_clubs_table(&self, beside: u64) -> Vec<u64> {
+        let tables = objects_of(self, "db::DATABASE_TABLE<db::CLUB>");
+        tables.into_iter().flat_map(|table| statics_at(self, table)).map(|at| at + beside).collect()
+    }
 }
 
 /// The first `len` bytes of each of `records`, as [`Session::table`] gives them: those near one another read together.

@@ -2,6 +2,7 @@ mod backroom;
 mod boost;
 mod bridge;
 mod careers;
+mod club_records;
 mod development;
 mod freezer;
 mod people;
@@ -53,6 +54,7 @@ use tauri::{Manager, State};
 
 use crate::boost::{Boost, Seen, Settle};
 use crate::careers::{Career, Careers};
+use crate::club_records::{ClubNote, UndoRecord};
 use crate::development::{Pace, day_number};
 use crate::freezer::Rules;
 use crate::people::PersonNote;
@@ -748,6 +750,8 @@ struct StoredChange {
     window: Option<WindowNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     person: Option<PersonNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    record: Option<ClubNote>,
 }
 
 impl StoredChange {
@@ -780,6 +784,7 @@ impl StoredChange {
             registration: logged.registration.clone(),
             window: logged.window.clone(),
             person: logged.person.clone(),
+            record: logged.record.clone(),
         }
     }
 
@@ -810,6 +815,7 @@ impl StoredChange {
             registration: self.registration,
             window: self.window,
             person: self.person,
+            record: self.record,
             substitutes,
             note: None,
             redoable: false,
@@ -2680,6 +2686,7 @@ impl Connection {
             registration: None,
             window: None,
             person: None,
+            record: None,
             substitutes: None,
             note: None,
             redoable: false,
@@ -3680,6 +3687,7 @@ impl Connection {
             Some(Undo::Promise(done)) => self.session.undo_promise(&done)?,
             Some(Undo::Tendency(done)) => self.session.undo_tendency(&done)?,
             Some(Undo::Knowledge(done)) => self.session.undo_nation_knowledge(&done)?,
+            Some(Undo::ClubRecord(undo)) => self.undo_club_record(entry.change.uid, &undo)?,
             None => {
                 self.refuse_past_limits(&entry.change)?;
                 let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
@@ -3737,7 +3745,6 @@ impl Connection {
         Ok(())
     }
 
-    /// Marks the change `id` undone now, in the log and in the history of the career.
     /// Writes `edits` to the player, member of staff, club or national team `uid`, each a value of one field: a value
     /// the game holds already writes nothing, one written is logged (in the batch `batch`, when it is part of one), and
     /// one refused is said with why.
@@ -3875,23 +3882,38 @@ impl Connection {
         Ok(())
     }
 
-    /// Undoes every change written since the mark `id` that can still be undone, the newest first (see
-    /// `undo_several`). Only what the editor wrote goes back: what the game did since is left as it is.
-    fn undo_since(&mut self, id: usize) -> Result<BatchUndo, Failure> {
-        let mark = self.history.marks.iter().find(|mark| mark.id == id).cloned();
-        let mark = mark.ok_or_else(|| Failure::new("app.noMark", format!("No mark {id}")).with("id", id))?;
-        self.undo_several(self.since(&mark))
+    /// Undoes the change `id` as `undo` does. What the app keeps giving the game again is held from then on as the undo
+    /// left it, which the file at `path` remembers: a stadium's name, and the count of a held squad rule. Back to the
+    /// game's own, it is let go of.
+    fn undo_and_hold(&mut self, path: Option<&Path>, id: usize) -> Result<LoggedChange, Failure> {
+        let logged = self.undo(id)?;
+        if let Some(names) = &logged.stadium {
+            self.hold_stadium_name(path, logged.change.uid, &names.from, &names.to);
+        }
+        if let Some(Undo::Rule(_, Some(key))) = &logged.undo {
+            let (now, before) = (logged.change.old as i32, logged.change.new as i32);
+            self.hold_rule(path, key.clone(), now, before, true);
+        }
+        Ok(logged)
     }
 
-    /// Undoes the changes `ids`, the newest first, each as `undo` does: one the game has changed since, or that is
-    /// undone already, is left as it is and said.
-    fn undo_several(&mut self, mut ids: Vec<usize>) -> Result<BatchUndo, Failure> {
+    /// Undoes every change written since the mark `id` that can still be undone, the newest first (see
+    /// `undo_several`). Only what the editor wrote goes back: what the game did since is left as it is.
+    fn undo_since(&mut self, path: Option<&Path>, id: usize) -> Result<BatchUndo, Failure> {
+        let mark = self.history.marks.iter().find(|mark| mark.id == id).cloned();
+        let mark = mark.ok_or_else(|| Failure::new("app.noMark", format!("No mark {id}")).with("id", id))?;
+        self.undo_several(path, self.since(&mark))
+    }
+
+    /// Undoes the changes `ids`, the newest first, each as `undo_and_hold` does: one the game has changed since, or that
+    /// is undone already, is left as it is and said.
+    fn undo_several(&mut self, path: Option<&Path>, mut ids: Vec<usize>) -> Result<BatchUndo, Failure> {
         self.refuse_after_load()?;
         ids.sort_unstable_by(|a, b| b.cmp(a));
         ids.dedup();
         let mut report = BatchUndo { undone: 0, failed: Vec::new() };
         for id in ids {
-            match self.undo(id) {
+            match self.undo_and_hold(path, id) {
                 Ok(_) => report.undone += 1,
                 Err(error) => report.failed.push(BatchUndoFailure { id, error }),
             }
@@ -3899,6 +3921,7 @@ impl Connection {
         Ok(report)
     }
 
+    /// Marks the change `id` undone now, in the log and in the history of the career.
     fn mark_undone(&mut self, id: usize) -> LoggedChange {
         let at = now_ms();
         let logged = self.log.iter_mut().find(|logged| logged.id == id).expect("in the log");
@@ -4195,6 +4218,10 @@ struct LoggedChange {
     /// `bond.person`, `language`, `knowledge`, `promise.until`, `promise.kept` or `promise.held`: what it is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     person: Option<PersonNote>,
+    /// For a change of a club's sponsorship deals, debts, affiliated clubs, objectives or kits, logged as a change of the
+    /// club's field `record.deals` and so on (see `Connection::log_club_record`): what was changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record: Option<ClubNote>,
     #[serde(skip_serializing_if = "Option::is_none")]
     substitutes: Option<SubstitutionNote>,
     /// What the user wrote about the change: a name for it, or why it was made.
@@ -4342,6 +4369,8 @@ enum Undo {
     /// How much a member of staff tends to do something, and how well he knows a nation: set back likewise.
     Tendency(TendencySet),
     Knowledge(KnowledgeSet),
+    /// Something a club keeps in one of its lists: put back, taken out again or changed back.
+    ClubRecord(UndoRecord),
 }
 
 /// A member of staff's move, new job or signing as the log keeps it: the writes to undo, and what his list row said
@@ -7283,18 +7312,22 @@ fn remove_mark(state: State<'_, AppState>, id: usize) -> Result<Vec<MarkInfo>, F
 
 /// Undoes every change written since the mark `id` (see `Connection::undo_since`).
 #[tauri::command(async)]
-fn undo_since_mark(state: State<'_, AppState>, id: usize) -> Result<BatchUndo, Failure> {
+fn undo_since_mark(state: State<'_, AppState>, file: State<'_, FrozenFile>, id: usize) -> Result<BatchUndo, Failure> {
     let mut guard = state.lock()?;
     let connection = guard.as_mut().ok_or_else(not_connected)?;
-    connection.undo_since(id)
+    connection.undo_since(file.0.as_deref(), id)
 }
 
 /// Undoes the changes `ids`, the newest first (see `Connection::undo_several`).
 #[tauri::command(async)]
-fn undo_changes(state: State<'_, AppState>, ids: Vec<usize>) -> Result<BatchUndo, Failure> {
+fn undo_changes(
+    state: State<'_, AppState>,
+    file: State<'_, FrozenFile>,
+    ids: Vec<usize>,
+) -> Result<BatchUndo, Failure> {
     let mut guard = state.lock()?;
     let connection = guard.as_mut().ok_or_else(not_connected)?;
-    connection.undo_several(ids)
+    connection.undo_several(file.0.as_deref(), ids)
 }
 
 /// Forgets the history of the career the game has loaded: its file is emptied, and the change log with it, this
@@ -7311,22 +7344,12 @@ fn clear_history(state: State<'_, AppState>) -> Result<(), Failure> {
 }
 
 /// Writes back the old value of the logged change `id`, provided the game still holds the
-/// value that change wrote. A stadium's name is held from then on as the undo left it: back to
-/// the game's own, it is let go of.
+/// value that change wrote (see `Connection::undo_and_hold`).
 #[tauri::command(async)]
 fn undo_change(state: State<'_, AppState>, file: State<'_, FrozenFile>, id: usize) -> Result<LoggedChange, Failure> {
     let mut guard = state.lock()?;
     let connection = guard.as_mut().ok_or_else(not_connected)?;
-    let logged = connection.undo(id)?;
-    if let Some(names) = &logged.stadium {
-        connection.hold_stadium_name(file.0.as_deref(), logged.change.uid, &names.from, &names.to);
-    }
-    // A held squad rule is held from then on at what the undo left it: back at the game's own count, it is let go of.
-    if let Some(Undo::Rule(_, Some(key))) = &logged.undo {
-        let (now, before) = (logged.change.old as i32, logged.change.new as i32);
-        connection.hold_rule(file.0.as_deref(), key.clone(), now, before, true);
-    }
-    Ok(logged)
+    connection.undo_and_hold(file.0.as_deref(), id)
 }
 
 /// Checks that the player `uid` can move to the club `club` on the contract `terms`, and
@@ -8734,25 +8757,12 @@ fn max_staff_attributes(state: State<'_, AppState>, id: u32) -> Result<MassRepor
 /// Changes the game has changed since are left as they are and reported. Refused at once
 /// while the game has loaded a save since the lists were read, as each undo would be.
 #[tauri::command(async)]
-fn undo_batch(state: State<'_, AppState>, batch: u32) -> Result<BatchUndo, Failure> {
+fn undo_batch(state: State<'_, AppState>, file: State<'_, FrozenFile>, batch: u32) -> Result<BatchUndo, Failure> {
     let mut guard = state.lock()?;
     let connection = guard.as_mut().ok_or_else(not_connected)?;
-    connection.refuse_after_load()?;
-    let ids: Vec<usize> = connection
-        .log
-        .iter()
-        .rev()
-        .filter(|logged| logged.batch == Some(batch) && logged.undone_at.is_none())
-        .map(|logged| logged.id)
-        .collect();
-    let mut report = BatchUndo { undone: 0, failed: Vec::new() };
-    for id in ids {
-        match connection.undo(id) {
-            Ok(_) => report.undone += 1,
-            Err(error) => report.failed.push(BatchUndoFailure { id, error }),
-        }
-    }
-    Ok(report)
+    let standing = connection.log.iter().filter(|logged| logged.batch == Some(batch) && logged.undone_at.is_none());
+    let ids = standing.map(|logged| logged.id).collect();
+    connection.undo_several(file.0.as_deref(), ids)
 }
 
 /// Brings the app's window to the front, restored if it was minimized: what a second copy of the app asks for.
@@ -8922,6 +8932,8 @@ pub fn run() {
             backroom::backroom,
             backroom::plan_backroom,
             backroom::build_backroom,
+            club_records::club_records,
+            club_records::change_club_record,
             national_status,
             search_national_teams,
             national_squad,
@@ -9431,6 +9443,7 @@ mod tests {
             registration: None,
             window: None,
             person: None,
+            record: None,
             substitutes: None,
             note: None,
             redoable: false,

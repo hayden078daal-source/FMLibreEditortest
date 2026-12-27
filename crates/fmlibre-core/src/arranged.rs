@@ -1081,7 +1081,7 @@ impl Session {
 
     /// The writes that place `bytes` where `placement` says, and where that is: a block of the game's heap is taken
     /// now.
-    fn place(
+    pub(crate) fn place(
         &self,
         placement: &Placement,
         bytes: &[u8],

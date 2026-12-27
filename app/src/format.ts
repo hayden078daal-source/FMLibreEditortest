@@ -122,18 +122,22 @@ function isFailure(value: unknown): value is Failure {
 const VALUE_PARAMS = ["value", "min", "max", "wrote", "read", "expected", "found", "count", "limit", "players"];
 
 /** The fields the game stores as 0–10000 for 0–100% (see `EditField.scale`), which the app shows as percentages. */
-const PERCENT_FIELDS: ReadonlySet<string> = new Set(["condition", "match_sharpness"]);
+const PERCENT_FIELDS: ReadonlySet<string> = new Set(["condition", "match_sharpness", "finance.season_ticket_price"]);
+
+/** The fields whose value is a price in pence. */
+const PRICE_FIELDS: ReadonlySet<string> = new Set(["finance.ticket_price"]);
 
 /**
  * A failure's parameters as a sentence shows them: amounts with the language's separators, the values of a date field
- * (stored as numbers like 20290630) as dates, and those of a percentage as percentages: the game may have changed
- * them since they were written, and "Energy is now 95%, not 100%" says more than "now 9512, not 10000". Field keys
- * stay keys; the dictionary names them.
+ * (stored as numbers like 20290630) as dates, those of a percentage as percentages and those of a price as prices: the
+ * game may have changed them since they were written, and "Energy is now 95%, not 100%" says more than "now 9512, not
+ * 10000". Field keys stay keys; the dictionary names them.
  */
 function readableParams(params: Record<string, string>): Record<string, string> {
   const readable = { ...params };
   const dates = params.field?.endsWith("expires") ?? false;
   const percent = params.field !== undefined && PERCENT_FIELDS.has(params.field);
+  const price = params.field !== undefined && PRICE_FIELDS.has(params.field);
   for (const key of VALUE_PARAMS) {
     const value = Number(params[key]);
     if (params[key] === undefined || !Number.isFinite(value)) {
@@ -146,7 +150,9 @@ function readableParams(params: Record<string, string>): Record<string, string> 
         ? date
         : percent
           ? formatPercent(value / 100, { maximumFractionDigits: 2 })
-          : formatNumber(value);
+          : price
+            ? formatPrice(inCurrency(value / 100))
+            : formatNumber(value);
   }
   return readable;
 }
@@ -177,6 +183,12 @@ function moneyFormat(options?: Intl.NumberFormatOptions): Intl.NumberFormat {
 export function formatMoney(pounds: number, options?: Intl.NumberFormatOptions): string {
   return formatAmount(options ? inCurrency(pounds) : toShown(pounds), options);
 }
+
+/** A price in the chosen currency: a whole amount as it is, anything else with two decimals ("£41.80"). */
+export const formatPrice = (shown: number): string =>
+  Number.isInteger(shown)
+    ? formatAmount(shown)
+    : formatAmount(shown, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
  * A weekly wage the game keeps, in pounds, as the app shows it: in the chosen currency and wage period (see

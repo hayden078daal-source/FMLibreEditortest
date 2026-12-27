@@ -634,6 +634,19 @@ max_attendance = 0x70     # in the record: u32
 foreground_colour = 0xA0  # in the record: 4 bytes
 background_colour = 0xA8  # in the record: 4 bytes
 
+# The lists of records a club keeps (docs/recon/fm27-club-records.md), each a (begin, end, capacity) of pointers. Read
+# on Steam 27314995 over all 34,000 clubs of a save of July 2027: 309 debts of 152 clubs, 8,723 affiliations, the visions
+# of 205 clubs and the kits of 26,624, whose every record held five colours that end in 0xFF.
+[club.records]
+debts = 0x50              # in the info record
+affiliates = 0x118        # in the club
+kits = 0x78               # in the attendance_record
+# The way from the senior team to the club's vision, whose first list is of its objectives.
+team_record = 0xA0        # in the team: pointer
+team_manager = 0xC8       # in that record: pointer to a CLUB_MANAGER_DETAILS or CLUB_HUMAN_MANAGER_DETAILS
+manager_vision = 0x78     # in that object: pointer
+objective_made = 0x30     # in an objective: the date it was made on; the rest of one is in vision.rs
+
 # A club's stadium (db::STADIUM, 0xC0 bytes), which its senior team points at. Read on the Game Pass build with
 # Manchester United's Old Trafford: capacity 74,879, all of it seated, 74,310 in use, room to grow to 95,285; and
 # checked against all 30,536 stadiums of that save, whose seats never outnumber their capacity and whose expansion
@@ -692,6 +705,16 @@ class = "db::CLUB_FINANCE"
 # page at the save's rate, its TV revenue, merchandising, interest and players sold row by row.
 periods = [0x278, 0x390, 0x4A8, 0x5C0]
 
+# What the board has settled about the money (docs/recon/fm27-club-records.md), read on Steam 27314995, whose code names
+# these places: the Transfer Budget page shows next season's as the two together, none below zero.
+[club_finance.plans]
+next_transfer_budget = 0x7CC # i32 pounds
+next_transfer_added = 0x7D8  # i32 pounds, below zero for what the club has spent of it already
+transfer_revenue = 0x7D0     # i32, percent of what it gets for a player that goes into its transfer budget
+next_wage_budget = 0x834     # i32 pounds per week; -1 until the board has set it
+season_ticket_price = 0x1C   # f32, a share of what the game works out: 0.29 to 3, else it goes back to 1
+backing = 0x34               # u8, the owner's: 0 none, 1 foreground, 2 background, 3 underwriter, 4 underwriter who expects returns
+
 [nation]
 uid = 0x0C                # u32 (Argentina: 1649, as graphics packs map its flag)
 name = 0x18               # FM string pointer
@@ -747,6 +770,10 @@ row = 0x08                # u32
 # on. The competitions lie in the order of their rows only in the first save the game loads.
 [database]
 table_records = 0x80      # pointer to the list (begin, end, capacity) of pointers to the records, by their rows
+# The statics of the tables are the start of one struct, the database. Further on it points at the list of every
+# affiliation of two clubs, which both clubs list as well ([club.records] affiliates): 0x58D9E18, where the table of
+# clubs has 0x58D95D8. The game writes a save from this list, not from the clubs'.
+affiliations = 0x840      # from the static of the table of clubs: pointer to (begin, end, capacity) of pointers to them
 
 # What the game keeps of every person, from the start of his person block, at the same place for players ([player]
 # person_block) and staff ([staff] person_block), each with its shift: docs/recon/fm27-people.md. Read on Steam 27314995

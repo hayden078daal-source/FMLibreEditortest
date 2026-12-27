@@ -1243,6 +1243,7 @@ mod tests {
                 wage_budget: 975_000,
                 total_wage_budget: 1_060_000,
                 ticket_price: 31.456,
+                plans: None,
             }),
             stadium: Some(Stadium {
                 name: Some("Johan Cruijff ArenA".to_owned()),

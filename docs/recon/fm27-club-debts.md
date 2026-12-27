@@ -7,14 +7,15 @@ checked it on the Mac Steam build 26340721 against the game's own screens, and n
 the Windows Game Pass build 0.9.2435.0, on a save of 12 January 2028 with the Turkish leagues. The path and the
 layout are the same on all three.
 
-The editor does not read or change debts yet.
+The editor shows them in a club's Finances tab, changes them, takes them away and adds new ones (`debts.rs`).
 
 ## Finding them
 
 A club points at its info record at `+0x100` (`[club] info`). The info record holds, at `+0x50`, the
 `(begin, end, capacity)` of a list of pointers, each to one debt: a record of `0x1C` bytes. A club with no debts has
-zeros there (Amed, Inter Miami). The rows of the game's screen are the records, in the list's order. No list read on
-Game Pass had room to spare (capacity equal to the end), so adding a debt would mean growing the list.
+zeros there (Amed, Inter Miami). The rows of the game's screen are the records, in the list's order. No list has room
+to spare (capacity equal to the end), so adding a debt means growing the list. The records stand at any multiple of 4,
+as 28 bytes each do, not of 8.
 
 ## A debt
 
@@ -22,13 +23,13 @@ Game Pass had room to spare (capacity equal to the end), so adding a debt would 
 | --- | --- | --- |
 | `+0x00` | `i32` pounds | the original debt, the screen's "Original Debt" |
 | `+0x04` | `i32` pounds | the payment a month, interest included, the screen's "Payable (per month)" |
-| `+0x08` | `i32` pounds | the interest in that payment |
-| `+0x0C` | `i32` | 0 in every record of every save |
+| `+0x08` | `i32` pounds | the interest in that payment; -1 for none in some (FC Porto) |
+| `+0x0C` | `i32` pounds | what is repaid at once on promotion, for type 14; 0 in every record of every save |
 | `+0x10` | date | the day it ends: `u16` day of the year with the game's flags above bit 8, then `u16` year |
 | `+0x14` | date | the day it started |
 | `+0x18` | `u8` | the type (below) |
 | `+0x19` | `u8` | 1 in every record of every save |
-| `+0x1A` | `u16` | 0 in most; 1 in a few, and `0x8000` in one (see Not known yet) |
+| `+0x1A` | `u8` | 1 where only the interest is paid each month and the whole debt at the end, else 0 |
 
 Both payments of a PIK loan (type 13) mean something else: see below.
 
@@ -112,17 +113,31 @@ game's database and do not change as the days go by.
   is not known, and it is not the debt plus `+0x08`.
 - `+0x1A` is 1 on all four.
 
+## What the game makes of a record
+
+Read in the game's code on Windows Steam 27314995 (the function at `0x19d1030` gives what is left, the one at
+`0x19d1530` the interest still to pay):
+
+- The months left are the days to the end divided by 30, rounded down, at least 1, and 0 once the end is past.
+- What is left is that many payments less their interest, at most the original debt. For the types 8, 10, 11, 13 and 14,
+  and where `+0x1A` is 1, it is the original debt: they are repaid at once.
+- The names of all the types are in one table of the code, so those no save showed are known as well: 0 Loan, 3 Company
+  Voluntary Agreement, 4 Players Union Loan, 13 PIK Loan (total amount repayable on maturity), 14 Loan (an amount
+  repaid immediately on promotion to the top division), 16 Mortgage Loan. Anything above 16 reads as a Bank Loan.
+
+## Changing them
+
+Checked on the same build with West Ham (July and August 2027), on the game's Debts And Loans screen, which shows a change
+a day later, and through a save and a load: a new Bank Loan, one with less left to pay and an earlier end, and one taken
+out of the list.
+
+- The editor works a payment out from what is to be left: that divided by the months left, rounded up, plus a month's
+  share of the yearly interest, which is taken on the original debt. A debt the club has keeps its type, its start and
+  its original amount, unless more than that is to be left.
+- Taking a record out of the list ends the debt; nothing is paid for it.
+- A new record's money goes nowhere by itself: the editor adds it to the club's balance if asked.
+
 ## Not known yet
 
-- Types 3, 4 and 14: no record in any of the saves. The game's strings have more debt names that no type was
-  matched to: "Loan", "Players Union Loan", "Mortgage Loan", and two more loans repaid on promotion ("… with an
-  initial amount of … repaid immediately", "… repaid immediately on promotion to top division").
-- Type 13 on a screen: its name, and what the screen makes of `+0x04` and `+0x08`. It needs a career at one of the
-  four Turkish clubs.
-- `+0x1A`: 1 on the four PIK loans, on Tottenham's £250M Bank Loan and Watford's Gift Loan in pdalu's save, and on
-  10 of Reckbeg's 352; `0x8000` on the Gift Loan of Manchester City's women's club on Game Pass.
-- How many payments a debt has, from its dates (above), and what the game does to a record as it is paid off: none
-  of the saves was read again later in its season.
-- Changing them. heval99 raised the original debt, the payment and the interest of a record by one, read them back
-  and put the record back; nothing was looked at in the game. Whether the game takes a changed amount, a debt
-  taken out of the list or one added is untested.
+- How many payments a debt has from its dates when the game makes one (above).
+- What the game does with a debt that is repaid on promotion, beyond the texts of its types.

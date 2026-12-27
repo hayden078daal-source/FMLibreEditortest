@@ -1,8 +1,8 @@
 // What the inputs of an edit session hold and what Apply would write. No React here: the components only draw it.
 
 import { dateFromNumber, editFor, isoFromNumber, numberFromIso, shownRange, shownValue } from "./editing";
-import { describeError, formatAmount, formatDate, formatNumber, formatPercent } from "./format";
-import { choiceLabel, editText, profileText } from "./labels";
+import { describeError, formatAmount, formatDate, formatNumber, formatPercent, formatPrice } from "./format";
+import { choiceLabel, clubProfileText, editText, profileText } from "./labels";
 import type { EditField, FieldEdit, FieldValues } from "./types";
 
 /**
@@ -23,7 +23,8 @@ const INVALID: Verdict = { status: "invalid" };
 
 /**
  * The value `text` stands for in the input of `field`, as shown (for a date, the number like 20290630); null when
- * it stands for none: empty, not a whole number, or for a date not a whole, real `YYYY-MM-DD`.
+ * it stands for none: empty, not a whole number (a price: with more than two decimals), or for a date not a whole, real
+ * `YYYY-MM-DD`.
  */
 function parseInput(field: EditField, text: string): number | null {
   const trimmed = text.trim();
@@ -31,6 +32,9 @@ function parseInput(field: EditField, text: string): number | null {
     return numberFromIso(trimmed);
   }
   const shown = Number(trimmed);
+  if (field.kind === "pence") {
+    return /^\d+(\.\d{0,2})?$/.test(trimmed) ? shown : null;
+  }
   return trimmed === "" || !Number.isInteger(shown) ? null : shown;
 }
 
@@ -54,12 +58,14 @@ export function valueText(field: EditField | undefined, shown: number): string {
   if (field !== undefined && shown === field.blank) {
     return editText.none;
   }
-  if (field?.scale === "percent") {
+  if (isPercentage(field)) {
     return formatPercent(shown);
   }
   switch (field?.kind) {
     case "date":
       return formatDate(dateFromNumber(shown)) || String(shown);
+    case "pence":
+      return formatPrice(shown);
     case "flag":
       return shown === 0 ? editText.no : editText.yes;
     case "i32":
@@ -70,6 +76,10 @@ export function valueText(field: EditField | undefined, shown: number): string {
       return field?.choices || field?.kind === "pointer" ? choiceLabel(field.key, shown) : formatNumber(shown);
   }
 }
+
+/** Whether the values of `field` are shown as percentages. */
+export const isPercentage = (field: EditField | undefined): boolean =>
+  field?.scale === "percent" || field?.scale === "wholePercent";
 
 /** `field` for a player who is a `goalkeeper`, or is not: with the choices it has for him. */
 export function fieldFor(field: EditField, goalkeeper: boolean): EditField {
@@ -140,7 +150,7 @@ function invalidMessage(field: EditField, range: { min: number; max: number }, t
     // A checkbox and a select only hold what they offer, so no value of theirs needs correcting.
     return null;
   }
-  if (field.scale === "percent") {
+  if (isPercentage(field)) {
     return editText.invalidPercentage(valueText(field, range.min), valueText(field, range.max));
   }
   switch (field.kind) {
@@ -148,6 +158,8 @@ function invalidMessage(field: EditField, range: { min: number; max: number }, t
       return editText.invalidDate(valueText(field, range.min), valueText(field, range.max));
     case "i32":
       return editText.invalidMoney(valueText(field, range.min), valueText(field, range.max));
+    case "pence":
+      return clubProfileText.invalidPrice(valueText(field, range.min), valueText(field, range.max));
     default:
       return editText.invalid(range.min, range.max);
   }
@@ -197,6 +209,28 @@ export interface Summary {
   invalid: string[];
 }
 
+/** The shares of a club's supporters, by kind: they are written only when they are all of them, 100 in all. */
+export const MIX = "supporter_mix.";
+export const isWholeMix = (total: number): boolean => total === 100;
+
+/**
+ * Whether the shares of the supporters that were typed make a whole: true while none of them is changed, and while one
+ * is unusable by itself, which is said of that one.
+ */
+function mixIsWhole(fields: readonly EditField[], start: FieldValues, typed: Typed): boolean {
+  const verdicts = fields
+    .filter((field) => field.key.startsWith(MIX) && start[field.key] !== undefined)
+    .map((field) => ({ stored: start[field.key], verdict: judge(field, start[field.key], typed[field.key]) }));
+  if (verdicts.every(({ verdict }) => verdict.status !== "changed") || verdicts.some(({ verdict }) => verdict.status === "invalid")) {
+    return true;
+  }
+  const total = verdicts.reduce(
+    (sum, { stored, verdict }) => sum + (verdict.status === "changed" ? verdict.edit.value : stored),
+    0,
+  );
+  return isWholeMix(total);
+}
+
 /** The changes and the unusable inputs among everything that was typed. */
 export function summarize(fields: readonly EditField[], start: FieldValues, typed: Typed): Summary {
   const summary: Summary = { changes: [], invalid: [] };
@@ -217,6 +251,9 @@ export function summarize(fields: readonly EditField[], start: FieldValues, type
     } else if (verdict.status === "invalid") {
       summary.invalid.push(field.key);
     }
+  }
+  if (!mixIsWhole(fields, start, typed)) {
+    summary.invalid.push(MIX);
   }
   return summary;
 }

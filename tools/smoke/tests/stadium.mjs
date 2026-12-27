@@ -154,9 +154,9 @@ export async function run({ app, report, probe }) {
   const back = await eventually(() => probedName(probe, club.uid) === other, 8000);
   report.check("the app gives the new name back within seconds", back, probedName(probe, club.uid));
 
-  // Undone, the old name stays, and the save no longer remembers the new one.
+  // Undone as the Changes tab undoes several at once, the old name stays, and the save no longer remembers the new one.
   const logged = (await app.must("change_log")).find((c) => c.uid === club.uid && c.field === "stadium.name" && c.undoneAt == null);
-  if (logged) await app.must("undo_change", { id: logged.id });
+  if (logged) await app.must("undo_changes", { ids: [logged.id] });
   report.check("undone again", probedName(probe, club.uid) === room.name, probedName(probe, club.uid));
   report.check("and forgotten", !remembered().includes(JSON.stringify(other)), "still in frozen.json");
   await sleep(4500);

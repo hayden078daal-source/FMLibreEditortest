@@ -212,6 +212,9 @@ const errors: ErrorTexts = {
   "promise.gone": () => "The game no longer holds this promise; reload the data and try again.",
   "promise.held": () => "The game also holds this promise somewhere the editor does not know, so it was left alone.",
   "promise.day": (p) => `The promise can end between ${dayText(p.earliest)} and ${dayText(p.latest)}.`,
+  "club.recordGone": () => "The club no longer has this; reload the data and try again.",
+  "club.recordSame": () => "The club has this already.",
+  "club.recordTerms": () => "One of the amounts, days or numbers is not one the game takes here.",
   "loan.noModel": () =>
     "The game has no loan of its own under way to model this one on. Try again after a day has passed in the game.",
   "names.unknown": () =>
@@ -721,6 +724,20 @@ export const en = {
     "finance.transfer_budget": "Transfer budget",
     "finance.wage_budget": "Wage budget (spending)",
     "finance.total_wage_budget": "Total wage budget",
+    "finance.next_transfer_budget": "Next season's transfer budget",
+    "finance.next_wage_budget": "Next season's wage budget",
+    "finance.transfer_revenue": "Transfer revenue kept",
+    "finance.ticket_price": "Average ticket price",
+    "finance.season_ticket_price": "Season ticket price",
+    "finance.backing": "Owner's backing",
+    season_tickets: "Season tickets",
+    social_media: "Social media followers",
+    // A change of one of the lists a club keeps (see `clubRecords`).
+    "record.deals": "Sponsorship deal",
+    "record.debts": "Debt",
+    "record.affiliates": "Affiliated club",
+    "record.objectives": "Club vision",
+    "record.kits": "Kit colours",
     "stadium.capacity": "Stadium capacity",
     "stadium.name": "Stadium name",
     "name.first": "First name",
@@ -1291,7 +1308,7 @@ export const en = {
     /** The name of the tabs for assistive technology. */
     tabsLabel: "Club sections",
     tabs: { overview: "Overview", squad: "Squad", staff: "Staff", stadium: "Stadium" },
-    /** Hover text of the Squad tab while the club is edited: its values are on the Overview. */
+    /** Hover text of the Squad tab while the club is edited: its values are on the other tabs. */
     squadLocked: "Finish editing to open the squad",
     /** The same for the Staff tab (see `clubStaff`). */
     staffLocked: "Finish editing to open the staff",
@@ -1305,6 +1322,10 @@ export const en = {
     percent: (value: number) => `${percents.format(value)}%`,
     /** Hover text of a segment of the supporter-mix bar. */
     mixTooltip: (kind: string, percent: string) => `${kind} · ${percent}`,
+    /** While the shares are edited and are not 100% together. */
+    mixTotal: (percent: string) => `${percent} in all: the shares have to add up to 100%.`,
+    /** In the Changes view: one of the supporters' ratings, or a share of their mix. */
+    supporterField: (group: string, name: string) => `${group}: ${name}`,
 
     // Finances
     finances: "Finances",
@@ -1313,6 +1334,29 @@ export const en = {
     wageBudget: "Wage budget (spending)",
     totalWageBudget: "Total wage budget",
     ticketPrice: "Average ticket price",
+    /** Said of a price that cannot be sent; `from` and `to` are the least and the most it can be, as shown. */
+    invalidPrice: (from: string, to: string) => `Enter an amount from ${from} to ${to}, with two decimals at most`,
+    /** What it asks for a season ticket, in percent of what the game works out. */
+    seasonTicketPrice: "Season ticket price",
+    seasonTicketPriceTitle: "What the club asks for a season ticket, as a share of what the game works out for it",
+    transferRevenue: "Transfer revenue kept",
+    transferRevenueTitle: "How much of what it gets for players goes into its transfer budget",
+    /** How the owner puts money into the club, by the game's code. */
+    backing: "Owner's backing",
+    backingTitle: "How the owner puts money into the club",
+    backingNames: {
+      0: "None",
+      1: "Foreground",
+      2: "Background",
+      3: "Underwriter",
+      4: "Underwriter, expects returns",
+    } as Readonly<Record<number, string>>,
+    /** Over next season's transfer and wage budget. */
+    nextSeason: "Next season",
+    /** Hover text of next season's wage budget. */
+    nextWageBudgetTitle: "The game clears it at the start of each month until the season nears its end",
+    /** Hover text of next season's transfer budget, once the club has spent some of it. */
+    spentAlready: (amount: string) => `${amount} of it is spent already`,
     /** Under the labels of the two wage budgets, in the chosen wage period. */
     perPeriod: {
       weekly: "per week",
@@ -1422,6 +1466,7 @@ export const en = {
       travel_costs: "Travel Costs",
       insurance: "Insurance",
       loan_fees: "Loan Fees",
+      loan_repayments: "Loan Repayments and Interest",
       other_expenditure: "Other",
     },
   },
@@ -1699,7 +1744,7 @@ export const en = {
    * It only reads; the amounts are kept in pounds and shown in the chosen currency.
    */
   leaguePrizes: {
-    /** The heading of the group in a club's Overview, under its finances. */
+    /** The heading of the group in a club's Finances tab. */
     title: "League prize money",
     /** Under the heading: the league and its nation. */
     league: (league: string) => `What ${league} pays this season`,
@@ -1751,18 +1796,18 @@ export const en = {
 
   /**
    * A club's sponsorship deals, in its finances: each deal by the name the game's Sponsorship screen gives its kind, what
-   * it pays per season and in all, its term and the change a relegation (or a promotion) brings. It only reads; the
-   * amounts are kept in pounds and shown in the chosen currency.
+   * it pays per season and in all, its term and the change a relegation (or a promotion) brings. The amounts are kept in
+   * pounds and shown in the chosen currency. The words of the dialog that changes one are in `clubRecords.deals`.
    */
   sponsorships: {
-    /** The heading of the group in a club's Overview, under its finances. */
+    /** The heading of the group in a club's Finances tab. */
     title: "Sponsorship deals",
     reading: "Reading the club's sponsorship deals…",
     /** When the club holds no deal. */
     none: "The club has no sponsorship deals.",
     perSeason: "Per season",
-    total: "Total value",
-    term: "Term",
+    /** What a deal is worth over all its years. */
+    inAll: (amount: string) => `${amount} in all`,
     /** The length of a deal, as the game's screen counts it. */
     years: (count: number) => (count === 1 ? "1 year" : `${format(count)} years`),
     /** The name of a kind the game's screen is not known to name here. */
@@ -1774,11 +1819,280 @@ export const en = {
     /** What a deal's percentage does: on relegation, and for a kit manufacturer on promotion. */
     falls: (percent: number) => `Falls by ${format(percent)}% on relegation`,
     rises: (percent: number) => `Rises by ${format(percent)}% on promotion to the top division`,
-    /** Under the deals. */
-    note: "Read only. These are the amounts the game keeps for each deal. Its Sponsorship screen lists the deals that have not ended.",
+    /** Behind the group's (i). */
+    note: "A deal pays once a season, when the season starts. The game's Sponsorship screen leaves out the ones that have ended.",
     /** Where the app cannot show the deals: why. */
     unavailableBuild: "Nobody has checked yet where this version of the game keeps the sponsorship deals, so the editor shows none rather than read the wrong memory.",
     unavailableUnreadable: "The editor looked for the sponsorship deals where it expects them on this version of the game, but what it found does not read as the game's, so it shows none.",
+  },
+
+  /**
+   * What a club keeps in lists of its own, in its profile: its sponsorship deals and its debts under Finances, its
+   * affiliated clubs, what its board and its supporters want, and its kits on the Overview. A row shows one of them, and
+   * a small dialog changes it, takes it away or adds one. The names are the game's own, the long ones made shorter.
+   */
+  clubRecords: {
+    /** Hover text of a value that opens its dialog. */
+    changeTitle: "Change it or take it away",
+    save: "Save",
+    saving: "Saving…",
+    remove: "Remove",
+    cancel: "Cancel",
+    /** Inputs more than one of the dialogs has. */
+    kind: "Type",
+    start: "Starts",
+    end: "Ends",
+    perSeason: (amount: string) => `${amount} a season`,
+    perYear: (amount: string) => `${amount} a year`,
+    until: (day: string) => `until ${day}`,
+
+    deals: {
+      add: "Add a deal",
+      addTitle: "New sponsorship deal",
+      changeTitle: "Sponsorship deal",
+      /** By the game's code. */
+      kinds: {
+        1: "Main Kit",
+        3: "Stadium",
+        4: "General",
+        5: "Individual TV Deal",
+        7: "Club Membership",
+        8: "Away Kit",
+        9: "Additional Kit Sponsor",
+        11: "Back of Shirt",
+        12: "Shorts",
+        13: "Training Kit",
+        14: "Youth Team",
+        15: "Training Ground",
+        16: "Continental Competition",
+        19: "Shirt Sleeve",
+        22: "Kit Manufacturer",
+        23: "Stadium",
+      } as Readonly<Record<number, string>>,
+    },
+
+    debts: {
+      title: "Debts",
+      none: "The club owes nothing.",
+      add: "Add a debt",
+      addTitle: "New debt",
+      changeTitle: "Debt",
+      left: "Left to pay",
+      interest: "Interest a year",
+      end: "Paid off by",
+      /** The check box of a new debt. */
+      paid: "Pay the money into the club's balance",
+      /** Under a new debt in the log: how much of it the club got. */
+      paidIn: (amount: string) => `${amount} paid into the balance`,
+      /** What is paid of it: in a row of the list, and in the dialog as worked out from what is typed. */
+      monthly: (amount: string) => `${amount} a month`,
+      about: (amount: string) => `About ${amount} a month`,
+      interestShare: (percent: string) => `${percent} interest`,
+      /** By the game's code. */
+      kinds: {
+        0: "Loan",
+        1: "Bank Loan",
+        2: "Club Chairperson Loan",
+        3: "Company Voluntary Agreement",
+        4: "Players Union Loan",
+        5: "State Loan",
+        6: "Supporters' Trust Loan",
+        7: "Gift Loan",
+        8: "Gift Loan (Repayable when the chairperson leaves)",
+        9: "Gift Loan (Non-Repayable)",
+        10: "Loan (Repayable on promotion to top division)",
+        11: "Loan (Repayable when established in top division)",
+        12: "Club Director Loan",
+        13: "PIK Loan (Repayable in full on maturity)",
+        14: "Loan (Part of it repaid on promotion to top division)",
+        15: "Misc. Debt",
+        16: "Mortgage Loan",
+      } as Readonly<Record<number, string>>,
+    },
+
+    ties: {
+      title: "Affiliated clubs",
+      none: "The club has no affiliated clubs.",
+      add: "Add a club",
+      addTitle: "New affiliated club",
+      changeTitle: "Affiliated club",
+      /** The search of the other club, for assistive technology, and the button that goes back to it. */
+      pick: "Search for a club",
+      pickAnother: "Pick another",
+      /** What the other club of a row is to this one; the first is also the select that says which of the two it is. */
+      main: "Main club",
+      affiliate: "Affiliate",
+      purpose: "What it is for",
+      fee: "The main club pays each year",
+      comesWith: "Comes with",
+      /** What the two agreed on, by the game's code; 0 for nothing in particular. */
+      kinds: {
+        0: "Good for both clubs",
+        0x10: "Local partnership: shared training facilities",
+        0x20: "Local partnership: loans",
+        0x40: "National partnership: loans",
+        0x80: "To avoid work permit rules",
+        0x200: "Financial benefits for both clubs",
+        0x400: "International partnership: loans",
+        0x800: "First option on the affiliate's players",
+        0x1000: "Benefits for both youth setups",
+        0x4000: "Youth players sent for experience",
+        0x8000: "Reserves put in the shop window",
+        0x10000: "Players sent to help win promotion",
+        0x20000: "Players sent to help avoid relegation",
+        0x40000: "Shared youth team",
+      } as Readonly<Record<number, string>>,
+      /** What can come with it, by the game's code. */
+      benefits: {
+        2: "The main club can send players on loan",
+        3: "The main club has first option to buy players",
+        4: "The affiliate can ask for a friendly and keeps the gate receipts",
+        5: "The affiliate's academy players train at the main club",
+        13: "The main club sells more merchandise in the affiliate's nation",
+        14: "The clubs share scouting knowledge",
+        16: "The affiliate can use the main club's training facilities",
+        17: "The main club can loan players from the affiliate",
+        19: "The main club can send youth players for first-team experience",
+        20: "The main club can put fringe players in the shop window",
+      } as Readonly<Record<number, string>>,
+    },
+
+    vision: {
+      title: "Club vision",
+      note: "What the board and the supporters want. The game's page shows a change a day later.",
+      none: "Nothing is asked of the club.",
+      /** The parts of the list. */
+      season: "This season",
+      culture: "Culture",
+      later: "Next seasons",
+      add: "Add an objective",
+      addTitle: "New objective",
+      changeTitle: "Objective",
+      askedBy: "Asked by",
+      board: "Board",
+      supporters: "Supporters",
+      goal: "Objective",
+      /** The number of an objective that has one. */
+      age: "Age",
+      years: "Years",
+      between: (least: number, most: number) => `Enter a whole number from ${least} to ${most}.`,
+      importance: "Importance",
+      importances: { required: "Required", desired: "Desired", preferred: "Preferred", favoured: "Favoured" },
+      /** An objective the editor has no words for. */
+      unnamed: (kind: number) => `Objective ${format(kind)}`,
+      /**
+       * What is asked, by the game's code; # is its number. What it is about (a competition, a club, a nation) stands
+       * beside it.
+       */
+      goals: {
+        0x01: "Win the competition",
+        0x02: "Qualify for the competition",
+        0x03: "Win promotion",
+        0x04: "Become recognised as the 'best of the rest'",
+        0x05: "Challenge for the title",
+        0x06: "Reach the playoffs",
+        0x07: "Finish in the top half",
+        0x08: "Become an established team",
+        0x09: "Challenge for the trophy",
+        0x0a: "Reach the latter stages",
+        0x0b: "Reach at least the knockout stages",
+        0x0c: "Reach the competition proper",
+        0x0d: "Win a domestic cup",
+        0x0e: "Challenge in a domestic cup competition",
+        0x0f: "Remain in the competition",
+        0x10: "Gain automatic promotion",
+        0x1b: "Challenge for promotion",
+        0x1c: "Attempt to avoid finishing bottom",
+        0x1d: "Attempt to avoid relegation",
+        0x1e: "Be competitive",
+        0x1f: "Be competitive",
+        0x20: "Finish in mid-table",
+        0x21: "Be competitive",
+        0x22: "Get through the stage",
+        0x23: "Challenge for promotion",
+        0x24: "Avoid relegation",
+        0x25: "Avoid finishing bottom",
+        0x26: "Finish near the top",
+        0x28: "Become self-sustainable",
+        0x29: "Repair the club's financial damage",
+        0x2a: "Increase commercial revenue",
+        0x2b: "Sign young players to develop for profit",
+        0x2c: "Work within wage budget",
+        0x2d: "Sign players to sell for a profit",
+        0x2e: "Spend the original transfer budget",
+        0x2f: "Reduce the wage budget",
+        0x3c: "Become the most reputable team in the nation",
+        0x3d: "Become the most reputable team on the continent",
+        0x3e: "Become the most reputable team in the world",
+        0x3f: "Maintain the club's global reputation",
+        0x40: "Grow the club's reputation",
+        0x50: "Break even in the transfer market",
+        0x51: "Maximum one-year contracts for players over the age of #",
+        0x52: "Maximum two-year contracts for players over the age of #",
+        0x53: "Maximum three-year contracts for players over the age of #",
+        0x54: "Minimum #-year contracts for first-team players",
+        0x55: "Sell players before buying",
+        0x56: "Do not sign players of other nationalities",
+        0x57: "Can only sign African players",
+        0x58: "Do not sign players of other nationalities",
+        0x59: "Do not sign goalkeepers of other nationalities",
+        0x5a: "Can only sign players of one nationality",
+        0x5b: "Do not sign players who cannot speak the language",
+        0x5c: "Cannot sign any players",
+        0x5d: "Can only sign academy graduates",
+        0x5e: "Recoup funds through player sales",
+        0x5f: "Negative transfer budget business model",
+        0x60: "Maintain FFP compliance",
+        0x63: "Match all transfer objectives",
+        0x64: "Sign players of one nationality",
+        0x65: "Sign players based in the nation",
+        0x66: "Sign players from the lower levels of the domestic game",
+        0x67: "Sign high-reputation players",
+        0x68: "Sign players under the age of # for the first team",
+        0x69: "Sign players under the age of # for the future",
+        0x6a: "Sign players from domestic rivals",
+        0x6b: "Do not sign players over the age of #",
+        0x78: "Develop players using the club's youth system",
+        0x79: "Develop the best youth system in the country",
+        0x7a: "Develop the competition's best youth system",
+        0x7b: "Develop the best youth system in the world",
+        0x7c: "Develop players for the main club",
+        0x7d: "Give playing time to first team players",
+        0x96: "Play attacking football",
+        0x97: "Play defensively solid football",
+        0x98: "Play possession football",
+        0x99: "Play direct football",
+        0x9a: "Make the most of set pieces",
+        0x9b: "Play entertaining football",
+        0x9c: "Play counter-attacking football",
+        0x9d: "Play high-tempo pressing football",
+        0xaa: "Build a new stadium",
+        0xab: "Expand stadium",
+        0xac: "Buy current stadium",
+        0xb4: "Get the better of a rival",
+        0xb5: "Get the better of a rival if the two meet",
+        0xb6: "Be competitive against a rival",
+        0xb7: "Be competitive against a rival if the two meet",
+        0xb8: "Finish above a rival in the league",
+        0xb9: "Have a higher reputation than a rival",
+      } as Readonly<Record<number, string>>,
+    },
+
+    kits: {
+      title: "Kits",
+      note: "A club whose official kits are in the game goes on wearing those.",
+      change: "Change colours",
+      dialogTitle: "Kit colours",
+      /** The three kits, and the tag of a goalkeeper's. */
+      names: ["Home", "Away", "Third"],
+      goalkeeper: "Goalkeeper",
+      /** The club's own two colours, which the game writes its name in. */
+      club: "Club colours",
+      main: "Main colour",
+      second: "Second colour",
+      number: "Number",
+      parts: { shirt: "Shirt", shorts: "Shorts", socks: "Socks" },
+    },
   },
 
   /**
@@ -2673,6 +2987,7 @@ export const en = {
       contract: "Contract",
       facilities: "Facilities",
       finances: "Finances",
+      supporters: "Supporters",
       stadium: "Stadium",
       traits: "Traits",
       /** A player's energy, match sharpness and morale: the Medical group of his profile. */

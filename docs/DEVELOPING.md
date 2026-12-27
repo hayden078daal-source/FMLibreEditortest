@@ -580,6 +580,8 @@ fmlibre-probe best-staff 735 --wages 200000          # the best staff a club can
 fmlibre-probe staff-refs 5129148 --show "no class"   # what points at a member of staff, by holder; no writes
 fmlibre-probe staff-places                           # where clubs keep their staff, job by job; no writes
 fmlibre-probe staff-places --club-offset 0x148       # what one place of every club holds: its director of football
+fmlibre-probe club-records 735                       # a club's debts, affiliated clubs, objectives and kits; no writes
+fmlibre-probe club-records                           # the same over every club, counted
 fmlibre-probe contract-classes                       # full and basic contracts of players and staff, counted
 fmlibre-probe staff-at 0x28eb75773a0 --len 0x100     # name the staff a stretch of memory points at, e.g. after refs
 fmlibre-probe injuries 728                           # the current injuries of a club's players

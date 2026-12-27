@@ -3,6 +3,7 @@
 // the log both read it, so that the file holds what the list shows.
 
 import { clauseLine } from "./ClauseList";
+import { recordNotes, recordSides } from "./clubRecordText";
 import { valueText } from "./editDraft";
 import { dateFromNumber, shownValue } from "./editing";
 import { formatDate, formatDateRange, formatIsoLocal, formatMoney, formatNumber, formatWage } from "./format";
@@ -257,6 +258,9 @@ export function changeWords(change: LoggedChange, field: EditField | undefined):
       later ? competitionsText.windows.later : null,
     ].filter((part) => part !== null);
     return { ...sides(days(from), days(to)), notes: [...notes, about.join(" · ")] };
+  }
+  if (change.record) {
+    return { ...recordSides(change.record), notes: [...notes, ...recordNotes(change.record)], summary: null };
   }
   if (change.person) {
     const about = personNotes(change.field, change.person);

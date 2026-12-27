@@ -298,6 +298,12 @@ pub enum MoveError {
     UnknownTendency,
     /// More than all there is to know of a nation, or nothing where something was asked for.
     UnknownKnowledge,
+    /// The club no longer has the deal, the debt, the affiliation, the objective or the kit to change.
+    GoneRecord,
+    /// It is that way already, or the club has one like it.
+    SameRecord,
+    /// An amount, a day, a kind or a number that such a record does not take.
+    BadRecord,
     /// The person has no such promise any more.
     NoPromise,
     /// More or fewer lists hold the promise than it says itself.
@@ -539,6 +545,9 @@ impl fmt::Display for MoveError {
             MoveError::NativeLanguage => f.write_str("it is the language they grew up with"),
             MoveError::UnknownTendency => f.write_str("a tendency of the game's, and how much of it from 0 to 20"),
             MoveError::UnknownKnowledge => f.write_str("a nation is known from 1 to 100"),
+            MoveError::GoneRecord => f.write_str("the club no longer has it"),
+            MoveError::SameRecord => f.write_str("the club has that already"),
+            MoveError::BadRecord => f.write_str("one of the amounts, days or numbers is not one the game takes there"),
             MoveError::NoPromise => f.write_str("the promise is no longer in the game"),
             MoveError::HeldPromise => f.write_str("the game keeps this promise in a place the editor does not know"),
             MoveError::PromiseDay { earliest, latest } => {
@@ -731,6 +740,9 @@ impl Coded for MoveError {
             MoveError::NativeLanguage => "language.native",
             MoveError::UnknownTendency => "tendency.unknown",
             MoveError::UnknownKnowledge => "knowledge.unknown",
+            MoveError::GoneRecord => "club.recordGone",
+            MoveError::SameRecord => "club.recordSame",
+            MoveError::BadRecord => "club.recordTerms",
             MoveError::NoPromise => "promise.gone",
             MoveError::HeldPromise => "promise.held",
             MoveError::PromiseDay { .. } => "promise.day",
@@ -1812,6 +1824,18 @@ pub struct Paid {
 }
 
 impl Session {
+    /// What puts `amount` into the balance of `club`: refused where the game keeps no full finances for the club, and
+    /// where the balance would not hold it. Nothing is written: [`Session::repay_fee`] pays it.
+    pub fn plan_payment(&self, club: &Target, amount: i64) -> Result<Paid, EditError> {
+        let field = self.field(Entity::Club, "finance.balance")?;
+        let value = self.read_field(club, &field)? + amount;
+        if !field.takes(value) {
+            let (min, max) = (field.min, field.max);
+            return Err(EditError::OutOfRange { field: field.key, value, min, max });
+        }
+        Ok(Paid { target: *club, field, change: amount })
+    }
+
     /// Works out what paying `fee` does to the money of `buyer` and `seller`. Nothing is written.
     pub fn plan_fee(&self, buyer: &ClubSummary, seller: &ClubSummary, fee: i64) -> Result<FeePlan, EditError> {
         if !(0..=MAX_FEE).contains(&fee) {
@@ -1892,7 +1916,7 @@ impl Session {
         Ok(())
     }
 
-    /// Pays a fee taken back again, after an undo that could not finish.
+    /// Pays a fee taken back again, after an undo that could not finish, or what [`Session::plan_payment`] worked out.
     pub fn repay_fee(&self, paid: &[Paid]) -> Result<(), EditError> {
         for step in paid {
             self.shift_by(step, step.change)?;

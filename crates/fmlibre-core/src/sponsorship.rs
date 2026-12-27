@@ -1,4 +1,4 @@
-//! A club's sponsorship deals, as its Sponsorship screen lists them (#114). Read only.
+//! A club's sponsorship deals, as its Sponsorship screen lists them (#114).
 //!
 //! A club points (`[sponsorship] club_list`) at a `(begin, end, capacity)` record whose list holds one pointer per
 //! deal, and each pointer leads to an entry of 24 bytes: the start and end dates, the total value and the amount per
@@ -9,19 +9,26 @@
 //! The kinds' names are the ones the game's screen shows, in English, as the reports in #114 matched them by amount and
 //! date. Kinds 6 and 17 are in the entries of clubs without being on the screen, and 2 was seen without a name: they
 //! are left unnamed rather than guessed.
+//!
+//! A deal is changed where it is, and one can be added or ended (see `club_records.rs`). The game pays a deal once, at
+//! the start of each season, and its screen shows a change from the next day on. Of 15,244 deals of a save 13,227, all
+//! of small clubs, keep no amount per season but only the whole; of the rest nearly all have a whole that is as many
+//! times the amount as the deal has years, and that is what the editor writes.
 
 use std::fmt;
 
 use fmlibre_mem::is_user_pointer;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::club_records::{ClubList, ClubRecordSet, Held, date_bytes, date_in, put};
 use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::profile::SponsorshipLayout;
 use crate::session::Session;
+use crate::transfer::MoveError;
 
 /// The most deals a club is taken to hold: a club had up to 14 on the saves seen.
-const MOST_DEALS: u64 = 64;
+pub(crate) const MOST_DEALS: u64 = 64;
 
 /// The name the game's Sponsorship screen gives a kind, or none where it shows none.
 pub fn kind_name(kind: u8) -> Option<&'static str> {
@@ -50,10 +57,22 @@ pub fn kind_name(kind: u8) -> Option<&'static str> {
 /// The kind of a kit manufacturer's deal, whose percentage the game words as a rise on promotion.
 const KIT_MANUFACTURER: u8 = 22;
 
+/// The kinds a new deal can be of, in the order the window offers them: those with a name of their own.
+pub const NEW_DEALS: [u8; 15] = [1, 22, 8, 9, 19, 11, 12, 13, 3, 15, 14, 7, 16, 5, 4];
+
+/// The most a deal can pay each season, and in all, in pounds.
+pub const MOST_PER_SEASON: u32 = 500_000_000;
+const MOST_IN_ALL: u64 = 2_000_000_000;
+
+/// What the entries of most deals hold after their kind, for a club that has none to take it from.
+const AFTER_KIND: [u8; 3] = [1, 0, 0];
+
 /// One deal a club holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sponsorship {
+    /// Where the game has it, by which it is changed.
+    pub id: u64,
     pub kind: u8,
     /// As the game's screen names the kind; none for a kind it has no name for here.
     pub name: Option<&'static str>,
@@ -74,6 +93,26 @@ pub struct Sponsorship {
     /// Whether the deal ended before the game's date, which the game's screen leaves out. None where the date is not
     /// known.
     pub ended: Option<bool>,
+}
+
+impl Sponsorship {
+    /// Pounds each season: what the deal says, or its share of the whole for one that does not say.
+    pub fn season_amount(&self) -> u32 {
+        match (self.per_season, self.years) {
+            (0, Some(years)) => self.total / years.max(1),
+            (amount, _) => amount,
+        }
+    }
+}
+
+/// What a deal is to be. The days are numbers like 20290630.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DealTerms {
+    pub kind: u8,
+    pub per_season: u32,
+    pub start: i64,
+    pub end: i64,
 }
 
 /// Why the app shows no sponsorship deals on this build of the game.
@@ -123,6 +162,7 @@ pub(crate) fn read_entry(bytes: &[u8], s: &SponsorshipLayout, today: Option<FmDa
         return None;
     }
     Some(Sponsorship {
+        id: 0,
         kind,
         name: kind_name(kind),
         start,
@@ -137,7 +177,93 @@ pub(crate) fn read_entry(bytes: &[u8], s: &SponsorshipLayout, today: Option<FmDa
     })
 }
 
+/// Whether an entry that does not read as a deal is one the game's database has with its days the wrong way round, over
+/// long ago: 82 of the 15,244 of a save, at 57 clubs. The game's screen leaves out what has ended, and so does the app
+/// with these.
+fn is_long_over(bytes: &[u8], s: &SponsorshipLayout, today: Option<FmDate>) -> bool {
+    let date = |at: u64| date_in(bytes, at as usize);
+    let days = today.zip(date(s.start)).zip(date(s.end));
+    bytes[s.kind as usize] != 0 && days.is_some_and(|((today, start), end)| end < start && end < today)
+}
+
+/// The entry `terms` ask for: `held` turned into it, or a new one of a club of `reputation`, made with what `like`, another
+/// deal of the club's, holds after its kind.
+fn deal_bytes(
+    held: Option<&Held>,
+    terms: &DealTerms,
+    s: &SponsorshipLayout,
+    reputation: u16,
+    like: Option<&Held>,
+) -> Result<Vec<u8>, MoveError> {
+    let day = |number: i64| FmDate::from_number(number).ok_or(MoveError::BadRecord);
+    let (start, end) = (day(terms.start)?, day(terms.end)?);
+    let years = years_between(start, end).filter(|_| start < end).ok_or(MoveError::BadRecord)?;
+    let was = match held {
+        Some(held) => Some(read_entry(&held.bytes, s, None).ok_or(MoveError::GoneRecord)?),
+        None => None,
+    };
+    let kind_known = was.as_ref().is_some_and(|was| was.kind == terms.kind) || NEW_DEALS.contains(&terms.kind);
+    let whole = u64::from(terms.per_season) * u64::from(years);
+    if !kind_known || terms.per_season > MOST_PER_SEASON || whole > MOST_IN_ALL {
+        return Err(MoveError::BadRecord);
+    }
+    let after = s.kind as usize + 1;
+    let mut bytes = held.map_or_else(
+        || {
+            let mut new = vec![0; ClubList::Deals.size()];
+            put(&mut new, s.reputation as usize, reputation.to_le_bytes());
+            put(&mut new, after, like.map_or(AFTER_KIND, |like| like.bytes[after..after + 3].try_into().expect("3")));
+            new
+        },
+        |held| held.bytes.clone(),
+    );
+    for (at, date, held) in [
+        (s.start as usize, start, was.as_ref().and_then(|was| was.start)),
+        (s.end as usize, end, was.as_ref().and_then(|was| was.end)),
+    ] {
+        if held != Some(date) {
+            put(&mut bytes, at, date_bytes(Some(date)));
+        }
+    }
+    bytes[s.kind as usize] = terms.kind;
+    // A deal that keeps no amount per season goes on without one until its amount is changed.
+    let same_amount = was.as_ref().is_some_and(|was| was.season_amount() == terms.per_season);
+    if !same_amount {
+        put(&mut bytes, s.per_season as usize, terms.per_season.to_le_bytes());
+    }
+    if !same_amount || was.as_ref().is_none_or(|was| was.years != Some(years)) {
+        put(&mut bytes, s.total as usize, (whole as u32).to_le_bytes());
+    }
+    Ok(bytes)
+}
+
 impl Session {
+    /// Has the deal `id` of `club` be as `terms` say, or gives the club a new one, or with no terms ends it at once.
+    pub fn set_club_deal(
+        &self,
+        club: &ClubSummary,
+        id: Option<u64>,
+        terms: Option<&DealTerms>,
+    ) -> Result<ClubRecordSet, MoveError> {
+        let s = self.layout.sponsorship.as_ref().ok_or(MoveError::NoPeople)?;
+        // Only what reads as the game's own deals is written to, and only where the deals were matched to its screen.
+        self.checked_sponsorships(club).map_err(|_| MoveError::NoPeople)?;
+        let target = club.target();
+        let held = self.held_records(ClubList::Deals, &target)?;
+        match (id, terms) {
+            (Some(id), Some(terms)) => {
+                let held = held.iter().find(|held| held.at == id).ok_or(MoveError::GoneRecord)?;
+                self.change_record(ClubList::Deals, &target, id, &deal_bytes(Some(held), terms, s, 0, None)?)
+            }
+            (None, Some(terms)) => {
+                let bytes = deal_bytes(None, terms, s, club.reputation.unwrap_or(0), held.last())?;
+                self.add_record(ClubList::Deals, &[target], &bytes)
+            }
+            (Some(id), None) => self.remove_record(ClubList::Deals, &[target], id),
+            (None, None) => Err(MoveError::SameRecord),
+        }
+    }
+
     /// The sponsorship deals the club holds, as the app shows them: on the builds whose profile says the deals were
     /// checked there, and when what is found reads as the game's. See [`Session::sponsorships`].
     pub fn checked_sponsorships(&self, club: &ClubSummary) -> Result<Vec<Sponsorship>, SponsorshipReadError> {
@@ -188,7 +314,8 @@ impl Session {
             }
             let bytes = process.read_bytes(entry, s.end_of_entry() as usize).map_err(memory)?;
             match read_entry(&bytes, s, today) {
-                Some(deal) => deals.push(deal),
+                Some(deal) => deals.push(Sponsorship { id: entry, ..deal }),
+                None if is_long_over(&bytes, s, today) => {}
                 None => return unreadable(),
             }
         }
@@ -285,10 +412,69 @@ mod tests {
     }
 
     #[test]
+    fn a_deal_is_changed_as_the_game_keeps_it() {
+        let s = layout();
+        let entry = entry(date(2026, 7, 1), date(2029, 6, 30), 24_000_000, 8_000_000, 25, 6_800, 1);
+        let held = Held { at: 0x1000, bytes: entry };
+        let terms = DealTerms { kind: 1, per_season: 8_000_000, start: 20260701, end: 20290630 };
+        assert_eq!(deal_bytes(Some(&held), &terms, &s, 0, None).unwrap(), held.bytes);
+        let set = |terms: DealTerms| {
+            let bytes = deal_bytes(Some(&held), &terms, &s, 0, None)?;
+            Ok::<_, MoveError>(read_entry(&bytes, &s, None).expect("a deal"))
+        };
+        let dearer = set(DealTerms { per_season: 10_000_000, ..terms }).unwrap();
+        assert_eq!(
+            (dearer.per_season, dearer.total, dearer.percent, dearer.reputation),
+            (10_000_000, 30_000_000, 25, 6_800)
+        );
+        let longer = set(DealTerms { end: 20310630, ..terms }).unwrap();
+        assert_eq!((longer.per_season, longer.total, longer.years), (8_000_000, 40_000_000, Some(5)));
+        for bad in [
+            DealTerms { end: 20260701, ..terms },
+            DealTerms { end: 20290631, ..terms },
+            DealTerms { kind: 6, ..terms },
+            DealTerms { per_season: 500_000_001, ..terms },
+            DealTerms { per_season: 400_000_000, end: 20350630, ..terms },
+        ] {
+            assert!(matches!(set(bad), Err(MoveError::BadRecord)), "{bad:?}");
+        }
+    }
+
+    /// Small clubs' deals keep their whole alone: it grows with the years, and the amount stays unsaid until it is set.
+    #[test]
+    fn a_deal_without_an_amount_per_season_keeps_to_its_whole() {
+        let s = layout();
+        let held = Held { at: 1, bytes: entry(date(2026, 7, 1), date(2028, 6, 30), 90_000, 0, 0, 3_000, 4) };
+        let terms = DealTerms { kind: 4, per_season: 45_000, start: 20260701, end: 20300630 };
+        let longer = read_entry(&deal_bytes(Some(&held), &terms, &s, 0, None).unwrap(), &s, None).unwrap();
+        assert_eq!((longer.per_season, longer.total, longer.season_amount()), (0, 180_000, 45_000));
+        let set = DealTerms { per_season: 60_000, end: 20280630, ..terms };
+        let set = read_entry(&deal_bytes(Some(&held), &set, &s, 0, None).unwrap(), &s, None).unwrap();
+        assert_eq!((set.per_season, set.total), (60_000, 120_000));
+    }
+
+    #[test]
+    fn a_new_deal_is_made_after_the_club_s_others() {
+        let s = layout();
+        let mut like = entry(date(2026, 7, 1), date(2029, 6, 30), 1, 1, 0, 1, 1);
+        like[21..].copy_from_slice(&[1, 0, 1]);
+        let terms = DealTerms { kind: 19, per_season: 5_000_000, start: 20270728, end: 20300630 };
+        let bytes = deal_bytes(None, &terms, &s, 7_100, Some(&Held { at: 1, bytes: like })).unwrap();
+        let deal = read_entry(&bytes, &s, None).unwrap();
+        assert_eq!((deal.kind, deal.total, deal.reputation, deal.percent), (19, 15_000_000, 7_100, 0));
+        assert_eq!(bytes[21..], [1, 0, 1]);
+        assert_eq!(deal_bytes(None, &terms, &s, 0, None).unwrap()[21..], AFTER_KIND);
+    }
+
+    #[test]
     fn rejects_what_is_not_a_deal() {
         let none = entry(date(2025, 7, 1), date(2028, 6, 30), 1, 1, 0, 0, 0);
         assert_eq!(read_entry(&none, &layout(), None), None);
         let backwards = entry(date(2028, 6, 30), date(2025, 7, 1), 1, 1, 0, 0, 1);
         assert_eq!(read_entry(&backwards, &layout(), None), None);
+        // One like that is only left out once it is over; before, or without a kind, the list is not the game's.
+        let over = |bytes: &[u8], today| is_long_over(bytes, &layout(), today);
+        assert!(over(&backwards, Some(date(2027, 7, 1))) && !over(&backwards, Some(date(2025, 6, 1))));
+        assert!(!over(&backwards, None) && !over(&none, Some(date(2030, 7, 1))));
     }
 }

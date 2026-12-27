@@ -2,13 +2,20 @@ import { useCallback, useContext, useEffect, useId, useRef, useState, type React
 import { EditableValue } from "./EditControls";
 import { freezeMoney, frozenClubs, renameStadium, stadiumName } from "./editing";
 import { converts, inCurrency } from "./currency";
-import { describeError, formatMoney, formatNumber, formatWage } from "./format";
+import { AffiliatesGroup } from "./ClubAffiliates";
+import { DebtsGroup } from "./ClubDebts";
+import { KitsGroup } from "./ClubKits";
+import { useClubRecords, type ReadRecords } from "./clubRecords";
+import { VisionGroup } from "./ClubVision";
+import { isWholeMix, MIX } from "./editDraft";
+import { describeError, formatMoney, formatNumber, formatPercent, formatPrice, formatWage } from "./format";
 import { InfoTip } from "./InfoTip";
 import { useKeptProfile } from "./kept";
 import { LeaguePrizesGroup } from "./LeaguePrizes";
 import { SponsorshipsGroup } from "./Sponsorships";
 import {
   appText,
+  choiceLabel,
   CLUB_FACILITY_LABELS,
   clubProfileText,
   fieldLabel,
@@ -19,6 +26,7 @@ import {
   wagePerPeriod,
   type SupporterMixKey,
 } from "./labels";
+import type { ClubRef } from "./RecordDialog";
 import { scalesWages } from "./wagePeriod";
 import { ClubLogo, PICTURE_SIZE } from "./Picture";
 import { ProfileHistory } from "./ProfileHistory";
@@ -44,6 +52,7 @@ import {
   SHOWN_RIVALRY,
   type Attendance,
   type ClubDetails,
+  type ClubRecords,
   type ClubSummary,
   type FinanceItem,
   type FinancePeriod,
@@ -53,16 +62,29 @@ import {
   type Stadium,
   type StadiumName,
 } from "./types";
-import { EditorContext, useProfileEditing, type LeaveGuard, type ProfileEditing } from "./useProfileEditing";
+import {
+  EditorContext,
+  useEditSession,
+  useProfileEditing,
+  type LeaveGuard,
+  type ProfileEditing,
+} from "./useProfileEditing";
 
 const text = clubProfileText;
 
-/** The tabs of the profile: what the club has, its squad, its staff, its stadium, and what the editor wrote for it. */
-export type ClubTab = "overview" | "squad" | "staff" | "stadium" | "history";
+/**
+ * The tabs of the profile: what the club is, its money, its squad, its staff, its stadium, and what the editor wrote for
+ * it.
+ */
+export type ClubTab = "overview" | "finances" | "squad" | "staff" | "stadium" | "history";
 
-const TABS: readonly ClubTab[] = ["overview", "squad", "staff", "stadium", "history"];
+const TABS: readonly ClubTab[] = ["overview", "finances", "squad", "staff", "stadium", "history"];
 
-const TAB_NAMES: Record<ClubTab, string> = { ...text.tabs, history: profileTabsText.tabs.history };
+const TAB_NAMES: Record<ClubTab, string> = {
+  ...text.tabs,
+  finances: text.finances,
+  history: profileTabsText.tabs.history,
+};
 
 /** The tabs that are out of reach while the club is edited: they write to the game themselves. */
 const LOCKED_WHILE_EDITED: readonly ClubTab[] = ["squad", "staff"];
@@ -70,8 +92,11 @@ const LOCKED_WHILE_EDITED: readonly ClubTab[] = ["squad", "staff"];
 /** The tab the field `field` is edited on; null for one of the head (the reputation), which every tab shows. */
 function clubTabOf(field: string): ClubTab | null {
   const group = field.split(".")[0];
-  if (group === "facilities" || group === "finance") {
+  if (["facilities", "supporters", "supporter_mix", "season_tickets", "social_media"].includes(group)) {
     return "overview";
+  }
+  if (group === "finance") {
+    return "finances";
   }
   if (group === "stadium" || ["attendance", "min_attendance", "max_attendance"].includes(field)) {
     return "stadium";
@@ -124,6 +149,7 @@ export function ClubProfile({ club, version, tab, onTab, onClose }: ClubProfileP
     begin: (field) => askSquad(() => profileEditing.begin(field)),
   };
   const favourite = useKeptProfile("club", club.uid);
+  const records = useClubRecords(club.uid, version);
   const base = useId();
   const details = loaded?.details;
   const info: ClubSummary = details ?? club;
@@ -132,8 +158,8 @@ export function ClubProfile({ club, version, tab, onTab, onClose }: ClubProfileP
     <CopyUid label={profileText.uid} uid={info.uid} />,
   ];
 
-  // The club is edited on the Overview and the Stadium tab, which have its inputs: editing starts on the Overview
-  // unless the Stadium tab is open, and the Squad and Staff tabs are not offered until it is done.
+  // The club is edited on the Overview, the Finances and the Stadium tab, which have its inputs: editing starts on the
+  // Overview unless one of the other two is open, and the Squad and Staff tabs are not offered until it is done.
   const locked = editing.stage !== "view";
   const away = locked && LOCKED_WHILE_EDITED.includes(open);
   useEffect(() => {
@@ -197,11 +223,13 @@ export function ClubProfile({ club, version, tab, onTab, onClose }: ClubProfileP
       onClose={() => askSquad(onClose)}
       editing={editing}
     >
-      {/* The Overview and the Stadium hold the club's inputs, and History reads nothing until it is opened: they stay
-          in the page, hidden while another tab is on show. The Squad and the Staff read their tables when opened. */}
+      {/* The Overview, the Finances and the Stadium hold the club's inputs, and History reads nothing until it is opened:
+          they stay in the page, hidden while another tab is on show. The Squad and the Staff read their tables when
+          opened. */}
       {details && (
         <>
-          <ClubBody details={details} version={version} panel={ids("overview")} />
+          <OverviewTab details={details} records={records} panel={ids("overview")} />
+          <FinancesTab details={details} records={records} version={version} panel={ids("finances")} />
           {shown === "squad" && (
             <SquadTab
               clubUid={club.uid}
@@ -233,32 +261,61 @@ export function ClubProfile({ club, version, tab, onTab, onClose }: ClubProfileP
   );
 }
 
-/**
- * Two columns: what the club has on the left, its money and what its league pays among it, the people around it on
- * the right.
- */
-function ClubBody({ details, version, panel }: { details: ClubDetails; version: number; panel: PanelIds }) {
+interface TabProps {
+  details: ClubDetails;
+  /** What the club keeps in lists of its own; null until they are read. */
+  records: ReadRecords | null;
+  panel: PanelIds;
+}
+
+const refOf = ({ uid, name, women }: ClubDetails): ClubRef => ({ uid, name, women });
+
+/** Two columns: what the club has and what is asked of it, and beside them the people and the clubs around it. */
+function OverviewTab({ details, records, panel }: TabProps) {
+  const club = refOf(details);
+  const { vision, kits, affiliations } = records && "records" in records ? records.records : NO_RECORDS;
   return (
-    <div
-      className="profile-split"
-      role="tabpanel"
-      id={panel.id}
-      aria-labelledby={panel.labelledBy}
-      hidden={panel.hidden}
-    >
+    <TabPanel ids={panel} className="profile-split">
       <div className="profile-stack">
         <Facilities facilities={details.facilities} />
-        <FinancesGroup club={details.uid} finances={details.finances} version={version} />
-        <IncomeAndSpend periods={details.financePeriods} />
-        <SponsorshipsGroup club={details.uid} version={version} />
-        {details.leagueUid !== null && <LeaguePrizesGroup club={details.uid} version={version} />}
+        {vision && <VisionGroup club={club} vision={vision} />}
+        {affiliations && <AffiliatesGroup club={club} affiliations={affiliations} />}
       </div>
       <div className="profile-stack">
         <Supporters traits={details.supporterTraits} mix={details.supporterMix} />
         <ClubInfo details={details} />
+        {kits && <KitsGroup club={club} kits={kits} />}
         <Rivals rivals={details.rivals} />
       </div>
-    </div>
+    </TabPanel>
+  );
+}
+
+/** What stands for the lists of a club that are not read, or not yet. */
+const NO_RECORDS: ClubRecords = { debts: null, affiliations: null, vision: null, kits: null };
+
+/** Two columns: the club's money, what it is paid and what it owes, and beside them where its money went. */
+function FinancesTab({ details, records, version, panel }: TabProps & { version: number }) {
+  const club = refOf(details);
+  return (
+    <TabPanel ids={panel} className="profile-split">
+      <div className="profile-stack">
+        <FinancesGroup club={details.uid} finances={details.finances} version={version} />
+        <SponsorshipsGroup club={club} version={version} />
+        {records && "error" in records && (
+          <p className="note error" role="alert">
+            {records.error}
+          </p>
+        )}
+        {records && "records" in records && records.records.debts && (
+          <DebtsGroup club={club} debts={records.records.debts} hasBalance={details.finances !== null} />
+        )}
+      </div>
+      <div className="profile-stack">
+        <IncomeAndSpend periods={details.financePeriods} />
+        {details.leagueUid !== null && <LeaguePrizesGroup club={details.uid} version={version} />}
+      </div>
+    </TabPanel>
   );
 }
 
@@ -291,7 +348,7 @@ function Facilities({ facilities }: { facilities: Record<string, number> }) {
 }
 
 function Supporters({ traits, mix }: { traits: Record<string, number>; mix: Record<string, number> }) {
-  const traitRows = ratingRows(SUPPORTER_TRAIT_LABELS, traits);
+  const traitRows = ratingRows(SUPPORTER_TRAIT_LABELS, traits, "supporters");
   const segments = mixSegments(mix);
   if (traitRows.length === 0 && segments.length === 0) {
     return null;
@@ -325,7 +382,8 @@ function mixSegments(mix: Record<string, number>): MixSegment[] {
 
 /**
  * The supporter mix as one stacked bar, split by percent, with a legend that has every share as
- * text. Each kind keeps its colour (see `.mix-*` in App.css), whatever the others are.
+ * text, an input while the club is edited. Each kind keeps its colour (see `.mix-*` in App.css), whatever the others
+ * are.
  */
 function SupporterMix({ segments }: { segments: MixSegment[] }) {
   return (
@@ -349,21 +407,40 @@ function SupporterMix({ segments }: { segments: MixSegment[] }) {
           <li key={key} className={`mix-${key}`}>
             <span className="swatch" />
             {label}
-            <span className="range">{text.percent(value)}</span>
+            <span className="range">
+              <EditableValue field={MIX + key}>{text.percent(value)}</EditableValue>
+            </span>
           </li>
         ))}
       </ul>
+      <MixTotal keys={segments.map(({ key }) => key)} />
     </div>
   );
 }
 
+/** While the shares of the supporters are edited: what they come to, as long as that is not all of them. */
+function MixTotal({ keys }: { keys: readonly SupporterMixKey[] }) {
+  const session = useEditSession();
+  const inputs = keys.map((key) => session?.input(MIX + key));
+  if (inputs.every((input) => !input || input.status === "same")) {
+    return null;
+  }
+  const total = inputs.reduce((sum, input) => sum + (Number(input?.text) || 0), 0);
+  return isWholeMix(total) ? null : (
+    <p className="note error" role="status">
+      {text.mixTotal(text.percent(total))}
+    </p>
+  );
+}
+
 /**
- * The club's money; the four amounts the editor can change are inputs while the club is edited, and the money can be
- * frozen. Under it, the sell-on clauses that concern the club, where there are any.
+ * The club's money, inputs while the club is edited: what it has, what its board has settled for this season and the
+ * next, and its prices. The money can be frozen. Under it, the sell-on clauses that concern the club, where there are
+ * any.
  */
 function FinancesGroup({ club, finances, version }: { club: number; finances: Finances | null; version: number }) {
   return (
-    <section className="profile-group">
+    <section className="profile-group club-finances">
       <GroupTitle note={finances ? profileText.wageNote(converts, scalesWages) : null}>{text.finances}</GroupTitle>
       {finances ? (
         <>
@@ -392,8 +469,28 @@ function FinancesGroup({ club, finances, version }: { club: number; finances: Fi
             <Fact label={perWagePeriod(text.totalWageBudget)}>
               <EditableValue field="finance.total_wage_budget">{formatWage(finances.totalWageBudget)}</EditableValue>
             </Fact>
-            <Fact label={text.ticketPrice}>{formatTicketPrice(finances.ticketPrice)}</Fact>
+            <Fact label={text.ticketPrice}>
+              <EditableValue field="finance.ticket_price">{formatPrice(inCurrency(finances.ticketPrice))}</EditableValue>
+            </Fact>
+            {finances.seasonTicketPrice !== undefined && (
+              <Fact label={text.seasonTicketPrice} title={text.seasonTicketPriceTitle}>
+                <EditableValue field="finance.season_ticket_price">
+                  {formatPercent(finances.seasonTicketPrice, { maximumFractionDigits: 0 })}
+                </EditableValue>
+              </Fact>
+            )}
+            {finances.transferRevenue !== undefined && (
+              <Fact label={text.transferRevenue} title={text.transferRevenueTitle}>
+                <EditableValue field="finance.transfer_revenue">{formatPercent(finances.transferRevenue)}</EditableValue>
+              </Fact>
+            )}
+            {finances.backing !== undefined && (
+              <Fact label={text.backing} title={text.backingTitle}>
+                <EditableValue field="finance.backing">{choiceLabel("finance.backing", finances.backing)}</EditableValue>
+              </Fact>
+            )}
           </dl>
+          <NextSeason finances={finances} />
           <FreezeMoney club={club} />
         </>
       ) : (
@@ -401,6 +498,32 @@ function FinancesGroup({ club, finances, version }: { club: number; finances: Fi
       )}
       <SellOnClauses club={club} version={version} />
     </section>
+  );
+}
+
+/** What the board has settled for next season; nothing where the editor does not read it. */
+function NextSeason({ finances }: { finances: Finances }) {
+  const { nextTransferBudget, nextTransferAdded = 0, nextWageBudget } = finances;
+  if (nextTransferBudget === undefined) {
+    return null;
+  }
+  return (
+    <>
+      <h4>{text.nextSeason}</h4>
+      <dl className="stats">
+        <Fact
+          label={text.transferBudget}
+          title={nextTransferAdded < 0 ? text.spentAlready(formatMoney(-nextTransferAdded)) : undefined}
+        >
+          <EditableValue field="finance.next_transfer_budget">{formatMoney(nextTransferBudget)}</EditableValue>
+        </Fact>
+        <Fact label={perWagePeriod(text.totalWageBudget)} title={text.nextWageBudgetTitle}>
+          <EditableValue field="finance.next_wage_budget">
+            {nextWageBudget == null ? profileText.notSet : formatWage(nextWageBudget)}
+          </EditableValue>
+        </Fact>
+      </dl>
+    </>
   );
 }
 
@@ -700,21 +823,18 @@ function perWagePeriod(label: string): ReactNode {
   );
 }
 
-/** A ticket price: a whole amount as it is, anything else with two decimals ("£41.80"). */
-function formatTicketPrice(price: number): string {
-  return Number.isInteger(inCurrency(price))
-    ? formatMoney(price)
-    : formatMoney(price, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
 function ClubInfo({ details }: { details: ClubDetails }) {
   const count = (value: number | null) => (value === null ? profileText.none : formatNumber(value));
   return (
     <section className="profile-group">
       <h3>{text.info}</h3>
       <dl className="stats">
-        <Fact label={text.seasonTickets}>{count(details.seasonTickets)}</Fact>
-        <Fact label={text.socialMedia}>{count(details.socialMedia)}</Fact>
+        <Fact label={text.seasonTickets}>
+          <EditableValue field="season_tickets">{count(details.seasonTickets)}</EditableValue>
+        </Fact>
+        <Fact label={text.socialMedia}>
+          <EditableValue field="social_media">{count(details.socialMedia)}</EditableValue>
+        </Fact>
       </dl>
     </section>
   );

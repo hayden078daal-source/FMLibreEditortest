@@ -136,11 +136,12 @@ export async function run({ app, report, probe }) {
     report.check("Normal takes the paces away", Object.keys(await second.must("development_speeds", { uids: [player.uid, other.uid] })).length === 0);
   } finally {
     await second?.invoke("set_development_speed", { uids: [player.uid, other.uid], speed: 0 }).catch(() => {});
+    // Their abilities back as they were. The second copy writes them: in the first one's log, the run's clean-up would
+    // undo that and leave him as high as the line had lifted him.
+    await second?.invoke("apply_edits", { entity: "player", uid: player.uid, edits: [{ field, value: original }] }).catch(() => {});
+    await second?.invoke("apply_edits", { entity: "player", uid: other.uid, edits: [{ field, value: otherOriginal }] }).catch(() => {});
     second?.close();
     await sleep(1000);
-    // Their abilities back as they were, written as an edit; the run's clean-up takes care of the log.
-    await app.invoke("apply_edits", { entity: "player", uid: player.uid, edits: [{ field, value: original }] }).catch(() => {});
-    await app.invoke("apply_edits", { entity: "player", uid: other.uid, edits: [{ field, value: otherOriginal }] }).catch(() => {});
     report.check("current abilities written back", read(player.uid) === original && read(other.uid) === otherOriginal,
       `${read(player.uid)} / ${read(other.uid)}`);
   }
