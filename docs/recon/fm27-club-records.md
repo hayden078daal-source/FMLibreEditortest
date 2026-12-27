@@ -155,8 +155,11 @@ Over the save's 23,606 clubs the probe read 11,316 affiliated clubs of 6,106, 30
 affiliation held 8,637, the same as the clubs' own lists between them.
 
 `tools/smoke`'s `clublists` with `--writes`, run through a local test hook, added, changed and took away a debt, a deal,
-an affiliate, an objective and a kit's colours, read back by the probe and undone each time. What the game's pages make
-of them was not looked at on the Mac.
+an affiliate, an objective and a kit's colours, read back by the probe and undone each time.
+
+Changed at Arsenal and left so, the game's pages showed them the next day: the debt and the deal under Finances, Göztepe
+among the affiliates with its fee and what comes with it, "Play defensively solid football" as "Required", and the new
+colours of the home shirt. A save and a load kept them.
 
 ## Not done
 
