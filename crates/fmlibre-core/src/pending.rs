@@ -14,7 +14,7 @@
 
 use fmlibre_mem::is_user_pointer;
 
-use crate::arranged::{AGREED, LOAN_OFFER, OPTIONAL_FUTURE_FEE, OfferClasses, WAITING};
+use crate::arranged::{AGREED, BOUGHT_FOR, LOAN_OFFER, OPTIONAL_FUTURE_FEE, OfferClasses, WAITING};
 use crate::competitions::CompetitionRows;
 use crate::date::FmDate;
 use crate::edit::Kind;
@@ -22,10 +22,17 @@ use crate::payment::{TransferClauses, check_clauses, clauses_fit};
 use crate::players::PlayerSummary;
 use crate::profile::TransfersLayout;
 use crate::session::Session;
+use crate::signing::default_expiry;
 use crate::transfer::{MAX_FEE, MoveError, MoveTerms, Patch, Patches, PointerList, removal_patches};
 
 /// An offer's kind for a free move at the end of a contract.
 const FREE_OFFER: u8 = 8;
+
+/// The last day of the contract he signs when a loan with a mandatory fee ends on `until`, which has `ends`: that, or a
+/// later one where he would hardly play under it, as when the loan is arranged.
+fn bought_until(until: FmDate, ends: i64) -> i64 {
+    if ends < until.plus_days(BOUGHT_FOR).to_number() { default_expiry(until) } else { ends }
+}
 
 /// What a move agreed for a later day is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,14 +162,9 @@ impl Session {
             |bytes: &[u8], at: u64| u32::from_le_bytes(bytes[at as usize..at as usize + 4].try_into().expect("4"));
         let (person, number) = (word(&held, t.due_person), half(&held, t.due_number));
         let day = Kind::Date.decode(&held[t.due_day as usize..t.due_day as usize + 4]);
-        let Some(&offer) = offers.get(number as usize).filter(|&&offer| offer != 0) else {
-            return Ok(None);
-        };
-        let bytes = process.read_bytes(offer, t.offer_size as usize)?;
-        let agreed = bytes[t.offer_state as usize] == AGREED
-            && word(&bytes, t.offer_person) == person
-            && half(&bytes, t.offer_number) == number;
-        let (Some(day), true) = (FmDate::from_number(day), agreed) else {
+        let (Some(day), Some((offer, bytes))) =
+            (FmDate::from_number(day), self.agreed_offer(t, offers, person, number)?)
+        else {
             return Ok(None);
         };
         let object = person.wrapping_sub(layout.player.identity());
@@ -229,11 +231,42 @@ impl Session {
         entries.map_or_else(|| Ok(Vec::new()), |entries| entries.elements(&self.process))
     }
 
-    /// Whether the game is to move `player` on a later day: a move of its own, or one the editor arranged.
+    /// The offer `number` of the manager's `offers` with its bytes, while it is for the player whose person block is
+    /// `person` and still agreed.
+    fn agreed_offer(
+        &self,
+        t: &TransfersLayout,
+        offers: &[u64],
+        person: u64,
+        number: u32,
+    ) -> Result<Option<(u64, Vec<u8>)>, MoveError> {
+        let Some(&offer) = offers.get(number as usize).filter(|&&offer| offer != 0) else {
+            return Ok(None);
+        };
+        let bytes = self.process.read_bytes(offer, t.offer_size as usize)?;
+        let holds = |at: u64, value: &[u8]| bytes[at as usize..].starts_with(value);
+        let agreed = holds(t.offer_state, &[AGREED])
+            && holds(t.offer_person, &person.to_le_bytes())
+            && holds(t.offer_number, &number.to_le_bytes());
+        Ok(agreed.then_some((offer, bytes)))
+    }
+
+    /// Whether the game is to move `player` on a later day, by a move of its own or one the editor arranged: one of
+    /// those `pending_moves` lists.
     pub fn has_move_due(&self, player: &PlayerSummary) -> Result<bool, MoveError> {
         let t = self.layout.transfers.as_ref().ok_or(MoveError::NoTransfers)?;
-        let p = &self.layout.player;
-        self.move_is_due(t, self.transfer_manager(t)?, player.address + p.at(p.identity(), player.shift))
+        let (process, p) = (&self.process, &self.layout.player);
+        let person = player.address + p.at(p.identity(), player.shift);
+        let manager = self.transfer_manager(t)?;
+        let due = PointerList::read_or_empty(process, manager + t.due)?.ok_or(MoveError::NoTransfers)?;
+        let his = |at: &u64| process.read_u64(at + t.due_person).ok() == Some(person);
+        for at in due.elements(process)?.into_iter().filter(his) {
+            let offers = self.manager_list(manager + t.offers)?.elements(process)?;
+            if self.agreed_offer(t, &offers, person, process.read_u32(at + t.due_number)?)?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// The contracts the player `object` is to have once the offer `number` is carried out, the first to begin first,
@@ -342,19 +375,22 @@ impl Session {
                 let ends = self.bound_loan_end(club, after.day, latest);
                 expires = change.expires.or(Some(ends));
                 (earliest, latest) = (ends.max(earliest), ends.min(latest));
-                let last_day = |at: u64| old(at + c.expires).map(|held| Kind::Date.decode(&held));
-                if let Some(ends) = signs.map(last_day).transpose()?.and_then(FmDate::from_number) {
-                    latest = latest.min(ends.plus_days(-1).to_number());
-                }
             }
-            let Some(until) = expires.filter(|until| (earliest..=latest).contains(until)) else {
+            let within = expires.filter(|until| (earliest..=latest).contains(until));
+            let Some(until) = within.and_then(FmDate::from_number) else {
                 return Err(MoveError::LoanEnd { earliest, latest });
             };
             if let Some(signs) = signs.filter(|_| expires != before.expires) {
-                for at in [signs + c.signed, signs + c.joined] {
-                    let held = old(at)?;
-                    let new = Kind::Date.encode(until, &held);
-                    patches.push(at, held, new);
+                let ends = Kind::Date.decode(&old(signs + c.expires)?);
+                let dates = [
+                    (c.signed, until.to_number()),
+                    (c.joined, until.to_number()),
+                    (c.expires, bought_until(until, ends)),
+                ];
+                for (offset, day) in dates {
+                    let held = old(signs + offset)?;
+                    let new = Kind::Date.encode(day, &held);
+                    patches.push(signs + offset, held, new);
                 }
             }
         } else if change.expires.is_some() || change.day.is_some() {
@@ -484,7 +520,8 @@ impl Session {
 
     /// Has the move `done` called off wait for its day again: the offer and the entry as they were, provided the game
     /// still keeps both as the calling off left them, and the move at the end of the list of those due as it is now.
-    /// Refused while another move is due for him.
+    /// Refused while another move is due for him, and once he has left the club that agreed it, but for a free move at
+    /// the end of his contract with it.
     fn bring_back(&self, done: &PendingChanged) -> Result<(), MoveError> {
         let t = self.transfers_layout()?;
         let (process, before) = (&self.process, &done.before);
@@ -492,6 +529,11 @@ impl Session {
         let person = before.object + self.layout.player.identity();
         if self.move_is_due(t, manager, person)? {
             return Err(MoveError::DealUnderWay);
+        }
+        let club = self.leaves(before.object);
+        let ran_out = club.is_none() && before.kind == PendingKind::EndOfContract;
+        if club != before.from_club && !ran_out {
+            return Err(MoveError::LeftClub);
         }
         // The game lets go of a deal called off some time later: what it kept there may be another's by then.
         let offers = self.manager_list(manager + t.offers)?.elements(process)?;
@@ -555,5 +597,19 @@ impl Session {
             return Ok(0);
         }
         Ok(Kind::Date.decode(&self.process.read_bytes(contract + self.layout.contract.expires, 4)?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_contract_signed_after_a_loan_outlasts_it_by_a_season() {
+        let until = |number| FmDate::from_number(number).expect("a day");
+        assert_eq!(bought_until(until(20280629), 20300630), 20300630);
+        // The loan moved on a season: to the day before that contract ends, or past it.
+        assert_eq!(bought_until(until(20290629), 20290630), 20300630);
+        assert_eq!(bought_until(until(20290629), 20280630), 20300630);
     }
 }

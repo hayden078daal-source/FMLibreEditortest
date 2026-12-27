@@ -2733,7 +2733,11 @@ impl Connection {
         let mut report = MassReport { batch, applied: 0, failed: Vec::new() };
         for planned in planned {
             let field = &fields[&planned.field];
-            match self.session.write_field_if(&planned.target, field, planned.old, planned.new) {
+            let new = self.within_limits(entity, planned.uid, field, planned.new);
+            if new == planned.old {
+                continue;
+            }
+            match self.session.write_field_if(&planned.target, field, planned.old, new) {
                 Ok(change) => {
                     self.log_change(change, planned.name, Some(batch));
                     report.applied += 1;
@@ -3684,11 +3688,11 @@ impl Connection {
             Some(Undo::Knowledge(done)) => self.session.undo_nation_knowledge(&done)?,
             Some(Undo::ClubRecord(undo)) => self.undo_club_record(entry.change.uid, &undo)?,
             None => {
+                self.refuse_past_limits(&entry.change)?;
                 let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
-                let change = self.under_limits(&target, &entry.change)?;
                 // A squad number a team-mate has been given since is refused, naming him.
-                self.session.revert(&target, &change).map_err(|err| self.with_names(err.into()))?;
-                self.note_change(&change, change.old);
+                self.session.revert(&target, &entry.change).map_err(|err| self.with_names(err.into()))?;
+                self.note_change(&entry.change, entry.change.old);
             }
         }
         Ok(self.mark_undone(id))
@@ -3705,8 +3709,9 @@ impl Connection {
                  then: change it back by hand.",
             ));
         }
-        let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
-        let change = &self.under_limits(&target, &entry.change)?;
+        let change = &entry.change;
+        self.refuse_past_limits(change)?;
+        let (target, _) = self.target(change.entity, change.uid)?;
         let field = self.session.field(change.entity, &change.field)?;
         let written = self.session.write_field_if(&target, &field, change.new, change.old);
         written.map_err(|err| self.with_names(err.into()))?;
@@ -3752,11 +3757,17 @@ impl Connection {
         let (target, name) = self.target(entity, uid)?;
         let mut report = ApplyReport { applied: Vec::new(), failed: Vec::new() };
         for edit in edits {
-            let written = self
-                .session
-                .field(entity, &edit.field)
-                .and_then(|field| self.session.write_field(&target, &field, edit.value));
+            let written = self.session.field(entity, &edit.field).and_then(|field| {
+                let value = self.within_limits(entity, uid, &field, edit.value);
+                self.session.write_field(&target, &field, value)
+            });
             match written {
+                // Already what limits make of the value asked for.
+                Ok(change) if change.old == change.new && change.new != edit.value => {
+                    let error = Failure::new("freezer.within", "Limits hold this value: it stays as it is.");
+                    let error = error.with("field", &edit.field);
+                    report.failed.push(FailedEdit { field: edit.field, value: edit.value, error });
+                }
                 // Already the value asked for: nothing was written.
                 Ok(change) if change.old == change.new => {}
                 Ok(change) => report.applied.push(self.log_change(change, name.clone(), batch)),
@@ -3799,7 +3810,8 @@ impl Connection {
         self.refuse_after_load()?;
         let (target, name) = self.target(entry.change.entity, entry.change.uid)?;
         let field = self.session.field(entry.change.entity, &entry.change.field)?;
-        let change = self.session.write_field(&target, &field, entry.change.new)?;
+        let value = self.within_limits(entry.change.entity, entry.change.uid, &field, entry.change.new);
+        let change = self.session.write_field(&target, &field, value)?;
         if change.old == change.new {
             return Err(Failure::new("app.redone", "The game holds that value already."));
         }
@@ -5428,6 +5440,7 @@ fn inspect(pid: u32) -> DetectedGame {
 /// the history of the career the game has loaded (see `History`).
 #[tauri::command]
 async fn connect(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     file: State<'_, FrozenFile>,
     folders: State<'_, DataFolders>,
@@ -5458,7 +5471,20 @@ async fn connect(
     let mut info = connection.info();
     info.refrozen = (!refrozen.is_empty()).then_some(refrozen);
     *state.lock()? = Some(connection);
+    find_transfers(app);
     Ok(info)
+}
+
+/// Finds the game's transfer manager beside the connection just made: that takes a pass over the game's memory, which a
+/// player's work permit or a move he waits for would ask of the first question about either.
+fn find_transfers(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let find = |session: &Session, ()| {
+            session.find_transfer_manager();
+            None::<()>
+        };
+        app.state::<AppState>().read_beside(|_| Some(()), find, |_, ()| ());
+    });
 }
 
 /// The connection made before, if the app is still attached, without reading the game
@@ -5516,6 +5542,7 @@ async fn reload(
     let old = state.lock()?.take().ok_or_else(not_connected)?;
     let path = file.0.clone();
     let folders = DataFolders::clone(&folders);
+    let handle = app.clone();
     let (mut connection, refrozen) = tauri::async_runtime::spawn_blocking(move || -> Result<_, Failure> {
         // A read that goes on beside the connection is over first: it keeps nothing, as its connection is gone, and
         // the session is this reload's alone.
@@ -5568,6 +5595,7 @@ async fn reload(
         refrozen,
     };
     *state.lock()? = Some(connection);
+    find_transfers(handle);
     Ok(info)
 }
 

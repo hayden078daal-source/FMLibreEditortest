@@ -236,14 +236,14 @@ impl Session {
             (None, None) => return Err(MoveError::SameRelation),
             (Some((index, _)), None) => self.entry_removed(&list, *index),
             (None, Some(entry)) => self.entry_added(&list, entry)?,
-            (Some((index, was)), Some(entry)) => {
-                if after.as_ref().is_some_and(|new| (new.strength, new.reason) == (was.strength, was.reason)) {
-                    return Err(MoveError::SameRelation);
-                }
+            (Some((index, _)), Some(entry)) => {
                 let from = r.count as usize;
                 let mut patches = Patches::default();
                 let address = list.begin() + *index as u64 * r.size + r.count;
                 patches.push(address, &list.entries[*index][from..], &entry[from..]);
+                if patches.0.is_empty() {
+                    return Err(MoveError::SameRelation);
+                }
                 ListChange::of(patches)
             }
         };
@@ -478,6 +478,12 @@ mod tests {
         world.undo(&done).expect("put back");
         assert_eq!(world.entry(0), game_s);
         assert!(matches!(world.undo(&done), Err(MoveError::SameRelation)));
+
+        // As strong as it was, but for good: that goes back too.
+        let done = world.set(BondKind::Person, world.other(), Some((40, 5))).expect("a change");
+        assert_eq!(world.entry(0)[13], LASTING);
+        world.undo(&done).expect("put back");
+        assert_eq!(world.entry(0), game_s);
 
         let done = world.set(BondKind::Person, world.other(), None).expect("taken away");
         assert_eq!(world.bonds(), []);

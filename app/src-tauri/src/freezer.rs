@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-use fmlibre_core::{Change, EditError, Entity, Field, FmDate, Scale, Target, lower_is_better};
+use fmlibre_core::{Change, EditError, Entity, Field, FmDate, Planned, Scale, lower_is_better};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -470,29 +470,52 @@ impl Connection {
         }
     }
 
-    /// `change`, as an undo of it finds it while limits hold its field: what they made of the value it wrote is what the
-    /// game holds now. Refused where they would take back the value it had before.
-    pub(crate) fn under_limits(&self, target: &Target, change: &Change) -> Result<Change, Failure> {
-        let people = match change.entity {
-            Entity::Player if !self.frozen.boosted(change.uid) => &self.frozen.player_rules,
+    /// The rule whose limits hold the field `key` of the person `uid` now; none while a boost holds his attributes (see
+    /// `hold_rules`).
+    fn limits_on(&self, entity: Entity, uid: u32, key: &str) -> Option<&Rule> {
+        let people = match entity {
+            Entity::Player if !self.frozen.boosted(uid) => &self.frozen.player_rules,
             Entity::Staff => &self.frozen.staff_rules,
-            _ => return Ok(change.clone()),
+            _ => return None,
         };
-        let rule = people.get(&change.uid).and_then(|rules| rules.get(&change.field));
-        let limits = |rule: &&Rule| matches!(rule.hold, Hold::Limits { .. }) && rule.lasts(self.today());
-        let Some(rule) = rule.filter(limits) else {
-            return Ok(change.clone());
+        let rule = people.get(&uid)?.get(key)?;
+        (matches!(rule.hold, Hold::Limits { .. }) && rule.lasts(self.today())).then_some(rule)
+    }
+
+    /// `value`, which the user asks for in the field `field` of the person `uid`, within the limits that hold it.
+    pub(crate) fn within_limits(&self, entity: Entity, uid: u32, field: &Field, value: i64) -> i64 {
+        match self.limits_on(entity, uid, &field.key).map(|rule| rule.look(&field.key, field.scale, value)) {
+            Some(Look::Back(limit)) => limit,
+            _ => value,
+        }
+    }
+
+    /// Has each change of `planned` keep within the limits that hold its value, so that a preview shows what is written.
+    /// One they leave nothing of goes; how many people have no change left then.
+    pub(crate) fn plan_within_limits(&self, entity: Entity, planned: &mut Vec<Planned>) -> Result<usize, Failure> {
+        let before: BTreeSet<u32> = planned.iter().map(|change| change.uid).collect();
+        for change in planned.iter_mut() {
+            if self.limits_on(entity, change.uid, &change.field).is_some() {
+                let field = self.session.field(entity, &change.field)?;
+                change.new = self.within_limits(entity, change.uid, &field, change.new);
+            }
+        }
+        planned.retain(|change| change.new != change.old);
+        let left: BTreeSet<u32> = planned.iter().map(|change| change.uid).collect();
+        Ok(before.len() - left.len())
+    }
+
+    /// Refuses to undo `change` while limits hold its field that would take back the value it had before.
+    pub(crate) fn refuse_past_limits(&self, change: &Change) -> Result<(), Failure> {
+        let Some(rule) = self.limits_on(change.entity, change.uid, &change.field) else {
+            return Ok(());
         };
         let field = self.session.field(change.entity, &change.field)?;
-        let look = |value: i64| rule.look(&field.key, field.scale, value);
-        if matches!(look(change.old), Look::Back(_)) {
+        if matches!(rule.look(&field.key, field.scale, change.old), Look::Back(_)) {
             let failure = Failure::new("freezer.held", "Limits hold this value: take them off before undoing this.");
             return Err(failure.with("field", &change.field));
         }
-        match look(change.new) {
-            Look::Back(new) if self.session.read_field(target, &field)? == new => Ok(Change { new, ..change.clone() }),
-            _ => Ok(change.clone()),
-        }
+        Ok(())
     }
 
     fn person_name(&self, entity: Entity, uid: u32) -> String {

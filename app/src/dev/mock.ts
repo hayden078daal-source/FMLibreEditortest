@@ -1,8 +1,8 @@
 // Stand-ins for the Rust commands so the UI can be developed in a plain browser
 // (`npm run dev`) without the game or Tauri. Every player here is made up.
 
-import { dateFromNumber, numberFromDate, plusYears, youthStaffJob } from "../editing";
-import { GOALKEEPING, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
+import { dateFromNumber, numberFromDate, plusYears, shownValue, storedValue, youthStaffJob } from "../editing";
+import { GOALKEEPING, isGoalkeeper, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
 import { fold } from "../format";
 import {
   changeBond,
@@ -2027,7 +2027,7 @@ function keepTemplate(template: Template, insteadOf?: string): Template[] {
   return [...templateList];
 }
 
-/** `save_template`: the values of the changes `ids`, the newest value of a field kept, under `name`, which it replaces. */
+/** `save_template`: the values of the changes `ids`, the newest value of a field kept, under `name`, a new one. */
 function saveTemplate(name: string, ids: readonly number[]): Template[] {
   const trimmed = templateName(name);
   // A change of a mass edit holds a value as one made on its own does.
@@ -2051,8 +2051,7 @@ function saveTemplate(name: string, ids: readonly number[]): Template[] {
     const factor = scale === "attribute" ? 5 : scale === "percent" ? 100 : 1;
     return value % factor === 0 ? { field, set: value / factor } : { field, stored: value };
   });
-  const kept = templateList.find((t) => sameName(t.name, trimmed));
-  return keepTemplate({ name: trimmed, entity, steps }, kept?.name);
+  return keepTemplate({ name: trimmed, entity, steps });
 }
 
 /** `read_template`: a shared template's text; nothing is kept. */
@@ -2598,10 +2597,14 @@ function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyR
       report.failed.push({ ...edit, error: failure("edit.noRecord", message, { field: field.key }) });
       continue;
     }
-    if (old === edit.value) {
+    const value = withinLimits(entity, uid, field, edit.value);
+    if (old === value) {
+      if (value !== edit.value) {
+        report.failed.push({ ...edit, error: failure("freezer.within", "Limits hold this value.", { field: field.key }) });
+      }
       continue;
     }
-    writeValue(entity, uid, field.key, edit.value);
+    writeValue(entity, uid, field.key, value);
     const logged: LoggedChange = {
       id: changes.length + 1,
       at: Date.now(),
@@ -2610,7 +2613,7 @@ function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyR
       uid,
       field: field.key,
       old,
-      new: edit.value,
+      new: value,
       undoneAt: null,
       earlier: false,
       undoable: true,
@@ -2967,6 +2970,10 @@ function undoChange(id: number): LoggedChange {
       "This change was made before the app last connected, and undoing it needed the game's memory as it was then: change it back by hand.",
     );
   }
+  const held = fieldTable(entry.entity).find((f) => f.key === entry.field);
+  if (held && withinLimits(entry.entity, entry.uid, held, entry.old) !== entry.old) {
+    throw failure("freezer.held", "Limits hold this value: take them off before undoing this.", { field: entry.field });
+  }
   if (entry.earlier) {
     // An earlier change is written back as a new edit would be, but the mock has no memory of the game as it was: it
     // puts the old value back without looking at what the game holds.
@@ -3157,11 +3164,11 @@ function roomMakers(clubUid: number): RoomMaker[] {
 }
 
 /**
- * Refuses moving any of the players `uids` while a transfer arranged for him waits for its day, as the app does: the
- * game makes it from the club he is at.
+ * Refuses moving any of the players `uids` while a move agreed for him waits for its day, the game's own too, as the
+ * app does: the game makes it from the club he is at.
  */
 function refuseWhileArranged(...uids: (number | undefined)[]) {
-  if (agreed().some((row) => row.byEditor && uids.includes(row.uid))) {
+  if (agreed().some((row) => uids.includes(row.uid))) {
     throw failure("arrange.underWay", "the player already has a move agreed, or an offer not yet answered");
   }
 }
@@ -3262,6 +3269,7 @@ function planLoanPermanent(uid: number, terms: MoveTerms, fee?: number): ClubToC
   if (!player) {
     throw notFound("player", uid);
   }
+  refuseWhileArranged(uid);
   const loan = loanOf(player);
   const from = loan && clubs.find((c) => c.uid === loan.parentUid);
   const to = loan && clubs.find((c) => c.uid === loan.clubUid);
@@ -3398,7 +3406,7 @@ function planArranged(uid: number, clubUid: number, deal: TransferRequest): Arra
   if (player.clubUid === null) {
     throw failure("move.freeAgent", "the player is a free agent, with no club to leave or swap");
   }
-  refuseWhileAgreed(uid);
+  refuseWhileArranged(uid);
   const moved = planMove(uid, clubUid, terms, fee);
   const moveDay = agreedDay(day);
   const back = clauses.buyBack;
@@ -3491,12 +3499,6 @@ function agreed(): PendingRow[] {
 const pendingMoves = (): PendingRow[] =>
   structuredClone([...agreed()].sort((a, b) => a.day - b.day || a.name.localeCompare(b.name)));
 
-function refuseWhileAgreed(uid: number): void {
-  if (agreed().some((row) => row.uid === uid)) {
-    throw failure("arrange.underWay", "a move is already agreed for him", {});
-  }
-}
-
 const agreedMove = (uid: number, number: number): PendingRow => {
   const row = agreed().find((move) => move.uid === uid && move.number === number);
   if (!row) {
@@ -3507,7 +3509,7 @@ const agreedMove = (uid: number, number: number): PendingRow => {
 
 /** Adds a move the editor arranged; an undo of the change `id` takes it out again. */
 function agree(id: number, row: Omit<PendingRow, "number" | "name" | "byEditor" | "ofHumanClub">): number {
-  const before = agreed().slice();
+  agreed();
   const number = nextOffer++;
   const human = [row.from?.uid, row.to?.uid].some((club) => club !== undefined && humanClubs.has(club));
   agreedMoves!.push({
@@ -3517,12 +3519,12 @@ function agree(id: number, row: Omit<PendingRow, "number" | "name" | "byEditor" 
     byEditor: true,
     ofHumanClub: human,
   });
-  agreedUndo.set(id, before);
+  agreedUndo.set(id, { number, before: null });
   return number;
 }
 
-/** What the moves agreed were before a change, by its id. */
-const agreedUndo = new Map<number, PendingRow[]>();
+/** The move agreed a change is of, and as it was before; null for one it arranged. By the change's id. */
+const agreedUndo = new Map<number, { number: number; before: PendingRow | null }>();
 
 /** Logs a change or a cancelling of a move agreed. */
 function logRevised(before: PendingRow, after: PendingRow | null): LoggedChange {
@@ -3569,25 +3571,23 @@ function logRevised(before: PendingRow, after: PendingRow | null): LoggedChange 
 function changePendingMove(uid: number, number: number, change: PendingChange): LoggedChange {
   const before = agreedMove(uid, number);
   agreedDay(change.day);
-  const kept = agreed().slice();
   const after: PendingRow = {
     ...before,
     ...change,
     clauses: change.clauses ? namedClauses(change.clauses) : before.clauses,
   };
-  agreedMoves = kept.map((row) => (row === before ? after : row));
+  agreedMoves = agreed().map((row) => (row === before ? after : row));
   const logged = logRevised(before, after);
-  agreedUndo.set(logged.id, kept);
+  agreedUndo.set(logged.id, { number, before });
   return logged;
 }
 
 /** `call_off_pending_move`. */
 function callOffPendingMove(uid: number, number: number): LoggedChange {
   const before = agreedMove(uid, number);
-  const kept = agreed().slice();
-  agreedMoves = kept.filter((row) => row !== before);
+  agreedMoves = agreed().filter((row) => row !== before);
   const logged = logRevised(before, null);
-  agreedUndo.set(logged.id, kept);
+  agreedUndo.set(logged.id, { number, before });
   return logged;
 }
 
@@ -3608,10 +3608,12 @@ function planMoves(uids: number[], clubUid: number, how: SeveralMoves): MovesPre
           ? Math.floor(((player.value ?? 0) * how.fee.percent) / 100)
           : 0;
     try {
+      if (how.fee.kind === "value" && player.value === null) {
+        throw failure("move.noValue", "the game gives him no value");
+      }
       if (how.arranged) {
         planArranged(uid, clubUid, { fee, day: how.day });
       } else {
-        refuseWhileAgreed(uid);
         planMove(uid, clubUid, {}, fee);
       }
       return { uid, name: player.name, from, fee };
@@ -3741,7 +3743,7 @@ function planLoan(uid: number, clubUid: number, loan: LoanRequest): LoanPreview 
     }
   }
   const own = currentValues("player", uid);
-  refuseWhileAgreed(uid);
+  refuseWhileArranged(uid);
   const moveDay = agreedDay(loan.day);
   const earliest = numberFromDate(addDays(dateFromNumber(moveDay)!, 1));
   const latest = own["contract.expires"] ?? 0;
@@ -3934,10 +3936,13 @@ function unmoved(uid: number): void {
  * release logged 0 as his new club: he has none. A move that made room brings the player it released back too.
  */
 function undoMove(entry: LoggedChange): void {
-  const before = agreedUndo.get(entry.id);
-  if (before) {
+  const of = agreedUndo.get(entry.id);
+  if (of) {
     // Of a move agreed for a later day: he never left.
-    agreedMoves = before;
+    agreedMoves = agreed().filter((row) => row.number !== of.number);
+    if (of.before) {
+      agreedMoves.push(of.before);
+    }
     agreedUndo.delete(entry.id);
     moveUndo.delete(entry.id);
     return;
@@ -4229,6 +4234,17 @@ function shownNow(entity: "player" | "staff", uid: number, field: string): numbe
   return field === "current_ability" ? read.currentAbility : read.potentialAbility;
 }
 
+/** `stored` within the limits that hold the field of a player or a member of staff; as it is where none do. */
+function withinLimits(entity: EditEntity, uid: number, field: EditField, stored: number): number {
+  const rule = entity === "player" || entity === "staff" ? valueRules[entity].get(uid)?.get(field.key) : undefined;
+  if (rule?.kind !== "limits" || rule.ended) {
+    return stored;
+  }
+  const shown = shownValue(field, stored);
+  const limit = Math.min(Math.max(shown, rule.least ?? shown), rule.most ?? Infinity);
+  return limit === shown ? stored : storedValue(field, limit);
+}
+
 /** `set_attribute_rules`: rules given, or taken away with no `hold`; `changed` counts people. */
 function setRules(
   entity: "player" | "staff",
@@ -4267,6 +4283,11 @@ function setRules(
       valueRules[entity].delete(uid);
     }
     changed += touched ? 1 : 0;
+    // A value outside its new limits goes within them at once, as a change of its own.
+    if (hold?.kind === "limits") {
+      const values = currentValues(entity, uid);
+      applyEdits(entity, uid, fields.filter((field) => field in values).map((field) => ({ field, value: values[field] })));
+    }
   }
   return { changed, failed: [] };
 }
@@ -7276,10 +7297,14 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     }
     case "prepare_for_coaching": {
       const uid = Number(args?.uid);
-      const edits = ["manager", "assistant", "coach"].map((job) => ({ field: `job_interest.${job}`, value: 20 }));
+      const player = players.find((p) => p.uid === uid);
+      const keeper = player !== undefined && isGoalkeeper(details(player));
+      const jobs = ["manager", "assistant", "coach", ...(keeper ? ["goalkeeping_coach"] : [])];
+      const edits = jobs.map((job) => ({ field: `job_interest.${job}`, value: 20 }));
       const batch = nextMassId++;
       const report = applyEdits("player", uid, [...edits, { field: "coaching_licence", value: 1 }]);
-      for (const change of changes.slice(-report.applied.length)) {
+      const written = new Set(report.applied.map(({ id }) => id));
+      for (const change of changes.filter(({ id }) => written.has(id))) {
         change.batch = batch;
       }
       const failed = report.failed.map(({ field, error }) => ({ uid, name: profileOf("player", uid).name, field, error }));
