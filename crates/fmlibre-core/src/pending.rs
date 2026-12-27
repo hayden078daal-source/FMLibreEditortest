@@ -14,7 +14,7 @@
 
 use fmlibre_mem::is_user_pointer;
 
-use crate::arranged::{AGREED, BOUGHT_FOR, LOAN_OFFER, OPTIONAL_FUTURE_FEE, OfferClasses, WAITING};
+use crate::arranged::{AGREED, BOUGHT_FOR, OPTIONAL_FUTURE_FEE, OfferClasses, WAITING};
 use crate::competitions::CompetitionRows;
 use crate::date::FmDate;
 use crate::edit::Kind;
@@ -173,7 +173,7 @@ impl Session {
             let club = process.read_u64(team + layout.team.club).ok().filter(|&club| is_user_pointer(club))?;
             process.read_u32(club + layout.club.uid).ok()
         };
-        let is_loan = classes.is_loan(word(&bytes, 0)) || bytes[t.offer_kind as usize] == LOAN_OFFER;
+        let is_loan = classes.offers_loan(word(&bytes, 0), bytes[t.offer_kind as usize]);
         let kind = match bytes[t.offer_kind as usize] {
             _ if is_loan => PendingKind::Loan,
             FREE_OFFER => PendingKind::EndOfContract,
