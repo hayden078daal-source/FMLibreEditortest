@@ -444,8 +444,8 @@ of the B club. That is the shape of a loan, but the club lists the B club's team
   number (the one he wears at the B team). The record of his other contracts points at it, at `+0x08`
   (`[loan.b_team]`; the record is described in [fm27-loans.md](fm27-loans.md)). On Game Pass 0.9.2701.0, on a save of
   18 October 2026 (`fmlibre-probe other-contracts`), all 2,156 such players who were not on loan had one, theirs and
-  with the team they played for, and nothing else in the record. Only the player points at the record, and only the
-  record at the contract.
+  with the team they played for, and nothing else in the record. So did all 1,392 on macOS, Steam build 27314995 (Apple
+  silicon), on 19 July 2027. Only the player points at the record, and only the record at the contract.
 - When the game moves him it nulls the player's pointer to the record, and lets the record and both contracts go
   (pdalu, Manex Rezola, Real Madrid C to Sevilla, macOS, Steam build 27314995, #269).
 - A move now, a swap and a release do the same with the record: the pointer is nulled, or the contract's slot alone if
@@ -472,4 +472,12 @@ Carrasco (2002106578) released from Castilla, and Nacho Cazorla (2002115535, Cas
 contracts; the same after the game was saved and that save loaded, and after another week. The game's own screen had
 Alvarado at Bayern with the number 50 and matches played there.
 
-Not checked: Steam on Windows, a move now on macOS, a loan arranged for a B team's player.
+Moves now, checked on macOS, Steam build 27314995 (Apple silicon), on 19 July 2027: Jorge Cestero (2000223283) from
+R. Madrid B to Arsenal and Pol Fortuny (2000214902) from R. Madrid B to FC Bayern München, for £2,000,000 each, Mario
+Rivas (2000299823) released from R. Madrid B, and Sergio Martínez (2000411997, R. Madrid B) swapped with Pedro Villar
+(2000403065, Barcelona B). A week later the first four were where the moves had left them, still without a record of
+other contracts. R. Madrid had sent Villar down to its C team, and the game had given him a new record with a contract
+with that team at `+0x08`. All five were the same after the game was saved and that save loaded. The game's own screen
+had Cestero at Arsenal.
+
+Not checked: Steam on Windows, an Intel Mac, a loan arranged for a B team's player.

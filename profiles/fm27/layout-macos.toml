@@ -564,9 +564,9 @@ scouting_staff = 0x90
 # its own staff with another job who does that one too (seven managers, three directors).
 director_of_football = 0x148
 nation = 0xE8             # Cardiff City: Wales (they play in England, which 0xD8 names); see layout.toml
-# The teams of other clubs the club runs, its B team's (#254); see layout.toml. Not read on a Mac yet: placed as on
-# Windows, like the rest of the club. An entry is shown only when it is a team in the list of teams of another club, so
-# a list that sits elsewhere here shows no linked team; probe `linked-teams` says what it holds.
+# The teams of other clubs the club runs, its B team's (#254); see layout.toml. Read on Steam build 27314995 (Apple
+# silicon, the Arsenal save of 19 July 2027; probe `linked-teams`): 680 of 23,606 clubs hold one to three, 763 in all,
+# each a team in the list of teams of another club: its senior team (761) or its under-19s (2).
 linked_teams = 0x30
 # The club's relations and the record of its attendance (#294, #297), laid out as on Windows (see layout.toml). Read on
 # Steam build 26797085 (Apple silicon, the Arsenal save of 18 July 2027): Arsenal's rivals Tottenham Hotspur 100,
