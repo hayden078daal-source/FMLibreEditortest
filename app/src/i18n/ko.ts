@@ -282,6 +282,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "고른 변경 사항 중 템플릿에 담을 수 있는 값이 없습니다.",
   "template.mixed": () => "템플릿에는 한 종류의 값만 담을 수 있습니다. 선수, 스태프, 구단 중 하나의 변경 사항만 고르세요.",
   "template.full": () => "템플릿을 더 만들 수 없습니다. 먼저 하나를 삭제하세요.",
+  "template.files": (p) => `템플릿을 읽거나 저장하지 못했습니다: ${p.reason}`,
   "template.taken": (p) => `'${p.name}' 템플릿이 이미 있습니다.`,
   "template.notOne": () => "FMLibreEditor 템플릿이 아닙니다.",
   "template.unknownPart": (p) => `이 버전은 템플릿의 “${p.part}”을(를) 알지 못합니다. 더 새로운 버전의 템플릿일 수 있습니다.`,

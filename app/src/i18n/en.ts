@@ -146,6 +146,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "None of the picked changes is a value a template can hold.",
   "template.mixed": () => "A template holds values of one kind of thing. Pick changes of players, of staff or of clubs only.",
   "template.full": () => "There is no room for another template. Delete one first.",
+  "template.files": (p) => `The templates could not be read or saved: ${p.reason}`,
   "template.taken": (p) => `There is a template called ${p.name} already.`,
   "template.notOne": () => "This is not a template of FMLibreEditor.",
   "template.unknownPart": (p) => `This version does not know “${p.part}” in the template. It may be from a later version.`,

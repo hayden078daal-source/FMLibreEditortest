@@ -772,7 +772,7 @@ function SkippedList({ entity, preview }: { entity: Entity; preview: MassPreview
           <tbody>
             {/* What the editor cannot do in this game at all, whoever it is for. */}
             {preview.left.map((step) => (
-              <tr key={step.step}>
+              <tr key={`${step.step}:${step.code}`}>
                 <td className="name" />
                 <td className="uid" />
                 <td>{fieldLabel(entity, STEP_FIELDS[step.step])}</td>

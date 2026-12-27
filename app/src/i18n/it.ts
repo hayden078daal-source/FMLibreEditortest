@@ -284,6 +284,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Nessuna delle modifiche selezionate è un valore che un modello può contenere.",
   "template.mixed": () => "Un modello contiene valori di un solo tipo. Seleziona solo modifiche di giocatori, di staff o di club.",
   "template.full": () => "Non c'è posto per un altro modello. Eliminane prima uno.",
+  "template.files": (p) => `Impossibile leggere o salvare i modelli: ${p.reason}`,
   "template.taken": (p) => `Esiste già un modello chiamato ${p.name}.`,
   "template.notOne": () => "Questo non è un modello di FMLibreEditor.",
   "template.unknownPart": (p) => `Questa versione non conosce “${p.part}” nel modello. Potrebbe venire da una versione più recente.`,

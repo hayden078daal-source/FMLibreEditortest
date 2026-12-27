@@ -146,6 +146,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Nenhuma das alterações selecionadas é um valor que um modelo possa guardar.",
   "template.mixed": () => "Um modelo guarda valores de um só tipo. Selecione só alterações de jogadores, de funcionários ou de clubes.",
   "template.full": () => "Não há espaço para outro modelo. Apague um primeiro.",
+  "template.files": (p) => `Não foi possível ler ou guardar os modelos: ${p.reason}`,
   "template.taken": (p) => `Já existe um modelo chamado ${p.name}.`,
   "template.notOne": () => "Isto não é um modelo do FMLibreEditor.",
   "template.unknownPart": (p) => `Esta versão não conhece «${p.part}» no modelo. Pode ser de uma versão mais recente.`,
@@ -154,7 +155,7 @@ const errors: ErrorTexts = {
     `A condição de ${p.field === "age" ? "Idade" : field(p.field)} precisa de um mínimo ou um máximo, o menor primeiro.`,
   "template.tooLong": (p) => `Um modelo leva até ${p.steps} alterações e ${p.conditions} condições.`,
   "template.none": (p) => `Não há nenhum modelo chamado ${p.name}.`,
-  "recipe.outOfDate": () => "Esta pré-visualização está desatualizada. Abre-a de novo.",
+  "recipe.outOfDate": () => "Esta pré-visualização está desatualizada. Abra-a de novo.",
   "freezer.limits": (p) =>
     `Os limites têm de estar por ordem e entre ${p.min} e ${p.max}.`,
   "freezer.until": () => `Esse dia já passou.`,
@@ -4280,7 +4281,7 @@ export const ptPT: Strings = {
 
   templates: {
     title: "Modelos",
-    note: "Os teus próprios conjuntos de alterações, para um ou para muitos.",
+    note: "Os seus próprios conjuntos de alterações, para um ou para muitos.",
     command: "Modelos…",
     edit: "Editar modelos…",
     name: "Nome",

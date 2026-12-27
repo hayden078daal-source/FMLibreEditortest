@@ -1,7 +1,7 @@
 // Stand-ins for the Rust commands so the UI can be developed in a plain browser
 // (`npm run dev`) without the game or Tauri. Every player here is made up.
 
-import { dateFromNumber, numberFromDate, plusYears, youthStaffJob } from "../editing";
+import { dateFromNumber, numberFromDate, plusYears, shownValue, storedValue, youthStaffJob } from "../editing";
 import { GOALKEEPING, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
 import { fold } from "../format";
 import {
@@ -1833,7 +1833,7 @@ function keepTemplate(template: Template, insteadOf?: string): Template[] {
   return [...templateList];
 }
 
-/** `save_template`: the values of the changes `ids`, the newest value of a field kept, under `name`, which it replaces. */
+/** `save_template`: the values of the changes `ids`, the newest value of a field kept, under `name`, a new one. */
 function saveTemplate(name: string, ids: readonly number[]): Template[] {
   const trimmed = templateName(name);
   // A change of a mass edit holds a value as one made on its own does.
@@ -1857,8 +1857,7 @@ function saveTemplate(name: string, ids: readonly number[]): Template[] {
     const factor = scale === "attribute" ? 5 : scale === "percent" ? 100 : 1;
     return value % factor === 0 ? { field, set: value / factor } : { field, stored: value };
   });
-  const kept = templateList.find((t) => sameName(t.name, trimmed));
-  return keepTemplate({ name: trimmed, entity, steps }, kept?.name);
+  return keepTemplate({ name: trimmed, entity, steps });
 }
 
 /** `read_template`: a shared template's text; nothing is kept. */

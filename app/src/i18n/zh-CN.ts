@@ -162,6 +162,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "所选改动中没有可存入模板的值。",
   "template.mixed": () => "一个模板只存一类对象的值。请只选球员、只选职员或只选俱乐部的改动。",
   "template.full": () => "没有空间存放更多模板。请先删除一个。",
+  "template.files": (p) => `无法读取或保存模板：${p.reason}`,
   "template.taken": (p) => `已有名为“${p.name}”的模板。`,
   "template.notOne": () => "这不是 FMLibreEditor 的模板。",
   "template.unknownPart": (p) => `此版本不认识模板中的“${p.part}”。它可能来自更新的版本。`,

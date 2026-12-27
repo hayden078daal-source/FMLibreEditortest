@@ -137,6 +137,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "選んだ変更に、テンプレートに入れられる値はありません。",
   "template.mixed": () => "テンプレートには1種類の値しか入れられません。選手だけ、スタッフだけ、またはクラブだけの変更を選んでください。",
   "template.full": () => "これ以上テンプレートを作れません。先に1つ削除してください。",
+  "template.files": (p) => `テンプレートを読み込めないか、保存できませんでした：${p.reason}`,
   "template.taken": (p) => `「${p.name}」というテンプレートはすでにあります。`,
   "template.notOne": () => "これはFMLibreEditorのテンプレートではありません。",
   "template.unknownPart": (p) => `このバージョンはテンプレート内の「${p.part}」に対応していません。新しいバージョンのものかもしれません。`,

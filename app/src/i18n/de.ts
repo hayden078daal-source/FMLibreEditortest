@@ -293,6 +293,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Keine der ausgewählten Änderungen ist ein Wert, den eine Vorlage aufnehmen kann.",
   "template.mixed": () => "Eine Vorlage enthält Werte nur einer Art. Wählen Sie Änderungen entweder an Spielern, an Mitarbeitern oder an Vereinen aus.",
   "template.full": () => "Für eine weitere Vorlage ist kein Platz. Löschen Sie zuerst eine.",
+  "template.files": (p) => `Die Vorlagen konnten nicht gelesen oder gespeichert werden: ${p.reason}`,
   "template.taken": (p) => `Eine Vorlage namens „${p.name}“ gibt es schon.`,
   "template.notOne": () => "Das ist keine Vorlage von FMLibreEditor.",
   "template.unknownPart": (p) => `Diese Version kennt „${p.part}“ in der Vorlage nicht. Sie stammt vielleicht aus einer neueren Version.`,
