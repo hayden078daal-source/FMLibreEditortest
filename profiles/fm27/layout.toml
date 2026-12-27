@@ -520,6 +520,14 @@ option_fee = 0xC0
 monthly_fee = 0xCC
 unused_fee = 0xD0
 
+# The contract of a player of a B team that the game keeps as a club of its own (Real Madrid Castilla), with that team;
+# his own contract is with the club. Read on the Game Pass save of 18 October 2026 (probe `other-contracts`): all 2,156
+# players of such a team who were not on loan had one, theirs and with the team they played for, and nothing else in the
+# record. Only the player points at the record, and only the record at the contract.
+[loan.b_team]
+contract = 0x08
+class = "db::B_CLUB_CONTRACT"
+
 [team]
 club = 0x30               # club pointer
 # u8, the kind of team: on the test save 0 for the first team, 10 for the under-21s and
