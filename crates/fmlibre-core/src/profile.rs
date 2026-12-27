@@ -889,9 +889,23 @@ pub struct LoanLayout {
     pub others: Vec<u64>,
     /// The class of loan contracts, as written in C++.
     pub class: String,
+    /// His contract with his club's B team; none where it has not been read.
+    #[serde(default)]
+    pub b_team: Option<BTeamContractLayout>,
     /// In the loan contract: its terms, past the fields it shares with a contract; none where they have not been read.
     #[serde(default)]
     pub terms: Option<LoanTermsLayout>,
+}
+
+/// The contract of a player who plays for his club's B team, which the game keeps as a club of its own, with that team:
+/// it is beside his contract with the club itself, and only the record of his other contracts points at it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BTeamContractLayout {
+    /// In the record of his other contracts: pointer to it, null for none.
+    pub contract: u64,
+    /// Its class, as written in C++. It is laid out as a contract ([`ContractLayout`]) for its owner and its team.
+    pub class: String,
 }
 
 /// Where a loan contract keeps the terms the game's Loan Club tab shows.

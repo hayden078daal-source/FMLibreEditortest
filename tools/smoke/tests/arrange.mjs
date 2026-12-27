@@ -131,9 +131,9 @@ export async function run({ app, report, probe }) {
     report.check(`the transfer with ${name} can be planned again after undo`, replanned.ok, replanned.ok ? "" : replanned.error.code);
   }
 
-  // A player of a B team, which the game keeps as a club of its own: his contract is with the club, so moving him now
-  // is refused by name, and a transfer arranged for the next day is planned with the club as the seller. Nothing is
-  // written: what the game does on the day was checked in the game (see docs/recon/fm27-transfers.md).
+  // A player of a B team, which the game keeps as a club of its own: his contract is with the club, and he has one with
+  // the B team too. A transfer arranged for the next day is planned with the club as the seller, with nothing written.
+  // Moved now, and released, he loses his contract with the B team, and the undo gives it back.
   let reserve = null;
   for (const club of await topClubs(app, 12)) {
     const teams = await app.must("club_squads", { uid: club.uid });
@@ -148,11 +148,33 @@ export async function run({ app, report, probe }) {
     return;
   }
   const buyer = [from, to].find((club) => club.uid !== reserve.club.uid);
-  const moveNow = await app.invoke("plan_club_move", { uid: reserve.player.uid, club: buyer.uid, terms: {}, fee: null, release: null });
-  report.check("moving a B team's player now is refused, by name", !moveNow.ok && moveNow.error.code === "move.bTeam",
-    `${reserve.player.name} of ${reserve.linked.linkedClub}: ${moveNow.ok ? "planned" : moveNow.error.code}`);
   const later = await app.invoke("plan_arranged_transfer", { uid: reserve.player.uid, club: buyer.uid, deal });
   report.check("a transfer arranged for the next day is planned, with his club as the seller",
     later.ok && later.value.from.uid === reserve.club.uid && later.value.to.uid === buyer.uid,
     later.ok ? `${later.value.from.name} → ${later.value.to.name}` : later.error.code);
+
+  const { uid, name: who } = reserve.player;
+  const contracts = () => probe.run(["other-contracts", uid]);
+  const held = contracts();
+  const home = probedClub(probe, uid);
+  report.check("a B team's player has a contract with it", held.includes("B_CLUB_CONTRACT"), `${who} of ${home}`);
+  const own = await app.invoke("plan_club_move", { uid, club: reserve.linked.clubUid, terms: {}, fee: null, release: null });
+  report.check("moving him to the B team's club is refused: he plays there", !own.ok && own.error.code === "move.sameClub",
+    own.ok ? "planned" : own.error.code);
+  const away = [
+    { what: "moved now", command: "move_player", request: { uid, club: buyer.uid, terms: {}, fee: null, release: null }, at: buyer.name },
+    { what: "released", command: "release_player", request: { uid }, at: null },
+  ];
+  for (const { what, command, request, at } of away) {
+    const change = await app.must(command, request);
+    try {
+      report.check(`${what}, he is ${at === null ? "without a club" : "at his new club"}`,
+        at === null ? probedClub(probe, uid) !== home : probedClub(probe, uid).includes(at), probedClub(probe, uid));
+      report.check(`${what}, he has no contract with the B team`, contracts().includes("has no record of other contracts"));
+    } finally {
+      await app.must("undo_change", { id: change.id });
+    }
+    report.check(`${what} and undone, he is back at the B team with his contract`,
+      probedClub(probe, uid) === home && contracts() === held, probedClub(probe, uid));
+  }
 }

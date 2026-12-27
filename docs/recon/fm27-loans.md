@@ -39,7 +39,7 @@ next player's:
 | Offset | What | Records holding one |
 | --- | --- | --- |
 | `+0x00` | the loan contract (`db::LOAN_CONTRACT`) | 3,598 |
-| `+0x08` | a contract with a club's B team (`db::B_CLUB_CONTRACT`) | 2,189 |
+| `+0x08` | a contract with a club's B team (`db::B_CLUB_CONTRACT`; see [A player of a B team](fm27-transfers.md#a-player-of-a-b-team)) | 2,189 |
 | `+0x10` | a basic or full contract (a few player-coaches) | 11 |
 | `+0x18` | another contract with a B team | 60 |
 

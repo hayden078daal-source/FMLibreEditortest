@@ -440,8 +440,18 @@ contract is with the club itself: the contract's team is the club's senior team,
 of the B club. That is the shape of a loan, but the club lists the B club's team among its linked teams
 (`[club] linked_teams`) and the game holds no loan for him.
 
-- The editor moves no such player itself: his record of other contracts points at a `db::B_CLUB_CONTRACT` the editor
-  does not know how the game takes away. A move now, a swap and a release say so (`move.bTeam`).
+- Beside that contract he has one with the B team, a `db::B_CLUB_CONTRACT`, laid out as a contract up to the squad
+  number (the one he wears at the B team). The record of his other contracts points at it, at `+0x08`
+  (`[loan.b_team]`; the record is described in [fm27-loans.md](fm27-loans.md)). On Game Pass 0.9.2701.0, on a save of
+  18 October 2026 (`fmlibre-probe other-contracts`), all 2,156 such players who were not on loan had one, theirs and
+  with the team they played for, and nothing else in the record. Only the player points at the record, and only the
+  record at the contract.
+- When the game moves him it nulls the player's pointer to the record, and lets the record and both contracts go
+  (pdalu, Manex Rezola, Real Madrid C to Sevilla, macOS, Steam build 27314995, #269).
+- A move now, a swap and a release do the same with the record: the pointer is nulled, or the contract's slot alone if
+  the record holds another contract. The record and the contract stay where they are with nothing pointing at them, as
+  after a loan made permanent, so an undo puts the pointer back. A player whose record does not read this way is
+  refused (`move.bTeam`).
 - A transfer arranged for the next day is made by the game. The seller of the offer is the club's senior team, as for
   any of its players.
 
@@ -455,4 +465,11 @@ arranged to Sevilla for £2,000,000 on 18 July, for the 19th. On the 19th he is 
 19 July 2027, his last club is R. Madrid B, R. Madrid B's list no longer holds him and Sevilla's does, and the game
 holds no loan for him.
 
-Not checked: Steam on Windows, a loan arranged for a B team's player, a save and load after the move.
+Moves now, checked on Windows, Game Pass 0.9.2701.0, on 18 November 2033: José Francisco Alvarado (2002091593) from Real
+Madrid Castilla to FC Bayern München for £2,000,000, Pau Espí (2000472432) from Castilla to Manchester United, Domingo
+Carrasco (2002106578) released from Castilla, and Nacho Cazorla (2002115535, Castilla) swapped with Felip Puigvert
+(2002124869, F.C. Barcelona Atlètic). A week later each was where he had been moved, still without a record of other
+contracts; the same after the game was saved and that save loaded, and after another week. The game's own screen had
+Alvarado at Bayern with the number 50 and matches played there.
+
+Not checked: Steam on Windows, a move now on macOS, a loan arranged for a B team's player.

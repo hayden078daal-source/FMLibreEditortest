@@ -505,6 +505,13 @@ option_fee = 0xC0
 monthly_fee = 0xCC
 unused_fee = 0xD0
 
+# As on Windows: the contract of a B team's player with that team. Read by pdalu on Steam build 27314995 (#269): all 49
+# players of Real Madrid Castilla and Real Madrid C had one, only the record points at it and only the player at the
+# record. When the game moved Manex Rezola from Real Madrid C to Sevilla it nulled his record pointer.
+[loan.b_team]
+contract = 0x08
+class = "db::B_CLUB_CONTRACT"
+
 [team]
 club = 0x30
 kind = 0x28

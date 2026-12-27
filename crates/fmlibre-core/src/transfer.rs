@@ -12,7 +12,9 @@
 //! (see `own_memory.rs`). Where the editor cannot grow it, a full list is no obstacle only when
 //! one of the team's players is released in the same move: the player who joins takes his
 //! slot, as in a swap (see [`Session::plan_club_move_releasing`]). Only players with simple
-//! ties move: under contract with the club they play for (no loans), and not player-coaches.
+//! ties move: under contract with the club they play for or whose B team they play for (no
+//! loans), and not player-coaches. One who plays for a B team that the game keeps as a club of
+//! its own has a contract with that team too, which goes as he leaves (see `Session::departure`).
 //!
 //! A free agent, who has no club and no contract, joins a club under a contract the editor makes
 //! for him (see `signing.rs`).
@@ -45,7 +47,8 @@ use crate::health::Lock;
 use crate::object_pool::NewObject;
 use crate::own_memory::Growth;
 use crate::players::{PlayerIndex, PlayerSummary};
-use crate::profile::{ContractLayout, HeapLayout};
+use crate::profile::{ContractLayout, HeapLayout, LoanLayout};
+use crate::rtti;
 use crate::selection::Leaver;
 use crate::session::Session;
 use crate::signing::NewContract;
@@ -213,6 +216,11 @@ pub(crate) struct Departure {
     /// Whether he plays for a team of another club that his own runs, its B team's: the game keeps such a team as a
     /// club of its own. `club` is then the club his contract is with, and `teams` hold both clubs' teams.
     pub(crate) linked: bool,
+    /// The club of the team he plays for: `club`, or its B team's.
+    pub(crate) plays_at: u64,
+    /// The write that lets his contract with the B team go, for one who plays for it and is moved now (see
+    /// `departure`).
+    pub(crate) b_team: Option<Patch>,
     /// The club's teams.
     pub(crate) teams: Vec<u64>,
     /// Each list of the club that holds him: the team, the list, where in it he is, and what it holds.
@@ -241,7 +249,8 @@ pub enum MoveError {
     FreeAgent,
     /// The player is at that club already.
     SameClub,
-    /// The player plays for his club's B team, which the game keeps as a club of its own: only the game moves him.
+    /// The player plays for his club's B team, which the game keeps as a club of its own, and the editor does not find
+    /// his contract with it where it expects it: only the game moves him.
     BTeam,
     /// The player is on loan, to his club or from it.
     OnLoan,
@@ -976,11 +985,16 @@ fn suggestion_order(mut found: Vec<(RoomMaker, u16)>) -> Vec<RoomMaker> {
 }
 
 /// The squad numbers the undo of a move gives back to `departures`: each goes back to the team he plays for wearing the
-/// number his contract holds, if it holds one.
+/// number his contract holds, if it holds one. A B team's player wears another there, which his contract with it holds:
+/// the number of his own contract is one among his club's senior team.
 fn returned_numbers(c: &ContractLayout, departures: &[&Departure]) -> Vec<ReturnedNumber> {
     departures
         .iter()
-        .map(|d| ReturnedNumber { object: d.object, team: d.team, number: d.record[c.squad_number as usize] })
+        .map(|d| ReturnedNumber {
+            object: d.object,
+            team: if d.linked { d.employer } else { d.team },
+            number: d.record[c.squad_number as usize],
+        })
         .filter(|back| back.number != NO_SQUAD_NUMBER)
         .collect()
 }
@@ -1014,6 +1028,7 @@ impl Session {
         for (_, list, index, elements) in &leaving.leaving {
             removal_patches(list, *index, elements, &mut patches);
         }
+        patches.0.extend(leaving.b_team.clone());
         Ok(MovePlan {
             player: leaving.uid,
             from_club: leaving.club_uid,
@@ -1086,6 +1101,7 @@ impl Session {
                 removal_patches(list, *index, elements, &mut patches);
             }
         }
+        patches.0.extend(released.b_team.clone());
         self.free_agent_patches(&released, &mut patches);
         // Then the player, in the order a move goes.
         self.contract_patches(&leaving, joining.senior, terms, &mut patches);
@@ -1093,6 +1109,7 @@ impl Session {
         for (_, list, index, elements) in &leaving.leaving {
             removal_patches(list, *index, elements, &mut patches);
         }
+        patches.0.extend(leaving.b_team.clone());
         Ok(MovePlan {
             player: leaving.uid,
             from_club: leaving.club_uid,
@@ -1150,6 +1167,7 @@ impl Session {
         for (_, list, index, elements) in &leaving.leaving {
             removal_patches(list, *index, elements, &mut patches);
         }
+        patches.0.extend(leaving.b_team.clone());
         self.free_agent_patches(&leaving, &mut patches);
         Ok(MovePlan {
             player: leaving.uid,
@@ -1305,16 +1323,7 @@ impl Session {
         }
         // The loan, let go as the game lets one go.
         let at = object + p.at(loan_layout.record, player.shift);
-        let held = process.read_u64(at)?;
-        let mut others = Vec::new();
-        for &offset in &loan_layout.others {
-            others.push(process.read_u64(held + offset)?);
-        }
-        if others.iter().all(|&other| other == 0) {
-            patches.push(at, held.to_le_bytes(), 0u64.to_le_bytes());
-        } else {
-            patches.push(held + loan_layout.contract, loan.to_le_bytes(), 0u64.to_le_bytes());
-        }
+        patches.0.push(self.let_go(at, loan_layout, loan_layout.contract)?);
 
         let leavers = if human { vec![self.leaver(object, &old_teams)?] } else { Vec::new() };
         Ok(MovePlan {
@@ -1380,6 +1389,7 @@ impl Session {
                     removal_patches(list, *index, elements, &mut patches);
                 }
             }
+            patches.0.extend(leaver.b_team.clone());
         }
         Ok(MovePlan {
             player: first.uid,
@@ -1401,14 +1411,53 @@ impl Session {
     }
 
     /// Checks what ties `player` to his club and reads every list of it that holds him. One who plays for his club's
-    /// B team is refused: the editor does not know everything the game changes when such a player leaves (see
-    /// `departure_for_deal`).
+    /// B team has a contract with it too, which goes as he leaves: he is refused where the editor does not find it.
     pub(crate) fn departure(&self, player: &PlayerSummary, human_clubs: &[u32]) -> Result<Departure, MoveError> {
-        let leaving = self.departure_for_deal(player, human_clubs)?;
+        let mut leaving = self.departure_for_deal(player, human_clubs)?;
         if leaving.linked {
-            return Err(MoveError::BTeam);
+            leaving.b_team = Some(self.b_team_patch(&leaving)?.ok_or(MoveError::BTeam)?);
         }
         Ok(leaving)
+    }
+
+    /// The write that lets go the contract with the B team of the player `leaving` describes, as the game does when it
+    /// moves him. `None` where the layout does not place that contract, or what is there is not one of his with the
+    /// team he plays for.
+    fn b_team_patch(&self, leaving: &Departure) -> Result<Option<Patch>, MoveError> {
+        let (process, p, c) = (&self.process, &self.layout.player, &self.layout.contract);
+        let Some(loan) = &self.layout.loan else {
+            return Ok(None);
+        };
+        let Some(b_team) = &loan.b_team else {
+            return Ok(None);
+        };
+        let at = leaving.object + p.at(loan.record, 0);
+        let record = process.read_u64(at)?;
+        if !is_user_pointer(record) {
+            return Ok(None);
+        }
+        let contract = process.read_u64(record + b_team.contract)?;
+        if !is_user_pointer(contract)
+            || rtti::class_of(process, &self.plugin, contract).as_deref() != Some(rtti::mangled(&b_team.class).as_str())
+            || process.read_u64(contract + c.owner)? != leaving.object + p.identity()
+            || process.read_u64(contract + c.team)? != leaving.team
+        {
+            return Ok(None);
+        }
+        Ok(Some(self.let_go(at, loan, b_team.contract)?))
+    }
+
+    /// The write that lets go the contract at `slot` of the record of other contracts that the pointer at `at`, in a
+    /// player, leads to, as the game lets one go: the player is left without the record when it holds nothing else, and
+    /// otherwise the record loses the contract. Both stay where they are, with nothing pointing at what was let go.
+    fn let_go(&self, at: u64, loan: &LoanLayout, slot: u64) -> Result<Patch, MoveError> {
+        let record = self.process.read_u64(at)?;
+        let mut alone = true;
+        for &other in loan.others.iter().chain([&loan.contract]).filter(|&&other| other != slot) {
+            alone &= self.process.read_u64(record + other)? == 0;
+        }
+        let (address, held) = if alone { (at, record) } else { (record + slot, self.process.read_u64(record + slot)?) };
+        Ok(Patch { address, before: held.to_le_bytes().to_vec(), after: 0u64.to_le_bytes().to_vec() })
     }
 
     /// As `departure`, for a deal the game itself makes on a later day (an arranged transfer or loan): a player of his
@@ -1460,7 +1509,9 @@ impl Session {
             return Err(MoveError::OnLoan);
         }
         let club_uid = process.read_u32(old_club + layout.club.uid)?;
-        let human = human_clubs.contains(&club_uid);
+        // A human manager may run the B team's club, and pick him there.
+        let human = human_clubs.contains(&club_uid)
+            || linked && human_clubs.contains(&process.read_u32(playing_club + layout.club.uid)?);
         if human && !self.selections_known() {
             return Err(MoveError::HumanClub);
         }
@@ -1507,6 +1558,8 @@ impl Session {
             club_uid,
             human,
             linked,
+            plays_at: playing_club,
+            b_team: None,
             teams: old_teams,
             leaving,
         })
@@ -1536,7 +1589,7 @@ impl Session {
     pub(crate) fn arrival(&self, club: u64, leaving: &Departure) -> Result<Arrival, MoveError> {
         let (process, layout) = (&self.process, &self.layout);
         let club_uid = process.read_u32(club + layout.club.uid)?;
-        if club == leaving.club {
+        if club == leaving.club || club == leaving.plays_at {
             return Err(MoveError::SameClub);
         }
         let women = |address: u64| process.read_bytes(address + layout.club.women, 1).map(|b| b[0]);
@@ -1978,6 +2031,8 @@ mod tests {
                 club_uid: 0,
                 human: false,
                 linked: false,
+                plays_at: 0,
+                b_team: None,
                 teams: Vec::new(),
                 leaving: Vec::new(),
             }
@@ -1993,6 +2048,43 @@ mod tests {
             ]
         );
         assert!(returned_numbers(c, &[&none]).is_empty());
+        // A B team's player has his club's number, among its senior team.
+        let reserve = Departure { linked: true, employer: 0xE000, ..departure(0x4000, 0xD000, 30) };
+        assert_eq!(returned_numbers(c, &[&reserve]), [ReturnedNumber { object: 0x4000, team: 0xE000, number: 30 }]);
+    }
+
+    /// The record of a player's other contracts, laid out in memory of the test's own (see `Session::over`): Windows
+    /// only.
+    #[cfg(windows)]
+    #[test]
+    fn a_contract_let_go_takes_the_record_with_it_only_when_it_is_alone() {
+        use crate::session::Blocks;
+
+        let memory = Blocks::new(4);
+        let layout = crate::layout_for(27).expect("FM27 layout");
+        let process = Process::open_read_write(std::process::id()).expect("the test opens its own process");
+        let session = Session::over(process, layout);
+        let loan = session.layout.loan.as_ref().expect("placed");
+        let slot = loan.b_team.as_ref().expect("placed").contract;
+        let (player, record, b_team, other) = (memory.at(0), memory.at(1), memory.at(2), memory.at(3));
+        let at = player + session.layout.player.at(loan.record, 0);
+        session.put_pointer(at, record);
+        session.put_pointer(record + slot, b_team);
+        let writes = |address: u64, held: u64| Patch {
+            address,
+            before: held.to_le_bytes().to_vec(),
+            after: 0u64.to_le_bytes().to_vec(),
+        };
+
+        // Nothing else in it: the player is left without a record, as the game leaves him.
+        assert_eq!(session.let_go(at, loan, slot).expect("read"), writes(at, record));
+        // A loan contract, or any other, stays in the record.
+        for beside in loan.others.iter().copied().chain([loan.contract]).filter(|&beside| beside != slot) {
+            session.put_pointer(record + beside, other);
+            assert_eq!(session.let_go(at, loan, slot).expect("read"), writes(record + slot, b_team));
+            session.put_pointer(record + beside, 0);
+        }
+        std::hint::black_box(&memory);
     }
 
     /// The undo of a move, through teams laid out in memory of the test's own as the game lays them out (see

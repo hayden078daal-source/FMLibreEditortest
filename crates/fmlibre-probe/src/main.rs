@@ -334,6 +334,13 @@ enum Command {
     /// Count the classes of the contracts of players and of staff (db::FULL_CONTRACT, db::BASIC_CONTRACT, ...), with a
     /// few people of each. Only reads memory
     ContractClasses,
+    /// Show what the players' records of other contracts hold, slot by slot: a loan contract, a contract with a B team,
+    /// or another one, with whom it is, and where the player plays. With a UID, one player's, with the pointers his
+    /// record and its contracts have to them. Only reads memory
+    OtherContracts {
+        /// The UID of a player
+        uid: Option<u32>,
+    },
     /// Read LEN bytes at ADDR as 8-byte words and name those that point at a member of staff (his object, identity or
     /// person block): his id, name, job and club. Only reads memory
     StaffAt {
@@ -1843,6 +1850,7 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::StaffPlaces { job, .. } => staff_places(&connect(process, ArraySource::ProfileFirst)?, job),
         Command::ContractClasses => contract_classes(&connect(process, ArraySource::ProfileFirst)?),
+        Command::OtherContracts { uid } => other_contracts(&connect(process, ArraySource::ProfileFirst)?, uid),
         Command::StaffAt { addr, len } => {
             let modules = list_modules(&process).context("listing modules")?;
             let session = connect(process, ArraySource::ProfileFirst)?;
@@ -5100,6 +5108,101 @@ fn contract_classes(session: &Session) -> Result<()> {
     Ok(())
 }
 
+/// What the players' records of other contracts hold (see the layout's `[loan]`): for each slot the class of the
+/// contract there, whether it points back at the player, and whose team it is with, against where the player plays.
+fn other_contracts(session: &Session, uid: Option<u32>) -> Result<()> {
+    let (process, layout, plugin) = (&session.process, &session.layout, &session.plugin);
+    let loan = layout.loan.as_ref().context("the layout does not place the record of other contracts")?;
+    let (p, c) = (&layout.player, &layout.contract);
+    let club_of = |team: u64| process.read_u64(team + layout.team.club).ok().filter(|&club| is_user_pointer(club));
+    let slots: Vec<u64> = std::iter::once(loan.contract).chain(loan.others.iter().copied()).collect();
+    let mut counts: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
+    let mut seen: BTreeMap<u64, u32> = BTreeMap::new();
+    let mut shared = 0;
+    // The squad numbers of a B team's players: in their own contract, and in the one with the B team.
+    let mut numbers: BTreeMap<&str, usize> = BTreeMap::new();
+    for player in session.players()? {
+        if uid.is_some_and(|uid| uid != player.uid) {
+            continue;
+        }
+        let record = process.read_u64(player.address + p.at(loan.record, player.shift))?;
+        if !is_user_pointer(record) {
+            if uid.is_some() {
+                println!("{} ({}) has no record of other contracts", player.name, player.uid);
+            }
+            continue;
+        }
+        shared += usize::from(seen.insert(record, player.uid).is_some());
+        let team = process.read_u64(player.address + p.at(p.team, player.shift))?;
+        let own = process.read_u64(player.address + p.at(p.contract, player.shift))?;
+        let employer = if is_user_pointer(own) { process.read_u64(own + c.team)? } else { 0 };
+        let (plays, employs) = (club_of(team), club_of(employer));
+        let on_loan = session.loan_contract(player.address, player.shift)?.is_some();
+        let place = match (plays, employs) {
+            _ if on_loan => "on loan",
+            (Some(a), Some(b)) if a == b => "at his club",
+            (Some(_), Some(_)) => "at another club's team",
+            _ => "without a club",
+        };
+        let mut held = Vec::new();
+        for &slot in &slots {
+            let contract = process.read_u64(record + slot)?;
+            if contract == 0 {
+                continue;
+            }
+            let class = fmlibre_core::rtti::class_of(process, plugin, contract).unwrap_or_else(|| "?".to_owned());
+            let owner = process.read_u64(contract + c.owner).unwrap_or(0);
+            let his = owner == player.address + p.identity() + player.shift;
+            let with = process.read_u64(contract + c.team).ok().filter(|&team| is_user_pointer(team));
+            let whose = match with {
+                Some(with) if with == team => "the team he plays for",
+                Some(with) if club_of(with) == plays => "the club he plays for",
+                Some(with) if club_of(with) == employs => "his own club",
+                Some(_) => "another club",
+                None => "no team",
+            };
+            if place == "at another club's team" && whose == "the team he plays for" {
+                let own = process.read_bytes(own + c.squad_number, 1)?[0];
+                let there = process.read_bytes(contract + c.squad_number, 1)?[0];
+                *numbers
+                    .entry(match (own, there) {
+                        (255, 255) => "none in either",
+                        (255, _) => "with the B team alone",
+                        (_, 255) => "with his club alone",
+                        (own, there) if own == there => "the same in both",
+                        _ => "one in each",
+                    })
+                    .or_default() += 1;
+            }
+            held.push(format!("+{slot:#04x} {class} with {whose}{}", if his { "" } else { ", not his" }));
+            if uid.is_some() {
+                println!("  +{slot:#04x} -> {contract:#x} {class}, with {whose}, owner {owner:#x}");
+                let bytes = process.read_bytes(contract, 0x100)?;
+                for (row, line) in bytes.chunks(16).enumerate() {
+                    let hex: Vec<String> = line.iter().map(|b| format!("{b:02x}")).collect();
+                    println!("      +{:#05x} {}", row * 16, hex.join(" "));
+                }
+            }
+        }
+        if uid.is_some() {
+            println!("{} ({}): object {:#x}, record {record:#x}, {place}", player.name, player.uid, player.address);
+        }
+        let entry = counts.entry(format!("{place}: {}", held.join(" | "))).or_default();
+        entry.0 += 1;
+        if entry.1.len() < 4 {
+            entry.1.push(format!("{} {} ({})", player.name, player.uid, player.club.as_deref().unwrap_or("-")));
+        }
+    }
+    let mut rows: Vec<_> = counts.into_iter().collect();
+    rows.sort_by_key(|(_, (n, _))| std::cmp::Reverse(*n));
+    println!("{} records, {shared} of them held by two players", seen.len());
+    println!("Squad numbers of the B teams' players: {numbers:?}");
+    for (what, (n, samples)) in rows {
+        println!("{n:>6}  {what}\n          e.g. {}", samples.join("; "));
+    }
+    Ok(())
+}
+
 /// What the 8 bytes at `offset` of every member of staff's contract hold, by job: zero, the contract's team, its senior
 /// team, another team of the same club, or something else; with the classes of the contracts.
 fn staff_contract_word(session: &Session, offset: u64, only: Option<u8>) -> Result<()> {
@@ -6025,7 +6128,8 @@ fn move_player(
         session.refund_fee(&paid)?;
         session.undo_club_move(&done)?;
         let (moved, released) = clubs_now("moved back to")?;
-        ensure!(moved == from_club.map(|club| club.uid), "the player is not back at {from}");
+        // A B team's player is back at its club, not at the one his contract is with.
+        ensure!(moved == player.club_uid, "the player is not back where he was");
         ensure!(leaver.is_none() || released == Some(club), "the player released is not back at {}", to.name);
         if !paid.is_empty() {
             println!("  fee taken back");
@@ -7654,7 +7758,7 @@ fn release_player(session: &Session, uid: u32, restore: bool, hold: u64) -> Resu
             std::thread::sleep(std::time::Duration::from_secs(hold));
         }
         session.undo_club_move(&done)?;
-        ensure!(club_now("back at")? == Some(plan.from_club), "the player is not back at {from}");
+        ensure!(club_now("back at")? == player.club_uid, "the player is not back where he was");
     }
     Ok(())
 }
@@ -8451,7 +8555,7 @@ fn swap_players(session: &Session, uid: u32, other: u32, restore: bool) -> Resul
     ensure!(clubs_now("now")? == (Some(plan.to_club), Some(plan.from_club)), "the players did not swap clubs");
     if restore {
         session.undo_club_move(&done)?;
-        ensure!(clubs_now("back")? == (Some(plan.from_club), Some(plan.to_club)), "the players are not back");
+        ensure!(clubs_now("back")? == (first.club_uid, second.club_uid), "the players are not back");
     }
     Ok(())
 }
