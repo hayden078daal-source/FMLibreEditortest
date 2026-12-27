@@ -283,6 +283,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `한계값은 순서에 맞게 ${p.min}~${p.max} 사이여야 합니다.`,
   "freezer.until": () => `이미 지난 날짜입니다.`,
+  "freezer.held": (p) => `${field(p.field)}은(는) 고정 한계로 유지되고 있습니다. 되돌리기 전에 한계를 해제하세요.`,
   "team.noTactics": () => "이 팀이 전술을 얼마나 익혔는지 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 팀이 직접 고른 전술을 쓰지 않습니다.",
   "guard.unknownBuild": () =>
     "FMLibreEditor는 이 게임 버전에서 아직 확인되지 않아 게임에 쓰지 않습니다. 위쪽 알림의 '그래도 편집'을 누르면 " +

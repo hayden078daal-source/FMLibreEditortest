@@ -285,6 +285,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `I limiti devono essere in ordine e tra ${p.min} e ${p.max}.`,
   "freezer.until": () => `Quel giorno è già passato.`,
+  "freezer.held": (p) => `Dei limiti di blocco tengono ${field(p.field)}. Toglili prima di annullare questa modifica.`,
   "team.noTactics": () =>
     "L'editor non riesce a leggere quanto questa squadra conosce la sua tattica: questa versione del gioco non è stata verificata, oppure la squadra non gioca una tattica scelta da te.",
   "guard.unknownBuild": () =>

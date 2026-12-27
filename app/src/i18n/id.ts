@@ -140,6 +140,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Batas harus berurutan dan antara ${p.min} dan ${p.max}.`,
   "freezer.until": () => `Hari itu sudah lewat.`,
+  "freezer.held": (p) => `Batas pembekuan menahan ${field(p.field)}. Lepas dulu sebelum mengurungkan ini.`,
   "team.noTactics": () =>
     "Editor tidak dapat membaca seberapa baik tim ini memahami taktiknya: versi game ini belum diperiksa untuk itu, " +
     "atau tim tidak memainkan taktik yang Anda pilih.",

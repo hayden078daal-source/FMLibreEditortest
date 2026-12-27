@@ -311,6 +311,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Les limites doivent être dans l'ordre et entre ${p.min} et ${p.max}.`,
   "freezer.until": () => `Ce jour est déjà passé.`,
+  "freezer.held": (p) => `Des limites de gel tiennent ${field(p.field)}. Retire-les avant d'annuler ceci.`,
   "team.noTactics": () =>
     "L'éditeur ne peut pas lire à quel point cette équipe connaît sa tactique\u00a0: cette version du jeu n'a pas " +
     "été vérifiée pour cela, ou l'équipe ne joue pas une tactique que vous choisissez.",
