@@ -137,6 +137,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "選んだ変更に、テンプレートに入れられる値はありません。",
   "template.mixed": () => "テンプレートには1種類の値しか入れられません。選手だけ、スタッフだけ、またはクラブだけの変更を選んでください。",
   "template.full": () => "これ以上テンプレートを作れません。先に1つ削除してください。",
+  "template.files": (p) => `テンプレートを読み込めないか、保存できませんでした：${p.reason}`,
   "template.taken": (p) => `「${p.name}」というテンプレートはすでにあります。`,
   "template.notOne": () => "これはFMLibreEditorのテンプレートではありません。",
   "template.unknownPart": (p) => `このバージョンはテンプレート内の「${p.part}」に対応していません。新しいバージョンのものかもしれません。`,
@@ -149,6 +150,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `限度は順序どおりで、${p.min}～${p.max}の範囲にしてください。`,
   "freezer.until": () => `その日はもう過ぎています。`,
+  "freezer.within": (p) => `${field(p.field)}は凍結の上限・下限で固定されているため、変わりません。`,
   "freezer.held": (p) => `${field(p.field)}は凍結の上限・下限で固定されています。元に戻す前に外してください。`,
   "team.noTactics": () => "このチームが戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません。",
   "guard.unknownBuild": () =>
@@ -208,6 +210,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `移籍日は${dayText(p.earliest)}以降にしてください。`
       : `移籍日は${dayText(p.earliest)}〜${dayText(p.latest)}にしてください（今日より後で、元のクラブとの契約期間中）。`,
+  "arrange.leftClub": () => "この移籍で合意したクラブを、選手はすでに離れています。",
   "arrange.dayOver": (p) => `予定日の${dayText(p.day)}は過ぎています。もう一度手配してください。`,
   "move.noValue": () => "ゲームにこの選手の市場価値がありません。全員同額の移籍金を選んでください。",
   "arrange.notPending": () => "この移籍はもう予定されていません。ゲームが実行したか、取り消されました。",

@@ -52,6 +52,20 @@ async function outOfOrder({ app, report, from, to, other, deal, player, listed, 
 
   const first = await arrange(player, to);
   const off = await app.must("call_off_pending_move", { uid: player.uid, number: await numberOf(player) });
+  // He moves to another club at once: the first club has him no more, so it cannot sell him on the day.
+  const moved = await app.invoke("move_player", { uid: player.uid, club: other.uid, terms: {}, fee: null, release: null });
+  if (moved.ok) {
+    const away = await undo(off);
+    report.check(
+      "a move called off does not come back once he has left the club",
+      !away.ok && away.error.code === "arrange.leftClub",
+      away.ok ? "undone" : away.error.code,
+    );
+    const home = await undo(moved.value);
+    report.check("he goes back to it", home.ok, home.error?.code ?? "");
+  } else {
+    report.skip("holds a move called off once he has left the club", moved.error.code);
+  }
   // He is agreed with another club in the meantime: the first move cannot wait beside it.
   const elsewhere = await arrange(player, other);
   const clash = await undo(off);

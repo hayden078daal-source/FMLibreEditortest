@@ -108,6 +108,7 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
       potential: Math.max(ability, player.potentialAbility),
       foot: Math.min(left, right) >= BOTH_FROM ? "both" : left > right ? "left" : "right",
       weak: Math.min(left, right),
+      goalkeeper: isGoalkeeper(player),
     } as const;
   });
 
@@ -194,7 +195,7 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
   if (shape && answer && own && fields.length > 0) {
     // Someone who stays a goalkeeper, or an outfield player, keeps what only the other needs as it is.
     const kept: Record<string, number> = {};
-    if ((answer.position === "gk") === isGoalkeeper(player)) {
+    if ((answer.position === "gk") === start.goalkeeper) {
       for (const key of unseen(answer.position)) {
         const now = own[`attribute.${key}`];
         if (now !== undefined && !stands.includes(key) && !lacks.includes(key)) {

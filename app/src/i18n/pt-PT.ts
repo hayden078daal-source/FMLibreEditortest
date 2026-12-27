@@ -146,6 +146,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Nenhuma das alterações selecionadas é um valor que um modelo possa guardar.",
   "template.mixed": () => "Um modelo guarda valores de um só tipo. Selecione só alterações de jogadores, de funcionários ou de clubes.",
   "template.full": () => "Não há espaço para outro modelo. Apague um primeiro.",
+  "template.files": (p) => `Não foi possível ler ou guardar os modelos: ${p.reason}`,
   "template.taken": (p) => `Já existe um modelo chamado ${p.name}.`,
   "template.notOne": () => "Isto não é um modelo do FMLibreEditor.",
   "template.unknownPart": (p) => `Esta versão não conhece «${p.part}» no modelo. Pode ser de uma versão mais recente.`,
@@ -154,11 +155,12 @@ const errors: ErrorTexts = {
     `A condição de ${p.field === "age" ? "Idade" : field(p.field)} precisa de um mínimo ou um máximo, o menor primeiro.`,
   "template.tooLong": (p) => `Um modelo leva até ${p.steps} alterações e ${p.conditions} condições.`,
   "template.none": (p) => `Não há nenhum modelo chamado ${p.name}.`,
-  "recipe.outOfDate": () => "Esta pré-visualização está desatualizada. Abre-a de novo.",
+  "recipe.outOfDate": () => "Esta pré-visualização está desatualizada. Abra-a de novo.",
   "freezer.limits": (p) =>
     `Os limites têm de estar por ordem e entre ${p.min} e ${p.max}.`,
   "freezer.until": () => `Esse dia já passou.`,
-  "freezer.held": (p) => `Limites de congelamento mantêm ${field(p.field)}. Retira-os antes de anular isto.`,
+  "freezer.within": (p) => `Limites de congelamento mantêm ${field(p.field)}: o valor fica como está.`,
+  "freezer.held": (p) => `Limites de congelamento mantêm ${field(p.field)}. Retire-os antes de anular isto.`,
   "team.noTactics": () =>
     "O editor não consegue ler o grau de familiaridade desta equipa com a tática: esta versão do jogo ainda não foi verificada para isso, ou a equipa não joga com uma tática escolhida por si.",
   "edit.unknownField": (p) => `Não existe um campo editável “${p.field}” aqui.`,
@@ -186,6 +188,7 @@ const errors: ErrorTexts = {
       ? `A transferência pode ser em ${dayText(p.earliest)} ou depois.`
       : `A transferência tem de ser entre ${dayText(p.earliest)} e ${dayText(p.latest)}: depois de hoje e enquanto ele tem contrato com o clube que deixa.`,
   "arrange.underWay": () => "O jogador já tem uma transferência acordada, ou uma proposta ainda sem resposta. Uma acordada pode ser cancelada em “Transferências futuras”.",
+  "arrange.leftClub": () => "Ele já deixou o clube com que esta transferência foi acordada.",
   "arrange.dayOver": (p) => `O dia dela, ${dayText(p.day)}, já passou: combine a transferência de novo.`,
   "move.noValue": () => "O jogo não lhe dá um valor: escolha antes o mesmo preço para cada um.",
   "arrange.notPending": () => "Esta transferência já não espera o dia dela: o jogo já a fez, ou foi cancelada.",
@@ -4525,7 +4528,7 @@ export const ptPT: Strings = {
 
   templates: {
     title: "Modelos",
-    note: "Os teus próprios conjuntos de alterações, para um ou para muitos.",
+    note: "Os seus próprios conjuntos de alterações, para um ou para muitos.",
     command: "Modelos…",
     edit: "Editar modelos…",
     name: "Nome",

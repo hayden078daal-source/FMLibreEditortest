@@ -310,6 +310,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Aucune des modifications choisies n'est une valeur qu'un modèle peut garder.",
   "template.mixed": () => "Un modèle garde des valeurs d'un seul type. Choisissez seulement des modifications de joueurs, de staff ou de clubs.",
   "template.full": () => "Il n'y a plus de place pour un modèle. Supprimez-en un d'abord.",
+  "template.files": (p) => `Les modèles n'ont pas pu être lus ou enregistrés\u00a0: ${p.reason}`,
   "template.taken": (p) => `Un modèle nommé ${p.name} existe déjà.`,
   "template.notOne": () => "Ceci n'est pas un modèle de FMLibreEditor.",
   "template.unknownPart": (p) => `Cette version ne connaît pas « ${p.part} » dans le modèle. Il vient peut-être d'une version plus récente.`,
@@ -322,7 +323,8 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Les limites doivent être dans l'ordre et entre ${p.min} et ${p.max}.`,
   "freezer.until": () => `Ce jour est déjà passé.`,
-  "freezer.held": (p) => `Des limites de gel tiennent ${field(p.field)}. Retire-les avant d'annuler ceci.`,
+  "freezer.within": (p) => `Des limites de gel tiennent ${field(p.field)} : la valeur reste telle quelle.`,
+  "freezer.held": (p) => `Des limites de gel tiennent ${field(p.field)}. Retirez-les avant d'annuler ceci.`,
   "team.noTactics": () =>
     "L'éditeur ne peut pas lire à quel point cette équipe connaît sa tactique\u00a0: cette version du jeu n'a pas " +
     "été vérifiée pour cela, ou l'équipe ne joue pas une tactique que vous choisissez.",
@@ -399,6 +401,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Le transfert peut avoir lieu au plus tôt le ${dayText(p.earliest)}.`
       : `Le transfert doit avoir lieu entre le ${dayText(p.earliest)} et le ${dayText(p.latest)}\u00a0: après aujourd'hui, et tant qu'il est sous contrat avec le club qu'il quitte.`,
+  "arrange.leftClub": () => "Il a quitté le club avec lequel ce déplacement était convenu.",
   "arrange.dayOver": (p) => `Son jour, le ${dayText(p.day)}, est passé\u00a0: convenez à nouveau du déplacement.`,
   "move.noValue": () => "Le jeu ne lui donne pas de valeur\u00a0: choisissez plutôt le même montant pour chacun.",
   "arrange.notPending": () => "Ce transfert n'attend plus son jour\u00a0: le jeu l'a effectué, ou il a été annulé.",

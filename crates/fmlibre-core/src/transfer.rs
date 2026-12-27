@@ -71,6 +71,14 @@ pub(crate) struct Patch {
     pub(crate) after: Vec<u8>,
 }
 
+impl Patch {
+    /// `bytes` left as they are at `address`: nothing is written there, but an undo of what it goes with is refused once
+    /// the game holds anything else.
+    pub(crate) fn kept(address: u64, bytes: &[u8]) -> Self {
+        Self { address, before: bytes.to_vec(), after: bytes.to_vec() }
+    }
+}
+
 /// The contract a move gives the player, as stored: a wage in pounds per week and an end
 /// date as a number like 20290630. What is left out stays as the contract has it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -434,6 +442,8 @@ pub enum MoveError {
     DayOver {
         day: i64,
     },
+    /// The player has left the club an agreed move would take him from.
+    LeftClub,
     /// A loan must end after the day he joins, and no later than his contract: between these days, as numbers like
     /// 20280629.
     LoanEnd {
@@ -631,6 +641,7 @@ impl fmt::Display for MoveError {
                 f.write_str("the move is no longer waiting for its day: the game made it, or it was called off")
             }
             MoveError::DayOver { day } => write!(f, "the day the move goes back to, {day}, is over"),
+            MoveError::LeftClub => f.write_str("the player has left the club the move was agreed with"),
             MoveError::LoanEnd { earliest, latest } => write!(
                 f,
                 "the loan must end between {earliest} and {latest}: after the day he joins, and no later than his \
@@ -726,6 +737,7 @@ impl Coded for MoveError {
             MoveError::MoveDay { .. } => "arrange.day",
             MoveError::NotPending => "arrange.notPending",
             MoveError::DayOver { .. } => "arrange.dayOver",
+            MoveError::LeftClub => "arrange.leftClub",
             MoveError::LoanEnd { .. } => "loan.end",
             MoveError::NoLoanModel => "loan.noModel",
             MoveError::NoGameMemory => "arrange.noMemory",
@@ -1557,7 +1569,7 @@ impl Session {
         // A list grown for him points at its new buffer first: he is in it already.
         let mut patches = Vec::new();
         for growth in &plan.grow {
-            patches.push(self.grown_list(growth)?);
+            patches.extend(self.grown_for_undo(growth)?);
         }
         patches.extend(plan.patches.iter().cloned());
         let all: Vec<Patch> = selections.iter().chain(&patches).cloned().collect();
@@ -1676,6 +1688,9 @@ impl Session {
     /// Writes `bytes` over `expected`, and reads them back; on a mismatch `expected` goes back.
     pub(crate) fn write_patch(&self, address: u64, expected: &[u8], bytes: &[u8]) -> Result<(), MoveError> {
         self.expect(address, expected)?;
+        if expected == bytes {
+            return Ok(());
+        }
         // The statics of a pool of the game's the editor took a slot of are the plugin's data; the rest is heap.
         let write = |bytes: &[u8]| match self.is_pool_static(address, bytes.len()) {
             true => self.process.write_static(address, bytes),
