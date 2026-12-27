@@ -17,7 +17,7 @@ export const STEP_FIELDS = { heal: "injuries", keepPlaying: "retirement" } as co
 type Fields = ReadonlyMap<string, EditField>;
 
 /** A value a template writes, written out: it is as the game shows it, and money is in pounds, a price in pence. */
-function worded(field: EditField | undefined, value: number): string {
+export function worded(field: EditField | undefined, value: number): string {
   return valueText(field, isMoneyField(field) ? shownValue(field, value) : value);
 }
 

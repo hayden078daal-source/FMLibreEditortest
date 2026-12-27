@@ -5,6 +5,7 @@ import { valueText } from "./editDraft";
 import { isMoneyField, isoFromNumber, numberFromIso, shownRange, shownValue, storedValue } from "./editing";
 import { describeError } from "./format";
 import {
+  clubProfileText,
   editText,
   fieldLabel,
   massEditText,
@@ -227,7 +228,9 @@ function wholeNumber(text: string): number | null {
  */
 export function addRange(field: EditField): { min: number; max: number } {
   const { min, max } = shownRange(field);
-  return { min: min - max, max: max - min };
+  // A price has pence, whatever the difference of two of them comes to in binary.
+  const width = field.kind === "pence" ? Number((max - min).toFixed(2)) : max - min;
+  return { min: -width, max: width };
 }
 
 /** The numbers the value input of `field` takes for `kind`, as typed (not for the date of a Set). */
@@ -268,13 +271,16 @@ function judgeValue(field: EditField, text: string): { value: number } | { messa
   if (shown !== null && shown >= min && shown <= max) {
     return { value: isMoneyField(field) ? storedValue(field, shown) : shown };
   }
+  const [from, to] = [valueText(field, min), valueText(field, max)];
   return {
     message:
-      isMoneyField(field)
-        ? editText.invalidMoney(valueText(field, min), valueText(field, max))
-        : field.scale === "percent"
-          ? editText.invalidPercentage(valueText(field, min), valueText(field, max))
-          : editText.invalid(min, max),
+      field.kind === "pence"
+        ? clubProfileText.invalidPrice(from, to)
+        : field.kind === "i32"
+          ? editText.invalidMoney(from, to)
+          : field.scale === "percent"
+            ? editText.invalidPercentage(from, to)
+            : editText.invalid(min, max),
   };
 }
 
@@ -308,7 +314,11 @@ export function judgeRow(
       const { min, max } = addRange(field);
       return amount !== null && amount >= min && amount <= max
         ? ok({ add: isMoneyField(field) ? storedValue(field, amount) : amount })
-        : invalid(massEditText.invalidAdd(min, max));
+        : invalid(
+            field.kind === "pence"
+              ? clubProfileText.invalidPrice(valueText(field, min), valueText(field, max))
+              : massEditText.invalidAdd(min, max),
+          );
     }
     case "percent": {
       const percent = wholeNumber(text);
