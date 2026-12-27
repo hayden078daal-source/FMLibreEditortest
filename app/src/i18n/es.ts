@@ -263,6 +263,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Los límites deben estar en orden y entre ${p.min} y ${p.max}.`,
   "freezer.until": () => `Ese día ya ha pasado.`,
+  "freezer.within": (p) => `Unos límites de congelación mantienen ${field(p.field)}: se queda como está.`,
   "freezer.held": (p) => `Unos límites de congelación mantienen ${field(p.field)}. Quítalos antes de deshacer esto.`,
   "team.noTactics": () =>
     "El editor no puede leer cuánto conoce este equipo su táctica: esta versión del juego no se ha comprobado, o el " +

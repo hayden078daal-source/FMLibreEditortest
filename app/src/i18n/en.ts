@@ -149,6 +149,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `The limits must be in order and between ${p.min} and ${p.max}.`,
   "freezer.until": () => `That day is over already.`,
+  "freezer.within": (p) => `Limits in the freezer hold ${field(p.field)}: it stays as it is.`,
   "freezer.held": (p) => `Limits in the freezer hold ${field(p.field)}. Take them off before undoing this.`,
   "team.noTactics": () =>
     "The editor cannot read how well this team knows its tactic: this version of the game has not been checked for it, or the team does not play a tactic you pick.",
