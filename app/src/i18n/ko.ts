@@ -1701,8 +1701,8 @@ export const ko: Strings = {
       foreignOver: (age) => `${format(age)}세 이상 외국인 선수`,
       goalkeepersOver: (age) => `${format(age)}세 이상 골키퍼`,
       outfieldOver: (age) => `${format(age)}세 이상 필드 플레이어`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `${format(fromAge)}–${format(toAge)}세에 육성`;
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `${format(fromAge)}–${format(toAge)}세에 육성${butLoans ? ", 임대 제외" : ""}`;
         if (from === "club") {
           return `구단 육성 선수(${ages})`;
         }
@@ -2042,6 +2042,7 @@ export const ko: Strings = {
     swappedWith: (name) => `${name}와(과) 맞교환`,
     released: (name) => `${name} 방출됨`,
     workPermit: (name) => `${name}에게 취업 비자 부여`,
+    noWorkPermit: (name) => `${name}에게 취업 비자가 필요하지만 부여하지 못했습니다`,
     fee: (amount) => `이적료 ${amount}`,
     arranged: (date) => `게임이 ${date}에 이동을 진행합니다`,
     arrangedLoan: (day, until) => `게임이 ${day}에 임대를 진행합니다 (${until}까지)`,

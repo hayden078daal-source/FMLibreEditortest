@@ -1692,8 +1692,8 @@ export const tr: Strings = {
       foreignOver: (age) => `${format(age)} yaş üstü yabancı oyuncular`,
       goalkeepersOver: (age) => `${format(age)} yaş üstü kaleciler`,
       outfieldOver: (age) => `${format(age)} yaş üstü saha oyuncuları`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `${format(fromAge)}–${format(toAge)} yaş arasında`;
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `${format(fromAge)}–${format(toAge)} yaş arasında${butLoans ? ", kiralıklar hariç" : ""}`;
         if (from === "club") {
           return `Kulüpte yetişen oyuncular (${ages})`;
         }
@@ -2038,6 +2038,7 @@ export const tr: Strings = {
     swappedWith: (name) => `Takas: ${name}`,
     released: (name) => `${name} serbest bırakıldı`,
     workPermit: (name) => `Çalışma izni verildi: ${name}`,
+    noWorkPermit: (name) => `${name} için çalışma izni gerekiyor, ama verilemedi`,
     fee: (amount) => `Bedel ${amount}`,
     arranged: (date) => `Oyun transferi ${date} tarihinde yapar`,
     arrangedLoan: (day, until) => `Oyun kiralığı ${day} tarihinde yapar; ${until} tarihine kadar sürer`,

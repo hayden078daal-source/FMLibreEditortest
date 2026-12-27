@@ -1803,8 +1803,8 @@ export const zhCN: Strings = {
       foreignOver: (age: number) => `${format(age)} 岁以上的外籍球员`,
       goalkeepersOver: (age: number) => `${format(age)} 岁以上的门将`,
       outfieldOver: (age: number) => `${format(age)} 岁以上的外场球员`,
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `${format(fromAge)}–${format(toAge)} 岁期间培养`;
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `${format(fromAge)}–${format(toAge)} 岁期间培养${butLoans ? "，不含租借" : ""}`;
         if (from === "club") {
           return `俱乐部培养（${ages}）`;
         }
@@ -2210,6 +2210,7 @@ export const zhCN: Strings = {
     /** Under a move that released a player of the new club to make room: that player. */
     released: (name: string) => `${name} 已解约`,
     workPermit: (name: string) => `已为 ${name} 办理工作许可`,
+    noWorkPermit: (name: string) => `${name} 需要工作许可，但未能办理`,
     /** Under a transfer that had a fee: the amount, written out. */
     fee: (amount: string) => `转会费 ${amount}`,
     arranged: (date: string) => `游戏会在 ${date} 办理调动`,

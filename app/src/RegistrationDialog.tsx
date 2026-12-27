@@ -67,6 +67,11 @@ const competitionsOf = (list: SquadList) =>
 /** Whether two lists are the same one: a team registers its squad on one of each kind. */
 const keyOf = (list: SquadList) => `${list.team}:${list.kind}`;
 
+/** What is ticked on a list otherwise than the game has it, by UID. */
+type Ticks = ReadonlyMap<number, boolean>;
+
+const NO_TICKS: Ticks = new Map();
+
 /** How a squad stands with a list's limits: how many are on it, and how many of them each limit counts. */
 function standing(limits: readonly SquadLimitRow[], onList: ReadonlySet<number>) {
   const counted = limits.map((limit) => [...onList].filter((uid) => limit.counts.has(uid)).length);
@@ -108,8 +113,8 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
   const [read, setRead] = useState<SquadListsRead | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  // What is ticked otherwise than the game has it, by UID; for the list on show.
-  const [ticked, setTicked] = useState<ReadonlyMap<number, boolean>>(new Map());
+  // What is ticked and not saved, by list: it is kept while another list is on show.
+  const [unsaved, setUnsaved] = useState<ReadonlyMap<string, Ticks>>(new Map());
   const [busy, setBusy] = useState<"save" | "undo" | null>(null);
   const [done, setDone] = useState<{ report: MassReport; message: string } | null>(null);
   const [undone, setUndone] = useState<{ count: number; problems: string[] } | null>(null);
@@ -129,6 +134,9 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
 
   const lists = useMemo(() => read?.lists ?? [], [read]);
   const list = lists.find((one) => keyOf(one) === picked) ?? lists[0];
+  const ticksOf = (one: SquadList | undefined) => (one === undefined ? undefined : unsaved.get(keyOf(one))) ?? NO_TICKS;
+  const ticked = ticksOf(list);
+  const setTicked = (one: SquadList, ticks: Ticks) => setUnsaved((now) => new Map(now).set(keyOf(one), ticks));
   const limits = useMemo(
     () => (list?.limits ?? []).filter((limit) => limit.scope === "squad").map(limitRow),
     [list],
@@ -160,21 +168,21 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
   const over = overFull || limits.some((limit, at) => limit.atMost && brokenLimits[at]);
 
   const tick = (uid: number, on: boolean) => {
+    if (list === undefined) {
+      return;
+    }
     setDone(null);
     setUndone(null);
-    setTicked((now) => {
-      const next = new Map(now);
-      if (list?.registered.includes(uid) === on) {
-        next.delete(uid);
-      } else {
-        next.set(uid, on);
-      }
-      return next;
-    });
+    const next = new Map(ticked);
+    if (list.registered.includes(uid) === on) {
+      next.delete(uid);
+    } else {
+      next.set(uid, on);
+    }
+    setTicked(list, next);
   };
   const show = (one: SquadList) => {
     setPicked(keyOf(one));
-    setTicked(new Map());
     setDone(null);
     setUndone(null);
     setFailure(null);
@@ -189,7 +197,6 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
       const now = await squadLists(club);
       if (alive.current) {
         setRead(now);
-        setTicked(new Map());
       }
     } catch (e) {
       if (alive.current) {
@@ -210,6 +217,7 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
         changes.filter((change) => change.registered === registered && !failed.has(change.uid)).length;
       setUndone(null);
       setDone({ report, message: text.saved(wrote(true), wrote(false)) });
+      setTicked(list, NO_TICKS);
     });
   const undo = () =>
     done !== null &&
@@ -325,6 +333,11 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
                     onClick={() => show(one)}
                   >
                     {chip(one)}
+                    {one !== list && ticksOf(one).size > 0 && (
+                      <span className="tag" data-tip={text.saveCount(ticksOf(one).size)}>
+                        {formatNumber(ticksOf(one).size)}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

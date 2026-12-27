@@ -1822,8 +1822,8 @@ export const ptBR: Strings = {
       goalkeepersOver: (age: number) => `Goleiros com mais de ${format(age)} anos`,
       outfieldOver: (age: number) => `Jogadores de linha com mais de ${format(age)} anos`,
       /** Trained at the club, in the nation, or at either, between two ages. */
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `formados entre ${format(fromAge)} e ${format(toAge)} anos`;
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `formados entre ${format(fromAge)} e ${format(toAge)} anos${butLoans ? ", sem empréstimos" : ""}`;
         if (from === "club") {
           return `Formado no clube (${ages})`;
         }
@@ -2281,6 +2281,7 @@ export const ptBR: Strings = {
     /** Under a move that released a player of the new club to make room: that player. */
     released: (name: string) => `${name} dispensado`,
     workPermit: (name: string) => `Permissão de trabalho dada a ${name}`,
+    noWorkPermit: (name: string) => `${name} precisa de uma permissão de trabalho, que não pôde ser dada`,
     /** Under a transfer that had a fee: the amount, written out. */
     fee: (amount: string) => `Valor: ${amount}`,
     /** Under a transfer arranged for the game to make: the day it moves him (and pays the fee). */

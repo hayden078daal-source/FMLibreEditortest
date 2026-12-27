@@ -5975,6 +5975,11 @@ button.destroy[aria-disabled="true"]:hover {
   max-width: 100%;
 }
 
+/* How many ticks of a list not on show are still to be saved. */
+.registration-lists .tag {
+  margin-left: 6px;
+}
+
 .registration-figures {
   display: flex;
   flex-wrap: wrap;

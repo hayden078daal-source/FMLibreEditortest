@@ -1659,8 +1659,8 @@ export const id: Strings = {
       foreignOver: (age: number) => `Pemain asing di atas ${format(age)} tahun`,
       goalkeepersOver: (age: number) => `Kiper di atas ${format(age)} tahun`,
       outfieldOver: (age: number) => `Pemain lapangan di atas ${format(age)} tahun`,
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `dibina pada usia ${format(fromAge)}–${format(toAge)}`;
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `dibina pada usia ${format(fromAge)}–${format(toAge)}${butLoans ? ", tanpa pinjaman" : ""}`;
         if (from === "club") {
           return `Binaan klub (${ages})`;
         }
@@ -2001,6 +2001,7 @@ export const id: Strings = {
     swappedWith: (name: string) => `Ditukar dengan ${name}`,
     released: (name: string) => `${name} dilepas`,
     workPermit: (name: string) => `Izin kerja diberikan kepada ${name}`,
+    noWorkPermit: (name: string) => `${name} membutuhkan izin kerja, yang tidak dapat diberikan`,
     fee: (amount: string) => `Biaya ${amount}`,
     arranged: (date: string) => `Game melakukan perpindahan pada ${date}`,
     arrangedLoan: (day: string, until: string) => `Game melakukan peminjaman pada ${day}, sampai ${until}`,

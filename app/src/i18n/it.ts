@@ -1758,8 +1758,8 @@ export const it: Strings = {
       foreignOver: (age) => `Giocatori stranieri sopra i ${format(age)} anni`,
       goalkeepersOver: (age) => `Portieri sopra i ${format(age)} anni`,
       outfieldOver: (age) => `Giocatori di movimento sopra i ${format(age)} anni`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `formati tra i ${format(fromAge)} e i ${format(toAge)} anni`;
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `formati tra i ${format(fromAge)} e i ${format(toAge)} anni${butLoans ? ", esclusi i prestiti" : ""}`;
         if (from === "club") {
           return `Formati nel club (${ages})`;
         }
@@ -2112,6 +2112,7 @@ export const it: Strings = {
     swappedWith: (name) => `Scambiato con ${name}`,
     released: (name) => `${name} svincolato`,
     workPermit: (name) => `Permesso di lavoro per ${name}`,
+    noWorkPermit: (name) => `${name} ha bisogno di un permesso di lavoro, che non è stato possibile dare`,
     fee: (amount) => `Costo ${amount}`,
     arranged: (date) => `Il gioco fa lo spostamento il ${date}`,
     arrangedLoan: (day, until) => `Il gioco fa il prestito il ${day}, fino al ${until}`,

@@ -3292,6 +3292,16 @@ impl Connection {
         self.rules.as_deref()?.iter().find(|rules| rules.competition.uid == uid)
     }
 
+    /// Whether the competitions' squad rules are still to be read, or were read in a season that is over by now for a
+    /// nation: its lists are others since.
+    fn wants_rules(&self) -> bool {
+        let today = self.session.game_date();
+        let current = |rules: &Vec<CompetitionRules>| {
+            today.is_none_or(|today| rules.iter().all(|competition| competition.good_on(today)))
+        };
+        !self.rules.as_ref().is_some_and(current)
+    }
+
     /// The competitions the game is playing, with their squad rules as read last. About a quarter register their
     /// squads under none (Scotland's and Slovakia's top divisions, most cups): they are listed too, so that the
     /// Competitions tab finds them and says so, rather than seem not to know them.
@@ -3447,6 +3457,7 @@ impl Connection {
             self.player_name(leaver)
         });
         let permits = done.permits().map(|uid| self.player_name(uid)).collect();
+        let no_permit = done.no_permit.iter().map(|&uid| self.player_name(uid)).collect();
         let before = LoggedMove { done: done.clone(), rows, paid };
         let change = Change {
             entity: Entity::Player,
@@ -3457,7 +3468,16 @@ impl Connection {
         };
         let entry = self.entry(change, name, batch);
         self.push_log(LoggedChange {
-            moved: Some(MovedClubs { from, to: Some(to), with, released, permits, fee, ..MovedClubs::default() }),
+            moved: Some(MovedClubs {
+                from,
+                to: Some(to),
+                with,
+                released,
+                permits,
+                no_permit,
+                fee,
+                ..MovedClubs::default()
+            }),
             undo: Some(Undo::Move(before)),
             ..entry
         })
@@ -4484,6 +4504,9 @@ struct MovedClubs {
     /// Those given a work permit with it, for the nation of the club they joined.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     permits: Vec<String>,
+    /// Those who need one there, and could not be given it: they may not play.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    no_permit: Vec<String>,
     /// The fee the buying club paid the selling one, in pounds, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fee: Option<i64>,
@@ -6009,7 +6032,7 @@ async fn competition_rules(app: tauri::AppHandle, again: bool) -> Result<Competi
         let state = app.state::<AppState>();
         // Read beside the connection, which then finds them read; what cannot be read is said below, with it.
         let read_now = state.read_beside(
-            |connection| (again || connection.rules.is_none()).then_some(()),
+            |connection| (again || connection.wants_rules()).then_some(()),
             |session, ()| session.checked_squad_rules().ok(),
             |connection, found| connection.rules = Some(found),
         );

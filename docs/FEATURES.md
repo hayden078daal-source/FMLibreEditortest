@@ -261,8 +261,8 @@ it connects again and puts it back. A value you write yourself during the boost 
   too: **Squad registration…** in a squad's More actions, or in a player's Personal tab. It shows
   how many are registered against each limit, whom each limit counts, and why the game would not
   take a player: the list is full, no place is left for foreign players, or he has no work permit.
-- Check how a player counts in any competition: foreign or not, as an EU player or not, whether he
-  needs a work permit there, and which of its limits count him.
+- Check how a player counts in any competition (Windows): foreign or not, as an EU player or not,
+  whether he needs a work permit there, and which of its limits count him.
 - Give a player the work permit he lacks (Windows), beside his nationalities.
 - Edit a national team's reputation.
 

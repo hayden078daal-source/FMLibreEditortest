@@ -1725,8 +1725,8 @@ export const ru: Strings = {
       foreignOver: (age) => `Иностранные игроки старше ${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "года" : "лет"}`,
       goalkeepersOver: (age) => `Вратари старше ${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "года" : "лет"}`,
       outfieldOver: (age) => `Полевые игроки старше ${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "года" : "лет"}`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `воспитаны в возрасте ${format(fromAge)}–${format(toAge)}`;
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `воспитаны в возрасте ${format(fromAge)}–${format(toAge)}${butLoans ? ", без аренд" : ""}`;
         if (from === "club") {
           return `Воспитанники клуба (${ages})`;
         }
@@ -2068,6 +2068,7 @@ export const ru: Strings = {
     swappedWith: (name) => `Обмен на ${name}`,
     released: (name) => `${name} отпущен`,
     workPermit: (name) => `Разрешение на работу: ${name}`,
+    noWorkPermit: (name) => `${name}: нужно разрешение на работу, выдать его не удалось`,
     fee: (amount) => `Сумма ${amount}`,
     arranged: (date) => `Игра проведёт перемещение ${date}`,
     arrangedLoan: (day, until) => `Игра оформит аренду ${day}, до ${until}`,

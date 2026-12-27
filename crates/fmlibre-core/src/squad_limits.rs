@@ -56,17 +56,9 @@ enum Whom {
     NonEuropean,
     /// Not European, but for the players under this age. The game counts those of the Cotonou agreement's nations here.
     NonEuropeanFrom(u16),
-    /// Trained in the league's nation, or at the club, between the ages the rule names: from 15, or at any before 21.
-    Homegrown {
-        club: bool,
-        from_fifteen: bool,
-    },
-    NotHomegrown {
-        club: bool,
-        from_fifteen: bool,
-    },
-    /// Trained in the league's nation or at the club, between any ages the game keeps.
-    HomegrownEither,
+    /// Trained where the rule says, at the ages it names; or not.
+    Homegrown(Place, Training),
+    NotHomegrown(Place, Training),
     /// Rated for goal, or not.
     Goalkeeper,
     DomesticGoalkeeper,
@@ -92,6 +84,38 @@ impl Whom {
     /// and an eleven too, against the others only where they count the squad.
     fn by_origin(self) -> bool {
         !self.by_place() && !matches!(self, Whom::Domestic | Whom::DomesticUnder(_) | Whom::Over(_) | Whom::Under(_))
+    }
+}
+
+/// Where a rule has a player trained.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    /// In the league's nation.
+    Nation,
+    Club,
+    Either,
+}
+
+/// The ages a rule has him trained at, and whether his time on loan counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Training {
+    FromFifteen,
+    FromFifteenButLoans,
+    /// At any age before 21.
+    Before21,
+    Before21ButLoans,
+}
+
+impl Training {
+    /// The codes of the ties to a nation or a club that meet it, which the game writes as it works them out (see
+    /// docs/recon/fm27-nationality.md): of 1, "15-21", and 2, "0-21", a player has the first alone where he meets both.
+    fn codes(self) -> &'static [u8] {
+        match self {
+            Training::FromFifteen => &[1],
+            Training::FromFifteenButLoans => &[5],
+            Training::Before21 => &[1, 2],
+            Training::Before21ButLoans => &[5, 8],
+        }
     }
 }
 
@@ -209,10 +233,10 @@ impl SquadLimit {
 
     /// Whether the limit counts the player.
     pub fn counts(&self, passport: &Passport) -> bool {
-        let homegrown = |club: bool, from_fifteen: bool| {
-            let rules = if club { &passport.club_rules } else { &passport.nation_rules };
-            // 1 and 5 are "15-21", 5 without his loans; 2 is "0-21", which the first two meet as well.
-            rules.iter().any(|rule| matches!(rule, 1 | 5) || (*rule == 2 && !from_fifteen))
+        let homegrown = |place: Place, training: Training| {
+            let met = |rules: &[u8]| rules.iter().any(|rule| training.codes().contains(rule));
+            (place != Place::Club && met(&passport.nation_rules))
+                || (place != Place::Nation && met(&passport.club_rules))
         };
         let settled = self.settled_by.is_none_or(|by| passport.joined.is_none_or(|joined| joined <= by));
         let years = u16::from(self.year_older && settled);
@@ -228,9 +252,8 @@ impl SquadLimit {
             Whom::Under(limit) => under(limit),
             Whom::NonEuropean => !passport.european,
             Whom::NonEuropeanFrom(limit) => !passport.european_but_cotonou && over(limit),
-            Whom::Homegrown { club, from_fifteen } => homegrown(club, from_fifteen),
-            Whom::NotHomegrown { club, from_fifteen } => !homegrown(club, from_fifteen),
-            Whom::HomegrownEither => homegrown(true, false) || homegrown(false, false),
+            Whom::Homegrown(place, training) => homegrown(place, training),
+            Whom::NotHomegrown(place, training) => !homegrown(place, training),
             Whom::Goalkeeper => passport.goalkeeper,
             Whom::DomesticGoalkeeper => passport.goalkeeper && !passport.foreign,
             Whom::Outfield => !passport.goalkeeper,
@@ -256,7 +279,7 @@ fn whom_and_scope(name: &str) -> Option<(Whom, LimitScope)> {
         "non_eec_players" => Whom::NonEuropean,
         "non_eec_players_except_u23" => Whom::NonEuropeanFrom(23),
         "same_nation_players" => Whom::Domestic,
-        "homegrown_players_from_club_or_nation" => Whom::HomegrownEither,
+        "homegrown_players_from_club_or_nation" => Whom::Homegrown(Place::Either, Training::Before21),
         "goalkeepers" => Whom::Goalkeeper,
         "domestic_goalkeepers" => Whom::DomesticGoalkeeper,
         "outfield_players" => Whom::Outfield,
@@ -270,31 +293,34 @@ fn whom_and_scope(name: &str) -> Option<(Whom, LimitScope)> {
                 Whom::Over(age)
             } else if let Some(age) = aged("under_", "_players") {
                 Whom::Under(age)
-            } else if let Some((from_fifteen, club)) = base.strip_prefix("homegrown_players_").and_then(trained) {
-                Whom::Homegrown { club, from_fifteen }
+            } else if let Some((training, place)) = base.strip_prefix("homegrown_players_").and_then(trained) {
+                Whom::Homegrown(place, training)
             } else {
-                let (from_fifteen, club) = base.strip_prefix("non_homegrown_players_").and_then(trained)?;
-                Whom::NotHomegrown { club, from_fifteen }
+                let (training, place) = base.strip_prefix("non_homegrown_players_").and_then(trained)?;
+                Whom::NotHomegrown(place, training)
             }
         }
     };
     Some((whom, scope))
 }
 
-/// Whether a homegrown rule counts from the age of 15 (or from any), and whether it is the club that trained him (or
-/// the nation), from the rest of its name: "15_21_from_nation".
-fn trained(rest: &str) -> Option<(bool, bool)> {
+/// The ages a homegrown rule has a player trained at, and where, from the rest of its name: "15_21_from_nation".
+fn trained(rest: &str) -> Option<(Training, Place)> {
     let (ages, at) = rest.split_once("_from_")?;
-    let from_fifteen = match ages {
-        "15_21" | "15_21_ignore_loans" => true,
-        "0_21" => false,
+    let training = match ages {
+        "15_21" => Training::FromFifteen,
+        "15_21_ignore_loans" => Training::FromFifteenButLoans,
+        "0_21" => Training::Before21,
+        "0_21_ignore_loans" => Training::Before21ButLoans,
         _ => return None,
     };
-    match at {
-        "nation" => Some((from_fifteen, false)),
-        "club" => Some((from_fifteen, true)),
-        _ => None,
-    }
+    let place = match at {
+        "nation" => Place::Nation,
+        "club" => Place::Club,
+        "club_or_nation" => Place::Either,
+        _ => return None,
+    };
+    Some((training, place))
 }
 
 impl SquadLimits {
@@ -364,9 +390,9 @@ impl Session {
     /// trainings, read from his relations. A nation he needs no permit in counts as a nationality does. In Türkiye the
     /// others do not count for one with a senior cap: he is tied to the nation he plays for.
     pub fn passport(&self, player: &PlayerSummary, nation: Option<u32>, club: u32) -> Passport {
-        let relations = self.relations(player).unwrap_or_default();
+        let (relations, counted) = self.origins(player).unwrap_or_default();
         let tied = nation == Some(TURKIYE) && player.nation_uid != nation && self.senior_caps(player) > 0;
-        let his = nations_counted(player.nation_uid, &relations, tied);
+        let his = nations_counted(player.nation_uid, &relations, &counted, tied);
         let terms = nation.map(|nation| self.league_terms(nation));
         let any = |is: &dyn Fn(&LeagueTerms, u32) -> bool| {
             terms.as_deref().is_some_and(|terms| his.iter().any(|&uid| is(terms, uid)))
@@ -407,10 +433,12 @@ impl Session {
 }
 
 /// The nations a rule may count a player for: the first of his nationalities, `first`, the others among his
-/// `relations` and those he needs no permit in; the first alone when senior caps leave him `tied` to it.
-fn nations_counted(first: Option<u32>, relations: &[Relation], tied: bool) -> Vec<u32> {
-    let others = relations.iter().filter(|held| !tied && matches!(held.tie, Tie::Nationality | Tie::WorkPermit));
-    first.into_iter().chain(others.map(|held| held.target_uid)).collect()
+/// `relations`, those he needs no permit in and the ones `counted` with them; the first alone when senior caps leave him
+/// `tied` to it.
+fn nations_counted(first: Option<u32>, relations: &[Relation], counted: &[u32], tied: bool) -> Vec<u32> {
+    let ties = relations.iter().filter(|held| matches!(held.tie, Tie::Nationality | Tie::WorkPermit));
+    let others = ties.map(|held| held.target_uid).chain(counted.iter().copied());
+    first.into_iter().chain(others.filter(|_| !tied)).collect()
 }
 
 #[cfg(test)]
@@ -439,22 +467,33 @@ mod tests {
         assert_eq!(read("non_eec_players_in_11"), Some((Whom::NonEuropean, LimitScope::Eleven)));
         assert_eq!(
             read("homegrown_players_15_21_ignore_loans_from_club_in_squad"),
-            Some((Whom::Homegrown { club: true, from_fifteen: true }, LimitScope::Squad))
+            Some((Whom::Homegrown(Place::Club, Training::FromFifteenButLoans), LimitScope::Squad))
+        );
+        assert_eq!(
+            read("homegrown_players_0_21_ignore_loans_from_club_in_squad"),
+            Some((Whom::Homegrown(Place::Club, Training::Before21ButLoans), LimitScope::Squad))
         );
         // A name without an ending counts the squad.
         assert_eq!(
             read("homegrown_players_0_21_from_nation"),
-            Some((Whom::Homegrown { club: false, from_fifteen: false }, LimitScope::Squad))
+            Some((Whom::Homegrown(Place::Nation, Training::Before21), LimitScope::Squad))
+        );
+        assert_eq!(
+            read("homegrown_players_15_21_from_club_or_nation"),
+            Some((Whom::Homegrown(Place::Either, Training::FromFifteen), LimitScope::Squad))
         );
         assert_eq!(
             read("non_homegrown_players_0_21_from_nation_in_match_squad"),
-            Some((Whom::NotHomegrown { club: false, from_fifteen: false }, LimitScope::MatchSquad))
+            Some((Whom::NotHomegrown(Place::Nation, Training::Before21), LimitScope::MatchSquad))
         );
         assert_eq!(read("under_23_national_players_in_squad"), Some((Whom::DomesticUnder(23), LimitScope::Squad)));
         assert_eq!(read("over_19_players_in_match_squad"), Some((Whom::Over(19), LimitScope::MatchSquad)));
         assert_eq!(read("under_21_players_in_11"), Some((Whom::Under(21), LimitScope::Eleven)));
         assert_eq!(read("domestic_goalkeepers_in_squad"), Some((Whom::DomesticGoalkeeper, LimitScope::Squad)));
-        assert_eq!(read("homegrown_players_from_club_or_nation"), Some((Whom::HomegrownEither, LimitScope::Squad)));
+        assert_eq!(
+            read("homegrown_players_from_club_or_nation"),
+            Some((Whom::Homegrown(Place::Either, Training::Before21), LimitScope::Squad))
+        );
         for other in [
             "max_squad_size",
             "over_21_outfield_players_in_match_squad",
@@ -482,10 +521,11 @@ mod tests {
         };
         let relations =
             [held(Tie::TrainedInNation, GERMANY), held(Tie::Nationality, TURKIYE), held(Tie::WorkPermit, ENGLAND)];
-        assert_eq!(nations_counted(Some(GERMANY), &relations, false), [GERMANY, TURKIYE, ENGLAND]);
+        assert_eq!(nations_counted(Some(GERMANY), &relations, &[], false), [GERMANY, TURKIYE, ENGLAND]);
         // A second nationality counts until senior caps tie him to the first.
-        assert_eq!(nations_counted(Some(GERMANY), &relations, true), [GERMANY]);
-        assert_eq!(nations_counted(None, &[], false), [0; 0]);
+        assert_eq!(nations_counted(Some(GERMANY), &relations, &[], true), [GERMANY]);
+        assert_eq!(nations_counted(Some(TURKIYE), &[], &[GERMANY], false), [TURKIYE, GERMANY]);
+        assert_eq!(nations_counted(None, &[], &[], false), [0; 0]);
     }
 
     #[test]
@@ -539,13 +579,21 @@ mod tests {
         );
         for (rules, fifteen, birth) in [
             (&[1][..], true, true),
-            (&[5], true, true),
+            // On loan elsewhere for a part of it: the game gives him no other code.
+            (&[5], false, false),
             (&[2], false, true),
             (&[10], false, false),
             (&[], false, false),
         ] {
             assert_eq!(from_fifteen.counts(&trained(rules)), fifteen, "{rules:?}");
             assert_eq!(from_birth.counts(&trained(rules)), birth, "{rules:?}");
+        }
+        // Serie A's rule on the club's own and the Eliteserien's leave his loans out.
+        let at_club = |rules: &[u8]| Passport { club_rules: rules.to_vec(), ..Passport::default() };
+        let italian = limit("homegrown_players_15_21_ignore_loans_from_club_in_squad", false, 4);
+        let norwegian = limit("homegrown_players_0_21_ignore_loans_from_club_in_squad", false, 2);
+        for (rules, his) in [(&[1][..], (false, false)), (&[1, 5], (true, true)), (&[2, 8], (false, true))] {
+            assert_eq!((italian.counts(&at_club(rules)), norwegian.counts(&at_club(rules))), his, "{rules:?}");
         }
         let either = limit("homegrown_players_from_club_or_nation", false, 8);
         assert!(either.counts(&trained(&[2])) && !either.counts(&trained(&[])));

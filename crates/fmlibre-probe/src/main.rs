@@ -6633,7 +6633,14 @@ fn transfer_windows(
     let day = iso_date;
     for rules in &shown {
         let nation = rules.competition.nation.as_deref().unwrap_or("no nation");
-        println!("{} (UID {}) · {nation} · level {:?}", rules.competition.name, rules.competition.uid, rules.level);
+        println!(
+            "{} (UID {}) · {nation} · level {:?} · season {} · turns on {}",
+            rules.competition.name,
+            rules.competition.uid,
+            rules.level,
+            rules.season.map_or_else(|| "?".to_owned(), |season| season.to_string()),
+            rules.season_turn.map_or_else(|| "?".to_owned(), |turn| format!("{:02}-{:02}", turn.month, turn.day)),
+        );
         for window in session.transfer_windows(rules) {
             println!(
                 "  {}: {:?}, {} to {}{}, next season {} to {}, levels {} to {}{}",
@@ -6753,6 +6760,10 @@ fn rules(
             let others: Vec<&str> =
                 rules.shared_with.iter().map(|uid| names.get(uid).copied().unwrap_or("another competition")).collect();
             println!("  Its lists are also those of: {}", others.join("; "));
+        }
+        if let Some(list) = rules.squad_list {
+            let most = list.most.map_or_else(|| "any number".to_owned(), |most| format!("at most {most}"));
+            println!("  Its squads are registered on lists of kind {}, {most} players on one", list.kind);
         }
         if rules.unsaved {
             println!("  No record keeps its rules: the game makes them itself, and a change lasts until it does again");

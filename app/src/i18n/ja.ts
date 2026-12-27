@@ -1680,8 +1680,8 @@ export const ja: Strings = {
       foreignOver: (age: number) => `${format(age)}歳以上の外国籍選手`,
       goalkeepersOver: (age: number) => `${format(age)}歳以上のゴールキーパー`,
       outfieldOver: (age: number) => `${format(age)}歳以上のフィールドプレーヤー`,
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `${format(fromAge)}–${format(toAge)}歳で育成`;
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `${format(fromAge)}–${format(toAge)}歳で育成${butLoans ? "、ローンを除く" : ""}`;
         if (from === "club") {
           return `クラブのホームグロウン（${ages}）`;
         }
@@ -2017,6 +2017,7 @@ export const ja: Strings = {
     swappedWith: (name: string) => `${name}とトレード`,
     released: (name: string) => `${name}を契約解除`,
     workPermit: (name: string) => `${name}に労働許可を付与`,
+    noWorkPermit: (name: string) => `${name}には労働許可が必要ですが、付与できませんでした`,
     fee: (amount: string) => `移籍金 ${amount}`,
     arranged: (date: string) => `ゲームは${date}に移動を行います`,
     arrangedLoan: (day: string, until: string) => `ゲームは${day}にレンタル移籍を行います（${until}まで）`,

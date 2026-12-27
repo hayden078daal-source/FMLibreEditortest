@@ -1869,9 +1869,9 @@ export const en = {
       foreignOver: (age: number) => `Foreign players over ${format(age)}`,
       goalkeepersOver: (age: number) => `Goalkeepers over ${format(age)}`,
       outfieldOver: (age: number) => `Outfield players over ${format(age)}`,
-      /** Trained at the club, in the nation, or at either, between two ages. */
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `trained at ${format(fromAge)}–${format(toAge)}`;
+      /** Trained at the club, in the nation, or at either, between two ages; `butLoans` where time on loan does not count. */
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `trained at ${format(fromAge)}–${format(toAge)}${butLoans ? ", loans left out" : ""}`;
         if (from === "club") {
           return `Home-grown at the club (${ages})`;
         }
@@ -2347,6 +2347,8 @@ export const en = {
     released: (name: string) => `${name} released`,
     /** Under a move to a club where a player it moved needed a work permit, which it gave him. */
     workPermit: (name: string) => `Work permit given to ${name}`,
+    /** The same where the permit could not be given: he may not play there. */
+    noWorkPermit: (name: string) => `${name} needs a work permit, which could not be given`,
     /** Under a transfer that had a fee: the amount, written out. */
     fee: (amount: string) => `Fee ${amount}`,
     /** Under a transfer arranged for the game to make: the day it moves him (and pays the fee). */

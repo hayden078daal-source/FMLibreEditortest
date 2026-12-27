@@ -1668,6 +1668,8 @@ export interface LoggedChange {
     released?: string;
     /** Those the move gave a work permit, for the nation of the club they joined. */
     permits?: string[];
+    /** Those who need one there, and could not be given it. */
+    noPermit?: string[];
     /** The fee the buying club paid the selling one, in pounds, if any. */
     fee?: number;
     /**
