@@ -26,7 +26,7 @@ import {
   shortWage,
   signedDecimal,
 } from "./ScoutParts";
-import { limitWord, ruleName } from "./squadRules";
+import { agesNote, limitWord, ruleName } from "./squadRules";
 import { placeName, type PitchSpot, TacticPitch } from "./TacticPitch";
 import type { Candidate, LimitCount, PlacePlan, PlayerSummary, TransferPlan } from "./types";
 import { wageToPounds, wageToShown } from "./wagePeriod";
@@ -642,7 +642,11 @@ function AfterSigning(props: AfterSigningProps) {
               bad={broken(limit, count)}
               limit={limit.name}
             >
-              <span title={`${limitWord(limit.atMost ? -1 : 1)} ${formatNumber(limit.value)}`}>
+              <span
+                title={[`${limitWord(limit.atMost ? -1 : 1)} ${formatNumber(limit.value)}`, agesNote(limit)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              >
                 {!limit.atMost && <span className="muted">{limitWord(1)} </span>}
                 {`${formatNumber(count)} / ${formatNumber(limit.value)}`}
               </span>

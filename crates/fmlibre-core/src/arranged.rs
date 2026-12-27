@@ -1206,6 +1206,38 @@ impl Session {
         Ok(())
     }
 
+    /// Puts `pointer` at `index` of `list`, which holds `elements`, moving those after it up one: in the room it has, or in
+    /// a block of the game's heap half as large again, which the list then points at. The old block stays as it was, for
+    /// the undo. On the way the list repeats or lacks its last for a moment; it never holds an empty slot.
+    pub(crate) fn insert_in_list(
+        &self,
+        list: &PointerList,
+        elements: &[u64],
+        index: usize,
+        pointer: u64,
+        patches: &mut Patches,
+        blocks: &mut Vec<u64>,
+    ) -> Result<(), MoveError> {
+        let [begin, end, capacity] = list.words();
+        let bytes = |words: &[u64]| words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
+        let mut after = elements.to_vec();
+        after.insert(index, pointer);
+        if begin != 0 && end + 8 <= capacity {
+            let at = begin + 8 * index as u64;
+            let before = self.process.read_bytes(at, (end + 8 - at) as usize)?;
+            patches.push(at, before, bytes(&after[index..]));
+            patches.push(list.header() + 8, end.to_le_bytes(), (end + 8).to_le_bytes());
+            return Ok(());
+        }
+        let room = grown_capacity(list.len());
+        let buffer = self.heap_block((room * 8) as usize)?;
+        blocks.push(buffer);
+        self.process.write_bytes(buffer, &bytes(&after))?;
+        let grown = [buffer, buffer + 8 * after.len() as u64, buffer + 8 * room];
+        patches.push(list.header(), bytes(&list.words()), bytes(&grown));
+        Ok(())
+    }
+
     /// Whether the manager's list of moves due names the player whose person block is `person`.
     pub(crate) fn move_is_due(&self, t: &TransfersLayout, manager: u64, person: u64) -> Result<bool, MoveError> {
         let due = PointerList::read_or_empty(&self.process, manager + t.due)?.ok_or(MoveError::NoTransfers)?;

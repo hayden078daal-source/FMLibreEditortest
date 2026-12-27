@@ -127,7 +127,8 @@ export async function run({ app, report, probe }) {
   await app.click(`${rows}[0]`, "his row");
   const profile = `${VIS}(".profile:not(.popup)")`;
   await app.waitFor(`${profile} && ${profile}.getAttribute("aria-busy") === "false"`, "his profile", 30000);
-  await app.click(`${profile}.querySelector(".ties-foot button")`, "Change in Nationality and homegrown");
+  // The foot has Squad registration too, where the build has it.
+  await app.click(`[...${profile}.querySelectorAll(".ties-foot button")].at(-1)`, "Change in Nationality and homegrown");
   const dialog = `document.querySelector(".ties-dialog")`;
   await app.waitFor(dialog, "the dialog");
   await app.click(`${dialog}.querySelector('[data-change-club="${tie.index}"]')`, "Change club");

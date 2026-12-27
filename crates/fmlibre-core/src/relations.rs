@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clubs::ClubSummary;
 use crate::own_memory::{CAN_ALLOCATE, Growth};
-use crate::players::{Nation, PlayerSummary, nation_name};
+use crate::players::{Nation, PlayerSummary, nation_name, nation_uid};
 use crate::session::Session;
 use crate::text::read_fm_string;
 use crate::transfer::{MoveError, Patch, Patches};
@@ -37,6 +37,10 @@ const NATION: u8 = 8;
 /// The days a nation he needs no work permit in is given for, where no player of the save has one to take them from:
 /// ten years.
 const PERMIT_DAYS: u16 = 3650;
+
+/// A nation the rules on where a player is from count for him as they do his nationalities: a relation a handful of
+/// players have, which the editor only reads.
+const COUNTED: u8 = 101;
 
 /// The homegrown rules the editor writes, by the game's code: 15–21, 0–21, 15–21 excluding loans, and 0–19 for a
 /// year. The game has others, which the editor shows but does not write.
@@ -137,6 +141,14 @@ pub fn trained_names(relations: impl IntoIterator<Item = Relation>) -> (Vec<Stri
     (nations, clubs)
 }
 
+/// A change to a player's list of relations, worked out: the writes it takes, or the list as it grows into memory of the
+/// editor's own.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ListChange {
+    pub(crate) patches: Vec<Patch>,
+    grow: Option<Growth>,
+}
+
 /// A change to a player's ties, worked out from the game as it is now and ready to be written.
 #[derive(Debug, Clone)]
 pub struct RelationPlan {
@@ -146,15 +158,7 @@ pub struct RelationPlan {
     pub after: Option<Relation>,
     /// Whether a tie added grows the list into memory of the editor's own, its block having no room.
     pub grows: bool,
-    patches: Vec<Patch>,
-    grow: Option<Growth>,
-}
-
-impl RelationPlan {
-    /// A change that writes `patches`, for the caller to say more of.
-    fn new(patches: Patches) -> Self {
-        Self { player: 0, before: None, after: None, grows: false, patches: patches.0, grow: None }
-    }
+    list: ListChange,
 }
 
 /// A change to a player's ties that was written: what undoing it takes.
@@ -169,13 +173,13 @@ pub struct RelationSet {
 }
 
 /// A player's list of relations, as read.
-struct RelationList {
+pub(crate) struct RelationList {
     header: u64,
     begin: u64,
     end: u64,
     capacity: u64,
     /// The bytes of each entry.
-    entries: Vec<Vec<u8>>,
+    pub(crate) entries: Vec<Vec<u8>>,
 }
 
 impl Session {
@@ -185,6 +189,22 @@ impl Session {
             return Ok(Vec::new());
         };
         Ok(list.entries.iter().enumerate().filter_map(|(index, entry)| self.tie_at(index, entry)).collect())
+    }
+
+    /// What a rule on where players are from asks of `player`: his ties, and the nations that count for him with his
+    /// nationalities, by UID.
+    pub(crate) fn origins(&self, player: &PlayerSummary) -> Result<(Vec<Relation>, Vec<u32>), MoveError> {
+        let r = &self.layout.relation;
+        let entries = self.relation_list(player)?.map(|list| list.entries).unwrap_or_default();
+        let counted = entries
+            .iter()
+            .filter(|entry| (entry[r.target_kind as usize], entry[r.relation as usize]) == (NATION, COUNTED));
+        let nations = counted.filter_map(|entry| {
+            let nation = u64::from_le_bytes(entry[r.target as usize..r.target as usize + 8].try_into().ok()?);
+            nation_uid(&self.process, &self.layout, nation)
+        });
+        let nations = nations.collect();
+        Ok((entries.iter().enumerate().filter_map(|(index, entry)| self.tie_at(index, entry)).collect(), nations))
     }
 
     /// Every entry of the list of relations of `player`, as stored, ties of the kinds the editor leaves alone
@@ -255,16 +275,23 @@ impl Session {
         if patches.0.is_empty() || self.relations(player)?.iter().any(|tie| tie.index != index && same(tie, &after)) {
             return Err(MoveError::SameRelation);
         }
-        Ok(RelationPlan { player: player.uid, before: Some(before), after: Some(after), ..RelationPlan::new(patches) })
+        let list = ListChange { patches: patches.0, grow: None };
+        Ok(RelationPlan { player: player.uid, before: Some(before), after: Some(after), grows: false, list })
     }
 
     /// Works out taking the tie at `index` out of the list of `player`: the entries after it move up one. Nothing is
     /// written.
     pub fn plan_relation_removal(&self, player: &PlayerSummary, index: usize) -> Result<RelationPlan, MoveError> {
-        let size = self.layout.relation.size;
         let list = self.relation_list(player)?.ok_or(MoveError::NoRelation { index })?;
         let before = list.entries.get(index).and_then(|entry| self.tie_at(index, entry));
         let before = before.ok_or(MoveError::NoRelation { index })?;
+        let list = self.entry_removed(&list, index);
+        Ok(RelationPlan { player: player.uid, before: Some(before), after: None, grows: false, list })
+    }
+
+    /// Works out taking the entry at `index` out of `list`, which holds it: the entries after it move up one.
+    pub(crate) fn entry_removed(&self, list: &RelationList, index: usize) -> ListChange {
+        let size = self.layout.relation.size;
         let entries = &list.entries;
         let last = entries.len() - 1;
         let mut patches = Patches::default();
@@ -272,7 +299,7 @@ impl Session {
         patches.push(list.begin + index as u64 * size, entries[index..last].concat(), entries[index + 1..].concat());
         patches.push(list.header + 8, list.end.to_le_bytes(), (list.end - size).to_le_bytes());
         patches.push(list.begin + last as u64 * size, entries[last].clone(), vec![0; size as usize]);
-        Ok(RelationPlan { player: player.uid, before: Some(before), ..RelationPlan::new(patches) })
+        ListChange { patches: patches.0, grow: None }
     }
 
     /// Works out adding a tie of `tie` to `target` to the list of `player`, with the homegrown rule `rule` for a
@@ -285,39 +312,47 @@ impl Session {
         target: TieTarget,
         rule: Option<u8>,
     ) -> Result<RelationPlan, MoveError> {
-        let size = self.layout.relation.size;
         let list = self.relation_list(player)?.ok_or(MoveError::RelationsFull)?;
         let after = self.new_tie(player, list.entries.len(), tie, target, rule)?;
-        if self.room(&list)? == 0 {
+        let list = self.entry_added(&list, &self.entry_of(&after))?;
+        Ok(RelationPlan { player: player.uid, before: None, after: Some(after), grows: list.grow.is_some(), list })
+    }
+
+    /// Works out adding `entry` after the entries of `list`: where its block has room, or else in a grown list (see the
+    /// module's notes).
+    pub(crate) fn entry_added(&self, list: &RelationList, entry: &[u8]) -> Result<ListChange, MoveError> {
+        let size = self.layout.relation.size;
+        if self.room(list)? == 0 {
             let mut entries = list.entries.concat();
-            entries.extend(self.entry_of(&after));
+            entries.extend(entry);
             let was = [list.begin, list.end, list.capacity];
             let grow = self.growth(list.header, was, entries, size).ok_or(MoveError::RelationsFull)?;
-            return Ok(RelationPlan {
-                player: player.uid,
-                after: Some(after),
-                grows: true,
-                grow: Some(grow),
-                ..RelationPlan::new(Patches::default())
-            });
+            return Ok(ListChange { patches: Vec::new(), grow: Some(grow) });
         }
         let mut patches = Patches::default();
         let slot = self.process.read_bytes(list.end, size as usize)?;
-        patches.push(list.end, slot, self.entry_of(&after));
+        patches.push(list.end, slot, entry);
         let end = list.end + size;
         let header = [list.end.to_le_bytes(), list.capacity.to_le_bytes()].concat();
         patches.push(list.header + 8, header, [end.to_le_bytes(), list.capacity.max(end).to_le_bytes()].concat());
-        Ok(RelationPlan { player: player.uid, after: Some(after), ..RelationPlan::new(patches) })
+        Ok(ListChange { patches: patches.0, grow: None })
     }
 
-    /// Writes a planned change to a player's ties, each write over the bytes it expects, after checking them all. A list
-    /// to grow gets its buffer first: the entries are written into it, then the list is pointed at it.
-    pub fn apply_relation(&self, plan: &RelationPlan) -> Result<RelationSet, MoveError> {
-        let patches = match &plan.grow {
-            None => plan.patches.clone(),
+    /// Writes a planned change to a list of relations, each write over the bytes it expects, after checking them all,
+    /// and returns the writes. A list to grow gets its buffer first: the entries are written into it, then the list is
+    /// pointed at it.
+    pub(crate) fn write_relations(&self, change: &ListChange) -> Result<Vec<Patch>, MoveError> {
+        let patches = match &change.grow {
+            None => change.patches.clone(),
             Some(grow) => vec![self.grown_list(grow)?],
         };
         self.apply_patches(&patches)?;
+        Ok(patches)
+    }
+
+    /// Writes a planned change to a player's ties (see [`Session::write_relations`]).
+    pub fn apply_relation(&self, plan: &RelationPlan) -> Result<RelationSet, MoveError> {
+        let patches = self.write_relations(&plan.list)?;
         let RelationPlan { player, ref before, ref after, grows, .. } = *plan;
         Ok(RelationSet { player, before: before.clone(), after: after.clone(), grew: grows, patches })
     }
@@ -381,7 +416,7 @@ impl Session {
     }
 
     /// The list of relations of `player`, or `None` for a player without a record of them.
-    fn relation_list(&self, player: &PlayerSummary) -> Result<Option<RelationList>, MoveError> {
+    pub(crate) fn relation_list(&self, player: &PlayerSummary) -> Result<Option<RelationList>, MoveError> {
         let (p, size) = (&self.layout.player, self.layout.relation.size);
         if self.process.read_u32(player.address + p.at(p.uid, player.shift))? != player.uid {
             return Err(MoveError::Moved { uid: player.uid });

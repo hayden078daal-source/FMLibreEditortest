@@ -1186,6 +1186,7 @@ mod tests {
             sale_shares: None,
             clause_room: 0,
             loan: None,
+            permit: None,
         }
     }
 

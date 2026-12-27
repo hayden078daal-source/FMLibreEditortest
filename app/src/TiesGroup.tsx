@@ -1,18 +1,20 @@
 // The Nationality and homegrown group of a player's profile: his secondary nationalities, and the nations and clubs
 // he was trained in, which decide whether he counts as homegrown under a competition's rules (as the game's
-// eligibility page shows them). The button under it opens the dialog that changes them: each change is written at
-// once, logged like any change and undone from the Changes view.
+// eligibility page shows them); and whether he has the work permit he needs where he plays. The button under it opens the
+// dialog that changes them: each change is written at once, logged like any change and undone from the Changes view.
 
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ClubSearch } from "./ClubSearch";
-import { addTie, changeTie, homegrownRules, listNations, removeTie } from "./editing";
+import { CompetitionCheck } from "./CompetitionCheck";
+import { addTie, changeTie, giveWorkPermit, homegrownRules, listNations, removeTie } from "./editing";
 import { describeError } from "./format";
 import { InfoTip } from "./InfoTip";
-import { tieText as text } from "./labels";
+import { registrationText, tieText as text } from "./labels";
 import { ClubLine } from "./MoveDialog";
 import { ClubLink, ClubLogo, NationFlag, PICTURE_SIZE, WithPicture } from "./Picture";
 import { Fact } from "./ProfileParts";
+import { RegistrationDialog } from "./RegistrationDialog";
 import type { ClubSummary, Nation, PlayerDetails, Tie, TieKind } from "./types";
 import { useModal } from "./useModal";
 import { EditorContext } from "./useProfileEditing";
@@ -74,20 +76,27 @@ function TieLine({ tie, rule = true, open = false }: { tie: Tie; rule?: boolean;
   );
 }
 
-/** The group in the profile, and the button that opens the dialog while the game can be written to. */
+/**
+ * The group in the profile, and the buttons that open its dialogs while the game can be written to: the one that changes
+ * his ties, and the one with the lists his club registers its squad on.
+ */
 export function TiesGroup({ details }: { details: PlayerDetails }) {
-  const { editable, readOnlyNote } = useContext(EditorContext);
-  const [open, setOpen] = useState(false);
+  const { editable, readOnlyNote, registersSquads } = useContext(EditorContext);
+  const [open, setOpen] = useState<"ties" | "registration" | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
+  const registrationButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
 
-  // Once the dialog is gone, focus goes back to the button that opened it.
+  // Once a dialog is gone, focus goes back to the button that opened it.
   useEffect(() => {
-    if (wasOpen.current && !open) {
-      button.current?.focus();
+    if (open === null && wasOpen.current !== null) {
+      (wasOpen.current === "ties" ? button : registrationButton).current?.focus();
     }
     wasOpen.current = open;
   }, [open]);
+
+  // The club he plays for, which registers him: where he is on loan, not the one he belongs to.
+  const club = details.loan?.clubUid ?? details.clubUid;
 
   return (
     <section className="profile-group">
@@ -111,8 +120,26 @@ export function TiesGroup({ details }: { details: PlayerDetails }) {
             </Fact>
           );
         })}
+        {(details.permit === "has" || details.permit === "lacks") && (
+          <Fact label={text.permit}>
+            {details.permit === "has" ? text.permitHas : <span className="permit-lacks">{text.permitLacks}</span>}
+          </Fact>
+        )}
       </dl>
       <div className="ties-foot">
+        {registersSquads && club !== null && (
+          <button
+            ref={registrationButton}
+            type="button"
+            className="heal-toggle"
+            aria-haspopup="dialog"
+            disabled={!editable}
+            data-tip={editable ? registrationText.openTitle : readOnlyNote}
+            onClick={() => setOpen("registration")}
+          >
+            {registrationText.title}
+          </button>
+        )}
         <button
           ref={button}
           type="button"
@@ -120,12 +147,15 @@ export function TiesGroup({ details }: { details: PlayerDetails }) {
           aria-haspopup="dialog"
           disabled={!editable}
           data-tip={editable ? text.changeTitle : readOnlyNote}
-          onClick={() => setOpen(true)}
+          onClick={() => setOpen("ties")}
         >
           {text.change}
         </button>
       </div>
-      {open && <TiesDialog details={details} onClose={() => setOpen(false)} />}
+      {open === "ties" && <TiesDialog details={details} onClose={() => setOpen(null)} />}
+      {open === "registration" && club !== null && (
+        <RegistrationDialog club={club} player={details.uid} onClose={() => setOpen(null)} />
+      )}
     </section>
   );
 }
@@ -149,7 +179,7 @@ type Picking = { kind: "change"; tie: Tie } | { kind: "add" } | null;
  * has read the game again; then the dialog shows the ties the game holds.
  */
 function TiesDialog({ details, onClose }: TiesDialogProps) {
-  const { onEdited } = useContext(EditorContext);
+  const { onEdited, registersSquads, givesPermits } = useContext(EditorContext);
   const base = useId();
   const id = (part: string) => `${base}-${part}`;
   const dialog = useRef<HTMLDivElement>(null);
@@ -190,7 +220,7 @@ function TiesDialog({ details, onClose }: TiesDialogProps) {
   // to the control that had it, or to Close when that control went with the tie it changed.
   useEffect(() => {
     setBusy(false);
-  }, [details.ties]);
+  }, [details]);
 
   useEffect(() => {
     if (busy) {
@@ -464,6 +494,22 @@ function TiesDialog({ details, onClose }: TiesDialogProps) {
                 </h3>
                 {ties.length === 0 && <p className="muted tie-none">{text.none}</p>}
                 <ul className="tie-rows">{ties.map(row)}</ul>
+                {kind === "workPermit" && details.permit === "lacks" && (
+                  <div className="tie-row permit-row">
+                    <span className="tie-target permit-lacks">{`${text.permit} · ${text.permitLacks}`}</span>
+                    {givesPermits && (
+                      <button
+                        type="button"
+                        className="give-permit"
+                        disabled={busy}
+                        data-tip={text.givePermitTitle}
+                        onClick={() => void write(() => giveWorkPermit(uid))}
+                      >
+                        {text.givePermit}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {kind === "nationality" && room && (
                   <select
                     aria-label={text.addNationality}
@@ -528,6 +574,7 @@ function TiesDialog({ details, onClose }: TiesDialogProps) {
               </section>
             );
           })}
+          {registersSquads && <CompetitionCheck uid={uid} ties={details.ties} />}
         </div>
 
         <div className="ties-status" role="status">

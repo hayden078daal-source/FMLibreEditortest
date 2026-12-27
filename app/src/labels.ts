@@ -236,6 +236,9 @@ export const permanentText = strings.permanent;
 /** A player's secondary nationalities and homegrown status: the group in his profile and its dialog. */
 export const tieText = strings.ties;
 
+/** Registering a club's players for its competitions, and how a player counts in one. */
+export const registrationText = strings.registration;
+
 /** A contract's bonuses and clauses: the button under them in the profile and its dialog. */
 export const clauseText = strings.clauses;
 

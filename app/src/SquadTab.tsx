@@ -52,6 +52,7 @@ import {
   massEditText,
   positionLabel,
   profileText,
+  registrationText,
   squadText as text,
   swapNote,
   teamLabel,
@@ -63,6 +64,7 @@ import { PlayerDialog } from "./PlayerProfile";
 import { AbilityChange, useEarlierAbilities } from "./PlayerProgress";
 import type { Loaded, PanelIds } from "./ProfileParts";
 import { refusalLines } from "./refusals";
+import { RegistrationDialog } from "./RegistrationDialog";
 import { SkeletonRows } from "./Skeleton";
 import { SortHeader } from "./SortHeader";
 import { SquadRowMenu, type RowAction } from "./SquadRowMenu";
@@ -318,6 +320,8 @@ export function SquadTab(props: SquadTabProps) {
   const focusBack = (action: TeamButton) => (actionButtons.current.get(action) ?? moreButton.current)?.focus();
   // Whether the Batch traits dialog is up.
   const [batchTraitsOpen, setBatchTraitsOpen] = useState(false);
+  // The club whose squad lists are open: a linked team's is not the tab's.
+  const [registering, setRegistering] = useState<number | null>(null);
   const wasBatchTraitsOpen = useRef(false);
   // The team the Set tactics dialog is up for.
   const [tacticsTeam, setTacticsTeam] = useState<ClubTeam | null>(null);
@@ -690,6 +694,7 @@ export function SquadTab(props: SquadTabProps) {
               buttonsRef={actionButtons}
               onBatchTraits={() => setBatchTraitsOpen(true)}
               onMassEdit={() => askToLeave(() => setMassTeam(team))}
+              onRegister={() => setRegistering(team.clubUid)}
               moreRef={moreButton}
             />
             {/* What the actions cover, for whoever asks: not a line that is always there. */}
@@ -830,6 +835,7 @@ export function SquadTab(props: SquadTabProps) {
         />
       )}
 
+      {registering !== null && <RegistrationDialog club={registering} onClose={() => setRegistering(null)} />}
       {batchTraitsOpen && team && (
         <BatchTraitsDialog
           team={team}
@@ -906,6 +912,9 @@ export function stepName(action: TeamAction): string {
   }
 }
 
+/** What an item of the More actions menu is for: an action that could be a button, or one of the menu's own. */
+type MenuPick = TeamButton | "massEdit" | "register" | "chooseButtons";
+
 interface TeamActionsProps {
   team: ClubTeam;
   /** Whether the game can be written to. */
@@ -923,6 +932,8 @@ interface TeamActionsProps {
   onBatchTraits: () => void;
   /** Opens the Mass edit dialog for the shown team's players. */
   onMassEdit: () => void;
+  /** Opens the lists the club registers its squads on. */
+  onRegister: () => void;
   /**
    * The More actions button, which takes focus back once a dialog one of its items opened is closed: Set tactics, Batch
    * traits or Destroy's question where they are not buttons, and Choose buttons.
@@ -951,9 +962,10 @@ function TeamActions({
   buttonsRef,
   onBatchTraits,
   onMassEdit,
+  onRegister,
   moreRef,
 }: TeamActionsProps) {
-  const { readOnlyNote } = useContext(EditorContext);
+  const { readOnlyNote, registersSquads } = useContext(EditorContext);
   const chosen = useTeamButtons();
   // Whether the Choose buttons dialog is up; once it closes, focus goes back to More actions, which opened it.
   const [choosing, setChoosing] = useState(false);
@@ -1000,7 +1012,7 @@ function TeamActions({
   const buttons = actions.filter((item) => chosen.includes(item.action));
   const destroy = buttons.find((item) => item.action === "destroy");
   const kept = actions.filter((item) => !chosen.includes(item.action));
-  const menu: MenuAction<TeamButton | "massEdit" | "chooseButtons">[] = [
+  const menu: MenuAction<MenuPick>[] = [
     ...kept.filter((item) => item.action !== "destroy"),
     // Mass edit is in the menu alone: the last of those that open a dialog.
     {
@@ -1010,6 +1022,18 @@ function TeamActions({
       waiting: !editable || empty,
       dialog: true,
     },
+    // So is the squad's registration, for the club's teams together, where the editor knows this version's lists.
+    ...(registersSquads
+      ? [
+          {
+            action: "register" as const,
+            label: `${registrationText.title}…`,
+            title: hover(registrationText.openTitle, null),
+            waiting: !editable,
+            dialog: true,
+          },
+        ]
+      : []),
     // Destroy is the menu's last action, in red and under a rule of its own.
     ...kept.filter((item) => item.action === "destroy").map((item) => ({ ...item, danger: true, rule: true })),
     {
@@ -1021,10 +1045,13 @@ function TeamActions({
       rule: true,
     },
   ];
-  const pick = (action: TeamButton | "massEdit" | "chooseButtons") => {
+  const pick = (action: MenuPick) => {
     switch (action) {
       case "massEdit":
         onMassEdit();
+        break;
+      case "register":
+        onRegister();
         break;
       case "setTactics":
         onTactics();

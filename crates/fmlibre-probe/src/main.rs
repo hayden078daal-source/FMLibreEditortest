@@ -15,9 +15,9 @@ use fmlibre_core::{
     ATTRIBUTE_GROUPS, ArrayCandidate, ArrayRvas, ArraySource, AttributeBound, BuildProfile, Buyer, CaptainRole,
     ClubIndex, Entity, ExportFormat, ExportHeader, Exported, Field, FmDate, Found, GAME_EXE, GAME_PLUGIN, GameInfo,
     GamePictures, GraphicsIndex, Kind, LimitCount, LoadedSave, Loan, LoanDeal, MANAGER, Manager, MoveTerms, NameKind,
-    PERSONALITY, POSITIONS, PersonNames, Picture, PlanRequest, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort,
-    PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes, Prospect, Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX,
-    SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season, Session, SessionError,
+    PERSONALITY, POSITIONS, PermitState, PersonNames, Picture, PlanRequest, PlayerFilter, PlayerIndex, PlayerOrder,
+    PlayerSort, PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes, Prospect, Purpose, STAFF_ATTRIBUTE_GROUPS,
+    SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season, Session, SessionError,
     SponsorshipReadError, SquadLimits, SquadRule, StaffIndex, StrongFoot, Target, Tie, TieTarget, ValueModel,
     WonderkidOrder, WonderkidRequest, date_line, diagnostics_report, finance_line, find_game, future_profile, job_name,
     layout_line, manager_line, nations, profile_text, retirement_line, saves_loaded_line, scan_object_arrays,
@@ -614,6 +614,60 @@ enum Command {
         /// With --restore, how many seconds to wait before putting them back, to look at the game meanwhile.
         #[arg(long, default_value_t = 0)]
         hold: u64,
+    },
+    /// Show the lists a club's teams register their squads on: the competitions each is for, how many it takes, who is
+    /// on it and who is not, and how it stands against the limits. With --player and --list, put him on the list or, with
+    /// --off, take him off it.
+    Registrations {
+        /// The club's UID.
+        club: u32,
+        /// The UID of a player to register.
+        #[arg(long, requires = "list")]
+        player: Option<u32>,
+        /// The list, as numbered in the listing.
+        #[arg(long, requires = "player")]
+        list: Option<usize>,
+        /// Take him off the list.
+        #[arg(long, requires = "player")]
+        off: bool,
+        /// Put it back afterwards and check it: tests the change without changing the save.
+        #[arg(long, requires = "player")]
+        restore: bool,
+    },
+    /// Show who of those who play for a club needs a work permit there, and who of them has one; or, of every club, how
+    /// many. With --give, give one to those who need it and have none, or to --player alone.
+    Permits {
+        /// The club's UID.
+        club: Option<u32>,
+        #[arg(long, requires = "club")]
+        give: bool,
+        /// Give one to the player with this UID alone.
+        #[arg(long, requires = "give")]
+        player: Option<u32>,
+        /// Take them away afterwards and check it: tests the change without changing the save.
+        #[arg(long, requires = "give")]
+        restore: bool,
+    },
+    /// Show the transfer windows of the divisions matching TEXT, or of every nation's top division. With --window,
+    /// --opens and --closes, give one of the division TEXT names other days.
+    Windows {
+        /// Words to look for in the competitions' names, or a competition's UID.
+        text: Option<String>,
+        /// The window, as numbered in the listing.
+        #[arg(long, requires_all = ["opens", "closes", "text"])]
+        window: Option<usize>,
+        /// Its first day this season (YYYY-MM-DD).
+        #[arg(long, requires = "window")]
+        opens: Option<String>,
+        /// Its last day this season (YYYY-MM-DD).
+        #[arg(long, requires = "window")]
+        closes: Option<String>,
+        /// Give the seasons to come the same days.
+        #[arg(long, requires = "window")]
+        later: bool,
+        /// Put them back afterwards and check them: tests the change without changing the save.
+        #[arg(long, requires = "window")]
+        restore: bool,
     },
     /// Work out a move as the app's transfer dialog does, on the player's contract, and say whether it can be made.
     /// Writes nothing.
@@ -1612,6 +1666,9 @@ fn run(cli: Cli) -> Result<()> {
                 | Command::Prizes { loss: Some(_), .. }
                 | Command::Rules { current: Some(_), .. }
                 | Command::Rules { next: Some(_), .. }
+                | Command::Registrations { player: Some(_), .. }
+                | Command::Windows { window: Some(_), .. }
+                | Command::Permits { give: true, .. }
                 | Command::Release { .. }
                 | Command::StaffRelease { .. }
                 | Command::StaffMove { .. }
@@ -1826,6 +1883,20 @@ fn run(cli: Cli) -> Result<()> {
             changes.extend(pairs(Season::Next, next));
             let session = connect(process, ArraySource::ProfileFirst)?;
             rules(&session, text.as_deref(), &changes, (all, places, sources, list_only), restore.then_some(hold))
+        }
+        Command::Registrations { club, player, list, off, restore } => {
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            registrations(&session, club, player.zip(list), !off, restore)
+        }
+        Command::Permits { club, give, player, restore } => {
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            permits(&session, club, give.then_some(player), restore)
+        }
+        Command::Windows { text, window, opens, closes, later, restore } => {
+            let day = |day: Option<String>| day.as_deref().map(parse_iso_date).transpose();
+            let days = day(opens)?.zip(day(closes)?);
+            let session = connect(process, ArraySource::ProfileFirst)?;
+            transfer_windows(&session, text.as_deref(), window.zip(days), later, restore)
         }
         Command::Plan { uid, club, release } => {
             plan_move(&connect(process, ArraySource::ProfileFirst)?, uid, club, release)
@@ -5700,6 +5771,9 @@ fn move_player(
     if plan.leaves_a_human_club() {
         println!("  out of {} of the human club's selections", done.selections());
     }
+    for uid in done.permits() {
+        println!("  {} given a work permit", players.get(uid).map_or("someone", |player| player.name.as_str()));
+    }
     let paid = match (fee_plan, from_club) {
         (Some(fee_plan), Some(from_club)) => match session.pay_fee(&fee_plan, to, from_club) {
             Ok(paid) => paid,
@@ -6383,6 +6457,232 @@ fn print_prize_money(prize: &PrizeMoney, addresses: &[u64]) {
     println!("  per match: win {win}, draw {}, loss {}", pounds(prize.draw), pounds(prize.loss));
 }
 
+/// Lists the lists the teams of the club `club` register their squads on, and puts a player on one (the player's UID and
+/// the list's number as listed), or takes him off it.
+fn registrations(
+    session: &Session,
+    club: u32,
+    change: Option<(u32, usize)>,
+    registered: bool,
+    restore: bool,
+) -> Result<()> {
+    let players = PlayerIndex::new(session.players()?);
+    let clubs = ClubIndex::new(session.clubs()?);
+    let club = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
+    let rules = session.squad_rules()?;
+    let fixtures = session.fixtures()?;
+    let read = || Ok::<_, anyhow::Error>(session.squad_lists(club, &rules, &fixtures, &players)?);
+    let name =
+        |uid: &u32| players.get(*uid).map_or_else(|| uid.to_string(), |player| format!("{} ({uid})", player.name));
+    let found = read()?;
+    println!("{} (UID {}): {} players can be registered", club.name, club.uid, found.players.len());
+    // What the game holds of matches of its teams, by competition.
+    for (team, &object) in session.team_objects(club)?.iter().enumerate() {
+        for competition in fixtures.competitions_of(object) {
+            let of = |found: &&fmlibre_core::Match| {
+                found.competition == Some(competition) && (found.home == object || found.away == object)
+            };
+            let days: Vec<FmDate> = fixtures.matches().iter().filter(of).map(|found| found.day).collect();
+            let known = rules.iter().find(|rules| rules.places().db == competition);
+            println!(
+                "  team {team} plays {} in {}, {} to {}",
+                days.len(),
+                known.map_or("a competition without rules", |rules| rules.competition.name.as_str()),
+                iso_date(days.first().copied()),
+                iso_date(days.last().copied())
+            );
+        }
+    }
+    for (number, list) in found.lists.iter().enumerate() {
+        let competitions: Vec<&str> = list.competitions.iter().map(|competition| competition.name.as_str()).collect();
+        let most = list.list.most.map_or_else(|| "no limit".to_owned(), |most| format!("at most {most}"));
+        println!();
+        println!(
+            "List {number}, of team {}: kind {}, {most}, {} registered · {}",
+            list.team,
+            list.list.kind,
+            list.registered.len(),
+            competitions.join("; ")
+        );
+        for count in &list.limits {
+            let on = count.members.iter().filter(|uid| list.registered.contains(uid)).count();
+            println!(
+                "  {}: {on} registered of {} at the club, {} {}",
+                count.limit.name,
+                count.members.len(),
+                if count.limit.at_most { "at most" } else { "at least" },
+                count.limit.value
+            );
+        }
+        println!("  on it: {}", list.registered.iter().map(name).collect::<Vec<_>>().join(", "));
+        let off =
+            found.players.iter().filter(|player| player.team == list.team && !list.registered.contains(&player.uid));
+        println!("  not on it: {}", off.map(|player| name(&player.uid)).collect::<Vec<_>>().join(", "));
+    }
+    let Some((uid, number)) = change else {
+        return Ok(());
+    };
+    let player = players.get(uid).with_context(|| format!("no player with UID {uid}"))?;
+    let list = found.lists.get(number).with_context(|| format!("no list {number}"))?;
+    let (team, kind) = (list.team, list.list.kind);
+    let on = || Ok::<_, anyhow::Error>(read()?.lists.get(number).is_some_and(|list| list.registered.contains(&uid)));
+    println!();
+    if session.register(player, club, team, kind, registered)?.is_none() {
+        println!("{} is as wanted already", player.name);
+        return Ok(());
+    }
+    ensure!(on()? == registered, "the player is not on the list as wanted");
+    println!("{} {}", player.name, if registered { "registered" } else { "taken off the list" });
+    if restore {
+        session.register(player, club, team, kind, !registered)?;
+        ensure!(on()? != registered, "the list is not as it was");
+        println!("put back, verified");
+    }
+    Ok(())
+}
+
+/// Lists the players of the club `club` who need a work permit there, or how many of every club's do by the club's nation,
+/// and gives one to those without: all of them, or the player named.
+fn permits(session: &Session, club: Option<u32>, give: Option<Option<u32>>, restore: bool) -> Result<()> {
+    let players = PlayerIndex::new(session.players()?);
+    let clubs = ClubIndex::new(session.clubs()?);
+    let Some(club) = club else {
+        // By the club's nation: how many need none, have one, and lack it, and who the last are.
+        let mut counts: BTreeMap<&str, [usize; 3]> = BTreeMap::new();
+        let mut lacking: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for player in players.iter() {
+            let club = player.club_uid.and_then(|club| clubs.get(club));
+            let Some((nation, name)) = club.and_then(|club| club.nation_uid.zip(club.nation.as_deref())) else {
+                continue;
+            };
+            let state = session.permit_state(player, nation).context("this build's permits are not known")?;
+            counts.entry(name).or_default()[state as usize] += 1;
+            if state == PermitState::Lacks {
+                let club = club.map_or("-", |club| club.name.as_str());
+                lacking.entry(name).or_default().push(format!("{} ({}, {club})", player.name, player.uid));
+            }
+        }
+        for (nation, [free, have, lack]) in counts.iter().filter(|(_, [_, have, lack])| have + lack > 0) {
+            let who = lacking.get(nation).map(|names| format!(": {}", names.join(", "))).unwrap_or_default();
+            println!("{nation}: {have} have one, {free} need none, {lack} lack it{who}");
+        }
+        return Ok(());
+    };
+    let club = clubs.get(club).with_context(|| format!("no club with UID {club}"))?;
+    let nation = club.nation_uid.context("the club has no nation")?;
+    println!("{} (UID {}) · {}", club.name, club.uid, club.nation.as_deref().unwrap_or("-"));
+    let mut lacking = Vec::new();
+    for player in players.iter().filter(|player| player.club_uid == Some(club.uid)) {
+        let state = session.permit_state(player, nation).context("this build's permits are not known")?;
+        if state != PermitState::NotNeeded {
+            println!("  {} ({}): {state:?}", player.name, player.uid);
+        }
+        if state == PermitState::Lacks {
+            lacking.push(player);
+        }
+    }
+    let Some(only) = give else {
+        return Ok(());
+    };
+    lacking.retain(|player| only.is_none_or(|uid| uid == player.uid));
+    ensure!(!lacking.is_empty(), "nobody to give one to");
+    let mut given = Vec::new();
+    for player in &lacking {
+        let done = session.give_permit(player, club)?.context("he has one already")?;
+        ensure!(session.permit_state(player, nation) == Some(PermitState::Has), "{} has none still", player.name);
+        println!("  {} given one", player.name);
+        given.push(done);
+    }
+    if restore {
+        for (player, done) in lacking.iter().zip(&given).rev() {
+            session.undo_permit(done)?;
+            ensure!(session.permit_state(player, nation) == Some(PermitState::Lacks), "{} has one still", player.name);
+        }
+        println!("  taken away again, verified");
+    }
+    Ok(())
+}
+
+/// Lists the transfer windows of the divisions matching `text`, or of every nation's top division, and gives one of
+/// them (its number as listed) other days.
+fn transfer_windows(
+    session: &Session,
+    text: Option<&str>,
+    change: Option<(usize, (FmDate, FmDate))>,
+    later: bool,
+    restore: bool,
+) -> Result<()> {
+    let found = session.squad_rules()?;
+    let uid = text.and_then(|text| text.trim().parse::<u32>().ok());
+    let words: Vec<String> =
+        text.map(fmlibre_core::fold).unwrap_or_default().split_whitespace().map(str::to_owned).collect();
+    let mut shown: Vec<&fmlibre_core::CompetitionRules> = found
+        .iter()
+        .filter(|rules| {
+            let competition = &rules.competition;
+            let nation = competition.nation.as_deref().unwrap_or_default();
+            let names = fmlibre_core::fold(&format!("{} {nation}", competition.name));
+            match uid {
+                Some(uid) => competition.uid == uid,
+                None if words.is_empty() => rules.level == Some(0),
+                None => rules.level.is_some() && words.iter().all(|word| names.contains(word.as_str())),
+            }
+        })
+        .collect();
+    shown.sort_by_cached_key(|rules| (rules.competition.nation.clone(), rules.level, rules.competition.uid));
+    let day = iso_date;
+    for rules in &shown {
+        let nation = rules.competition.nation.as_deref().unwrap_or("no nation");
+        println!(
+            "{} (UID {}) · {nation} · level {:?} · season {} · turns on {}",
+            rules.competition.name,
+            rules.competition.uid,
+            rules.level,
+            rules.season.map_or_else(|| "?".to_owned(), |season| season.to_string()),
+            rules.season_turn.map_or_else(|| "?".to_owned(), |turn| format!("{:02}-{:02}", turn.month, turn.day)),
+        );
+        for window in session.transfer_windows(rules) {
+            println!(
+                "  {}: {:?}, {} to {}{}, next season {} to {}, levels {} to {}{}",
+                window.index,
+                window.kind,
+                day(window.opens),
+                day(window.closes),
+                if window.open { " (open)" } else { "" },
+                day(window.next_opens),
+                day(window.next_closes),
+                window.highest_level.map_or_else(|| "any".to_owned(), |level| level.to_string()),
+                window.lowest_level.map_or_else(|| "any".to_owned(), |level| level.to_string()),
+                if window.changeable { "" } else { ", NOT IN THE RECORDS" }
+            );
+        }
+    }
+    let Some((number, (opens, closes))) = change else {
+        return Ok(());
+    };
+    let [rules] = shown[..] else {
+        bail!("name one competition");
+    };
+    let read = || session.transfer_windows(rules).into_iter().find(|window| window.index == number);
+    let before = read().with_context(|| format!("no window {number}"))?;
+    let plan = session.plan_window_change(rules, &before, opens, closes, later)?;
+    session.apply_window_change(&plan)?;
+    let after = read().context("the window is gone")?;
+    ensure!((after.opens, after.closes) == (Some(opens), Some(closes)), "the window does not read back as written");
+    println!(
+        "\nWindow {number}: {} to {}{}",
+        day(after.opens),
+        day(after.closes),
+        if after.open { " (open)" } else { "" }
+    );
+    if restore {
+        session.undo_window_change(&plan)?;
+        ensure!(read().as_ref() == Some(&before), "the window is not as it was");
+        println!("put back, verified");
+    }
+    Ok(())
+}
+
 /// Lists the squad rules of the competitions matching `text`, this season's and next season's, and makes `changes`
 /// (a season, the rule's number in its list as listed, the new value) in the one competition they name. `all` also
 /// lists the competitions with no rule, `places` where the lists and rules are in the game's memory, `sources` what
@@ -6460,6 +6760,10 @@ fn rules(
             let others: Vec<&str> =
                 rules.shared_with.iter().map(|uid| names.get(uid).copied().unwrap_or("another competition")).collect();
             println!("  Its lists are also those of: {}", others.join("; "));
+        }
+        if let Some(list) = rules.squad_list {
+            let most = list.most.map_or_else(|| "any number".to_owned(), |most| format!("at most {most}"));
+            println!("  Its squads are registered on lists of kind {}, {most} players on one", list.kind);
         }
         if rules.unsaved {
             println!("  No record keeps its rules: the game makes them itself, and a change lasts until it does again");

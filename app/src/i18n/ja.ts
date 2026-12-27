@@ -218,6 +218,10 @@ const errors: ErrorTexts = {
   "arrange.buyBackDays": (p) => `買い戻し額の開始日は${dayText(p.earliest)}以降、終了日はそれより後にしてください。`,
   "arrange.competition": (p) => `UID ${p.uid} の大会はゲームにありません。`,
   "move.tooMany": (p) => `一度に移籍できるのは${p.most}人までです。`,
+  "registration.tooMany": (p) => `一度に登録できるのは${p.most}人までです。`,
+  "registration.notHere": () => "この選手はもうこのクラブでプレーしていません。",
+  "window.days": (p) => `移籍期間は${dayText(p.first)}から${dayText(p.last)}の間に開いて閉じる必要があります。`,
+  "window.fixed": () => "この移籍期間はゲーム自身が決めるため、変更できません。",
   "loan.noModel": () => "ゲームには、これの手本にできる進行中の自前のレンタルがありません。ゲーム内で1日進めてからもう一度お試しください。",
   "move.sellOn": () => "1〜50のパーセントを入力してください。",
   "move.sellOnLayout": () => "このバージョンでは次回移籍金の配分に対応していません。",
@@ -733,6 +737,9 @@ export const ja: Strings = {
     "loan.option_fee": "買い取りオプション",
     "loan.squad_status": "合意済みの出場時間（ローン）",
     "contract.job": "職",
+    registration: "メンバー登録",
+    permit: "労働許可",
+    window: "移籍期間",
     "tie.nationality": "第2国籍",
     "tie.trainedInNation": "育成された国",
     "tie.trainedAtClub": "育成されたクラブ",
@@ -1670,14 +1677,14 @@ export const ja: Strings = {
       internationals: "代表選手",
       otherTeam: "他チームに登録された選手",
       firstTeam: "トップチームに登録された選手",
-      over: (age: number) => `${format(age)}歳超の選手`,
+      over: (age: number) => `${format(age)}歳以上の選手`,
       under: (age: number) => `${format(age)}歳未満の選手`,
       domesticUnder: (age: number) => `${format(age)}歳未満の自国籍選手`,
-      foreignOver: (age: number) => `${format(age)}歳超の外国籍選手`,
-      goalkeepersOver: (age: number) => `${format(age)}歳超のゴールキーパー`,
-      outfieldOver: (age: number) => `${format(age)}歳超のフィールドプレーヤー`,
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `${format(fromAge)}–${format(toAge)}歳で育成`;
+      foreignOver: (age: number) => `${format(age)}歳以上の外国籍選手`,
+      goalkeepersOver: (age: number) => `${format(age)}歳以上のゴールキーパー`,
+      outfieldOver: (age: number) => `${format(age)}歳以上のフィールドプレーヤー`,
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `${format(fromAge)}–${format(toAge)}歳で育成${butLoans ? "、ローンを除く" : ""}`;
         if (from === "club") {
           return `クラブのホームグロウン（${ages}）`;
         }
@@ -1686,6 +1693,9 @@ export const ja: Strings = {
       homegrownUnder: (age: number, fromAge: number, toAge: number) =>
         `国のホームグロウンの${format(age)}歳未満の選手（${format(fromAge)}–${format(toAge)}歳で育成）`,
     },
+    ageFrom: (age: number, day: string | null) => `${day === null ? "" : `${day}時点で`}${format(age)}歳以上`,
+    ageBelow: (age: number, day: string | null) => `${day === null ? "" : `${day}時点で`}${format(age)}歳未満`,
+    ageYearMore: "昨シーズンからの選手は1歳上まで",
     unnamedKind: (kind: number) => `種類${format(kind)}のルール`,
     gameKey: (key: string) => `ゲーム内でのこのルールの名前：${key}`,
     teamsFrom: (competition: string) => `${competition}のチーム`,
@@ -1725,6 +1735,29 @@ export const ja: Strings = {
     ruleField: (season: string, rule: string) => `スカッドルール、${season}：${rule}`,
     alsoFor: (count: number) =>
       count === 1 ? "同じルールの他の1大会にも適用" : `同じルールの他の${format(count)}大会にも適用`,
+    windows: {
+      title: "移籍期間",
+      info:
+        "クラブは新しい日程ですぐに移籍を行います。締切日とそのニュースは、セーブを読み込み直すと反映されます。" +
+        "期間は、この国のこのレベルのすべてのディビジョンに共通です。",
+      reading: "移籍期間を読み取り中…",
+      none: "ゲームはこの大会のクラブに独自の移籍期間を設けていません。",
+      columns: { window: "期間", current: "今シーズン", next: "来シーズン" },
+      kinds: { transfers: "移籍", freeAgents: "フリーエージェントのみ" },
+      open: "期間中",
+      unknown: "ゲームが決定",
+      fixedTitle: "この期間はゲーム自身が決めるため、変更できません",
+      change: "変更",
+      changeOf: (window: string) => `${window}の期間を変更`,
+      opens: "開始",
+      closes: "終了",
+      later: "以降のシーズンも",
+      save: "保存",
+      saving: "保存中…",
+      cancel: "キャンセル",
+      invalid: (first: string, last: string) =>
+        `${first}から${last}の間の2日を、1日目が2日目より前になるように入力してください。`,
+    },
   },
   app: {
     stage: "ベータ",
@@ -1986,6 +2019,8 @@ export const ja: Strings = {
     continueHint: "変更はゲームが進行した後に表示されます：ゲームで「続ける」を押してください。",
     swappedWith: (name: string) => `${name}とトレード`,
     released: (name: string) => `${name}を契約解除`,
+    workPermit: (name: string) => `${name}に労働許可を付与`,
+    noWorkPermit: (name: string) => `${name}には労働許可が必要ですが、付与できませんでした`,
     fee: (amount: string) => `移籍金 ${amount}`,
     arranged: (date: string) => `ゲームは${date}に移動を行います`,
     arrangedLoan: (day: string, until: string) => `ゲームは${day}にレンタル移籍を行います（${until}まで）`,
@@ -1993,6 +2028,8 @@ export const ja: Strings = {
     changedMove: (date: string) => `${date}に予定されていた移籍を変更`,
     revised: (term: string, from: string, to: string) => `${term}：${from} → ${to}`,
     revisedTerms: { day: "日付", fee: "移籍金", wage: "給与", expires: "契約満了", clauses: "条項を変更" },
+    registered: "登録済み",
+    notRegistered: "未登録",
     optionRemoved: (amount: string) => `買い取りオプション（${amount}）を削除`,
     healed: (count: number) => `負傷${format(count)}件を治療`,
     lifted: (count: number) => `出場停止${format(count)}件を解除`,
@@ -2632,6 +2669,11 @@ export const ja: Strings = {
     trainedInNation: "育成された国",
     trainedAtClub: "育成されたクラブ",
     workPermit: "労働許可が不要な国",
+    permit: "労働許可",
+    permitHas: "あり",
+    permitLacks: "なし：出場できません",
+    givePermit: "労働許可を与える",
+    givePermitTitle: "ゲームが移籍時に与えるものと同じです。ゲームには1日後に表示されます。",
     none: "なし",
     rules: {
       1: "ホームグロウン 15-21",
@@ -2674,6 +2716,56 @@ export const ja: Strings = {
     cancel: "キャンセル",
     working: "ゲームに書き込み中…",
     close: "閉じる",
+  },
+
+  registration: {
+    title: "メンバー登録",
+    openTitle: "リーグや欧州の大会に、いつでも選手を登録します",
+    reading: "大会のルールと日程を読み取り中… 数秒かかります。",
+    none: "このクラブが参加する大会に、メンバー登録が必要なものはありません。",
+    infoLabel: "登録の仕組みは？",
+    info:
+      "ゲームの締切後でも登録できます。ゲーム自体のページには1日後に反映されます。登録が不要な若い選手は、" +
+      "登録しなくても出場できます。",
+    lists: "リスト",
+    registered: "登録済み",
+    columns: {
+      registered: "リスト入り",
+      player: "選手",
+      position: "Pos",
+      age: "年齢",
+      ability: "CA",
+      counts: "該当する枠",
+    },
+    pick: (name: string) => `${name}を登録`,
+    onLoan: "ローン加入",
+    noPermit: "労働許可なし",
+    full: "リストに空きがありません",
+    limitFull: (who: string) => `${who}：空きなし`,
+    placesFor: (who: string) => `残りの枠の対象：${who}`,
+    broken: "大会の制限を超えていますが、登録はできます。",
+    save: "登録",
+    saveCount: (count: number) => `${format(count)}件の変更を保存`,
+    saving: "ゲームに書き込み中…",
+    undo: "元に戻す",
+    saved: (added: number, removed: number) =>
+      [added > 0 && `${format(added)}人を登録`, removed > 0 && `${format(removed)}人をリストから除外`]
+        .filter(Boolean)
+        .join(" · "),
+    check: "大会での扱いを確認…",
+    checkTitle: "大会での扱い：外国人かどうか、どの制限の対象になるか",
+    eligibility: "出場資格",
+    competition: "大会",
+    pickCompetition: "大会を選ぶ",
+    foreign: (nation: string) => `${nation}では外国人`,
+    notForeign: (nation: string) => `${nation}では外国人ではない`,
+    european: "EU選手の扱い",
+    notEuropean: "EU圏外選手の扱い",
+    needsPermit: (nation: string) => `${nation}では労働許可が必要`,
+    hasPermit: (nation: string) => `${nation}の労働許可あり`,
+    noLimits: "この大会にそのような制限はありません。",
+    counts: "対象",
+    doesNotCount: "対象外",
   },
 
   clauses: {

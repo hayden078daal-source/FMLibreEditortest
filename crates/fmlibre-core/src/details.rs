@@ -140,6 +140,9 @@ pub struct PlayerDetails {
     /// The shares of his next sale that clubs are owed (see [`crate::Session::player_sale_shares`]): none where the
     /// editor cannot read them.
     pub sale_shares: Option<Vec<crate::next_sale::SaleShare>>,
+    /// Whether he needs a work permit where he plays, and has one (see [`crate::Session::permit_state`]): the app sets
+    /// it, which has the clubs. None where he has no club, or the editor cannot tell.
+    pub permit: Option<crate::PermitState>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -392,6 +395,7 @@ pub fn read_player_details(
         sale_shares: None,
         clause_room: 0,
         loan: None,
+        permit: None,
     }))
 }
 

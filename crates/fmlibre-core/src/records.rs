@@ -178,6 +178,12 @@ impl<'a> Records<'a> {
         entries.iter().find(|entry| entry.0 == key).and_then(|entry| self.typed(entry.1))
     }
 
+    /// Where the entry of `key` is in the record at `record`: its key, and after it the pointer to its value.
+    pub(crate) fn entry_at(&self, record: u64, key: u32) -> Option<u64> {
+        let index = self.entries(record)?.iter().position(|entry| entry.0 == key)?;
+        Some(self.process.read_u64(record).ok()? + 16 * index as u64)
+    }
+
     /// The number under `key`.
     pub(crate) fn number(&self, record: u64, key: u32) -> Option<i64> {
         self.get(record, key)?.number()

@@ -198,6 +198,10 @@ const errors: ErrorTexts = {
     `The buy back price must hold from ${dayText(p.earliest)} at the soonest, and until a later day.`,
   "arrange.competition": (p) => `The game has no competition with the UID ${p.uid}.`,
   "move.tooMany": (p) => `At most ${p.most} players can be transferred at once.`,
+  "registration.tooMany": (p) => `At most ${p.most} players can be registered at once.`,
+  "registration.notHere": () => "He does not play for this club any more.",
+  "window.days": (p) => `The window must open and close between ${dayText(p.first)} and ${dayText(p.last)}.`,
+  "window.fixed": () => "The game makes this window itself, so it cannot be changed.",
   "loan.noModel": () =>
     "The game has no loan of its own under way to model this one on. Try again after a day has passed in the game.",
   "names.unknown": () =>
@@ -647,6 +651,9 @@ export const en = {
     "loan.squad_status": "Agreed playing time (loan)",
     // A member of staff's job, which the change log keeps as a change of its code.
     "contract.job": "Job",
+    registration: "Squad registration",
+    permit: "Work permit",
+    window: "Transfer window",
     // A player's ties, which the change log keeps as changes of the nation or club (see `ties`).
     "tie.nationality": "Secondary nationality",
     "tie.trainedInNation": "Trained in nation",
@@ -1865,9 +1872,9 @@ export const en = {
       foreignOver: (age: number) => `Foreign players over ${format(age)}`,
       goalkeepersOver: (age: number) => `Goalkeepers over ${format(age)}`,
       outfieldOver: (age: number) => `Outfield players over ${format(age)}`,
-      /** Trained at the club, in the nation, or at either, between two ages. */
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `trained at ${format(fromAge)}–${format(toAge)}`;
+      /** Trained at the club, in the nation, or at either, between two ages; `butLoans` where time on loan does not count. */
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `trained at ${format(fromAge)}–${format(toAge)}${butLoans ? ", loans left out" : ""}`;
         if (from === "club") {
           return `Home-grown at the club (${ages})`;
         }
@@ -1877,6 +1884,11 @@ export const en = {
       homegrownUnder: (age: number, fromAge: number, toAge: number) =>
         `Under-${format(age)}s home-grown in the nation (trained at ${format(fromAge)}–${format(toAge)})`,
     },
+    /** How a rule on players over or under an age counts them: on a day of the competition's own, where there is one. */
+    ageFrom: (age: number, day: string | null) => `${format(age)} or older${day === null ? "" : ` on ${day}`}`,
+    ageBelow: (age: number, day: string | null) => `Younger than ${format(age)}${day === null ? "" : ` on ${day}`}`,
+    /** After either, for a rule that lets the players of last season be a year older. */
+    ageYearMore: "a year more for last season's players",
     /** A rule of a kind the game gives no name. */
     unnamedKind: (kind: number) => `Rule of kind ${format(kind)}`,
     /** The hover text of a rule's name: the game's own key for the kind. */
@@ -1942,6 +1954,33 @@ export const en = {
     /** In the Changes view, under a change of a rule: how many other competitions it is for too. */
     alsoFor: (count: number) =>
       count === 1 ? "Also for 1 other competition under the same rules" : `Also for ${format(count)} other competitions under the same rules`,
+    /** The days a division's clubs trade on: a group of its own in the panel (see TransferWindows.tsx). */
+    windows: {
+      title: "Transfer windows",
+      info:
+        "Clubs trade on the new days at once. The deadline day and its news follow once the save is loaded again. " +
+        "The windows are those of every division of the nation at these levels.",
+      reading: "Reading the transfer windows…",
+      none: "The game gives this competition's clubs no transfer windows of their own.",
+      columns: { window: "Window", current: "This season", next: "Next season" },
+      kinds: { transfers: "Transfers", freeAgents: "Free agents only" },
+      /** The tag of one that is open on the game's day. */
+      open: "Open",
+      /** In the place of days the game counts another way. */
+      unknown: "Set by the game",
+      fixedTitle: "The game makes this window itself: it cannot be changed",
+      change: "Change",
+      changeOf: (window: string) => `Change the window ${window}`,
+      opens: "Opens",
+      closes: "Closes",
+      /** The check box that gives the seasons after the days too, and what the Changes view says under such a change. */
+      later: "The seasons after too",
+      save: "Save",
+      saving: "Saving…",
+      cancel: "Cancel",
+      /** Under the inputs, while they hold no days it can have. */
+      invalid: (first: string, last: string) => `Two days between ${first} and ${last}, the first before the second.`,
+    },
   },
 
   /** The app around the lists: the sidebar, the status line and the connect panel. */
@@ -2309,6 +2348,10 @@ export const en = {
     swappedWith: (name: string) => `Swapped with ${name}`,
     /** Under a move that released a player of the new club to make room: that player. */
     released: (name: string) => `${name} released`,
+    /** Under a move to a club where a player it moved needed a work permit, which it gave him. */
+    workPermit: (name: string) => `Work permit given to ${name}`,
+    /** The same where the permit could not be given: he may not play there. */
+    noWorkPermit: (name: string) => `${name} needs a work permit, which could not be given`,
     /** Under a transfer that had a fee: the amount, written out. */
     fee: (amount: string) => `Fee ${amount}`,
     /** Under a transfer arranged for the game to make: the day it moves him (and pays the fee). */
@@ -2320,6 +2363,9 @@ export const en = {
     changedMove: (date: string) => `The move agreed for ${date} changed`,
     revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
     revisedTerms: { day: "Date", fee: "Fee", wage: "Wage", expires: "Until", clauses: "Clauses changed" },
+    /** The two values of a change of a player's registration: on a squad list, or not. */
+    registered: "Registered",
+    notRegistered: "Not registered",
     /** Under a recall from loan that took the loan's option to buy away, which its undo writes back. */
     optionRemoved: (amount: string) => `Option to buy (${amount}) taken away`,
     /** What a heal changed, in the place of its values: `count` is how many injuries the player had. */
@@ -3167,6 +3213,13 @@ export const en = {
     trainedAtClub: "Trained at club",
     /** A nation he needs no work permit in, as the game lets players of the EU who were in the UK before Brexit. */
     workPermit: "No work permit needed in",
+    /** His work permit where he plays, for one who needs it: that he has one, or that he may not play for want of it. */
+    permit: "Work permit",
+    permitHas: "Yes",
+    permitLacks: "No: he cannot play",
+    /** The button that gives him one, and its hover text. */
+    givePermit: "Give a work permit",
+    givePermitTitle: "As the game gives one with a transfer. The game shows it a day later.",
     none: "None",
     /** The game's names of its homegrown rules, by code; `rule` names one it has no name for here. */
     rules: {
@@ -3217,6 +3270,66 @@ export const en = {
     cancel: "Cancel",
     working: "Writing to the game…",
     close: "Close",
+  },
+
+  /**
+   * Registering a club's players for the competitions it plays in: the item of a squad's More actions menu, the button
+   * under a player's nationality and homegrown status, and the dialog they open (see RegistrationDialog.tsx).
+   */
+  registration: {
+    title: "Squad registration",
+    openTitle: "Register players for the league and Europe, on any day",
+    /** While the editor reads the competitions' rules and the game's fixtures, the first time. */
+    reading: "Reading the competitions' rules and the fixtures… This takes a few seconds.",
+    /** For a club none of whose competitions asks for a registered squad. */
+    none: "No competition this club plays in asks for a registered squad.",
+    infoLabel: "How does registering work?",
+    info:
+      "It works after the game's deadline too. The game's own page shows a change a day later. Players young enough " +
+      "to need no registering can play without it.",
+    /** The buttons that pick a list, named by its competitions. */
+    lists: "Lists",
+    /** The figures over the players: how many are registered, and what the competition asks of a squad. */
+    registered: "Registered",
+    columns: { registered: "On the list", player: "Player", position: "Pos", age: "Age", ability: "CA", counts: "Counts as" },
+    /** The name of a row's check box. */
+    pick: (name: string) => `Register ${name}`,
+    onLoan: "On loan",
+    /** Beside one who may not play for want of a work permit, registered or not. */
+    noPermit: "No work permit",
+    /** Why the game would not take a player: the list is full, a limit is, or the places left are for others. */
+    full: "The list is full",
+    limitFull: (who: string) => `${who}: no room`,
+    placesFor: (who: string) => `The places left are for: ${who}`,
+    /** Beside Save, while what is ticked breaks a limit: the editor registers them all the same. */
+    broken: "Over the competition's limits; it can be registered all the same.",
+    save: "Register",
+    saveCount: (count: number) => (count === 1 ? "Save 1 change" : `Save ${format(count)} changes`),
+    saving: "Writing to the game…",
+    undo: "Undo",
+    saved: (added: number, removed: number) =>
+      [added > 0 && `${format(added)} registered`, removed > 0 && `${format(removed)} taken off the list`]
+        .filter(Boolean)
+        .join(" · "),
+
+    // How a player counts in a competition: under his nationality and homegrown status
+    /** The button that opens the check. */
+    check: "Check a competition…",
+    checkTitle: "How he counts in a competition: foreign or not, and under which of its limits",
+    /** The heading over the check, and its picker. */
+    eligibility: "Eligibility",
+    competition: "Competition",
+    pickCompetition: "Pick a competition",
+    foreign: (nation: string) => `Foreign in ${nation}`,
+    notForeign: (nation: string) => `Not foreign in ${nation}`,
+    european: "Counts as an EU player",
+    notEuropean: "Counts as a non-EU player",
+    needsPermit: (nation: string) => `Needs a work permit in ${nation}`,
+    hasPermit: (nation: string) => `Has a work permit in ${nation}`,
+    /** For a competition with no limit the editor counts. */
+    noLimits: "This competition has no such limits.",
+    counts: "Counts",
+    doesNotCount: "Does not count",
   },
 
   /** Changing a contract's bonuses and clauses: the button under them in the profile, and the dialog it opens. */

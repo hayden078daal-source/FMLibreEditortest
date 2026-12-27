@@ -260,6 +260,10 @@ const errors: ErrorTexts = {
     `Обратный выкуп должен действовать не раньше чем с ${dayText(p.earliest)} и до более позднего дня.`,
   "arrange.competition": (p) => `В игре нет турнира с UID ${p.uid}.`,
   "move.tooMany": (p) => `За раз можно перевести не больше ${p.most} игроков.`,
+  "registration.tooMany": (p) => `За раз можно заявить не больше ${p.most} игроков.`,
+  "registration.notHere": () => "Этот игрок больше не играет за этот клуб.",
+  "window.days": (p) => `Окно должно открыться и закрыться между ${dayText(p.first)} и ${dayText(p.last)}.`,
+  "window.fixed": () => "Это окно игра задаёт сама, поэтому изменить его нельзя.",
   "loan.noModel": () => "У игры нет собственной аренды в процессе, по образцу которой можно оформить эту. Повторите через игровой день.",
   "move.sellOn": () => "Введите процент от 1 до 50.",
   "move.sellOnLayout": () => "Эта версия игры не поддерживает процент от следующей продажи.",
@@ -778,6 +782,9 @@ export const ru: Strings = {
     "loan.option_fee": "Опция выкупа",
     "loan.squad_status": "Оговорённое игровое время (аренда)",
     "contract.job": "Должность",
+    registration: "Регистрация состава",
+    permit: "Разрешение на работу",
+    window: "Трансферное окно",
     "tie.nationality": "Второе гражданство",
     "tie.trainedInNation": "Подготовлен в стране",
     "tie.trainedAtClub": "Подготовлен в клубе",
@@ -1721,8 +1728,8 @@ export const ru: Strings = {
       foreignOver: (age) => `Иностранные игроки старше ${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "года" : "лет"}`,
       goalkeepersOver: (age) => `Вратари старше ${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "года" : "лет"}`,
       outfieldOver: (age) => `Полевые игроки старше ${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "года" : "лет"}`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `воспитаны в возрасте ${format(fromAge)}–${format(toAge)}`;
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `воспитаны в возрасте ${format(fromAge)}–${format(toAge)}${butLoans ? ", без аренд" : ""}`;
         if (from === "club") {
           return `Воспитанники клуба (${ages})`;
         }
@@ -1731,6 +1738,11 @@ export const ru: Strings = {
       homegrownUnder: (age, fromAge, toAge) =>
         `Воспитанники страны младше ${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "года" : "лет"} (воспитаны в возрасте ${format(fromAge)}–${format(toAge)})`,
     },
+    ageFrom: (age, day) =>
+      `${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "год" : "лет"} или старше${day === null ? "" : ` на ${day}`}`,
+    ageBelow: (age, day) =>
+      `Младше ${format(age)} ${age % 10 === 1 && age % 100 !== 11 ? "года" : "лет"}${day === null ? "" : ` на ${day}`}`,
+    ageYearMore: "для игроков прошлого сезона на год больше",
     unnamedKind: (kind) => `Правило вида ${format(kind)}`,
     gameKey: (key) => `Название этого правила в игре: ${key}`,
     teamsFrom: (competition) => `Команды из ${competition}`,
@@ -1771,6 +1783,28 @@ export const ru: Strings = {
     ruleField: (season, rule) => `Правило заявки, ${season.toLowerCase()}: ${rule}`,
     alsoFor: (count) =>
       count === 1 ? "Также для 1 другого турнира с теми же правилами" : `Также для других турниров с теми же правилами: ${format(count)}`,
+    windows: {
+      title: "Трансферные окна",
+      info:
+        "Клубы сразу начинают работать в новые дни. Последний день окна и новости о нём сдвинутся, когда сохранение " +
+        "будет загружено снова. Окна общие для всех дивизионов страны на этих уровнях.",
+      reading: "Чтение трансферных окон…",
+      none: "У клубов этого турнира в игре нет своих трансферных окон.",
+      columns: { window: "Окно", current: "Этот сезон", next: "Следующий сезон" },
+      kinds: { transfers: "Трансферы", freeAgents: "Только свободные агенты" },
+      open: "Открыто",
+      unknown: "Задаёт игра",
+      fixedTitle: "Это окно игра задаёт сама: изменить его нельзя",
+      change: "Изменить",
+      changeOf: (window) => `Изменить окно ${window}`,
+      opens: "Открытие",
+      closes: "Закрытие",
+      later: "И в следующих сезонах",
+      save: "Сохранить",
+      saving: "Сохранение…",
+      cancel: "Отмена",
+      invalid: (first, last) => `Два дня между ${first} и ${last}, первый раньше второго.`,
+    },
   },
   app: {
     stage: "бета",
@@ -2036,6 +2070,8 @@ export const ru: Strings = {
     continueHint: "Игра показывает изменение после продвижения: нажмите «Продолжить» в игре.",
     swappedWith: (name) => `Обмен на ${name}`,
     released: (name) => `${name} отпущен`,
+    workPermit: (name) => `Разрешение на работу: ${name}`,
+    noWorkPermit: (name) => `${name}: нужно разрешение на работу, выдать его не удалось`,
     fee: (amount) => `Сумма ${amount}`,
     arranged: (date) => `Игра проведёт перемещение ${date}`,
     arrangedLoan: (day, until) => `Игра оформит аренду ${day}, до ${until}`,
@@ -2043,6 +2079,8 @@ export const ru: Strings = {
     changedMove: (date: string) => `Изменён переход, назначенный на ${date}`,
     revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
     revisedTerms: { day: "Дата", fee: "Сумма", wage: "Зарплата", expires: "До", clauses: "Условия изменены" },
+    registered: "Заявлен",
+    notRegistered: "Не заявлен",
     optionRemoved: (amount) => `Опция выкупа (${amount}) убрана`,
     healed: (count) => `Вылечено: ${counted(count, "травма", "травмы", "травм")}`,
     lifted: (count) => `Снято: ${counted(count, "дисквалификация", "дисквалификации", "дисквалификаций")}`,
@@ -2682,6 +2720,11 @@ export const ru: Strings = {
     trainedInNation: "Подготовлен в стране",
     trainedAtClub: "Подготовлен в клубе",
     workPermit: "Не нужно разрешение на работу в",
+    permit: "Разрешение на работу",
+    permitHas: "Есть",
+    permitLacks: "Нет: он не может играть",
+    givePermit: "Дать разрешение на работу",
+    givePermitTitle: "Такое же игра выдаёт при трансфере. В игре оно видно через день.",
     none: "Нет",
     rules: {
       1: "Доморощенный 15-21",
@@ -2724,6 +2767,56 @@ export const ru: Strings = {
     cancel: "Отмена",
     working: "Запись в игру…",
     close: "Закрыть",
+  },
+
+  registration: {
+    title: "Регистрация состава",
+    openTitle: "Заявить игроков на чемпионат и еврокубки в любой день",
+    reading: "Чтение правил турниров и календаря… Это займёт несколько секунд.",
+    none: "Ни один турнир этого клуба не требует заявки состава.",
+    infoLabel: "Как работает регистрация?",
+    info:
+      "Работает и после срока, установленного игрой. Страница самой игры показывает изменение через день. Игроки, " +
+      "которым по возрасту заявка не нужна, могут играть и без неё.",
+    lists: "Списки",
+    registered: "Заявлены",
+    columns: {
+      registered: "В списке",
+      player: "Игрок",
+      position: "Поз",
+      age: "Возраст",
+      ability: "ТУ",
+      counts: "Учитывается как",
+    },
+    pick: (name) => `Заявить: ${name}`,
+    onLoan: "Арендован",
+    noPermit: "Нет разрешения на работу",
+    full: "Список заполнен",
+    limitFull: (who) => `${who}: мест нет`,
+    placesFor: (who) => `Оставшиеся места для: ${who}`,
+    broken: "Лимиты турнира превышены, но заявить всё равно можно.",
+    save: "Заявить",
+    saveCount: (count) => `Сохранить изменения: ${format(count)}`,
+    saving: "Запись в игру…",
+    undo: "Отменить",
+    saved: (added, removed) =>
+      [added > 0 && `Заявлено: ${format(added)}`, removed > 0 && `Убрано из списка: ${format(removed)}`]
+        .filter(Boolean)
+        .join(" · "),
+    check: "Проверить турнир…",
+    checkTitle: "Как он учитывается в турнире: иностранец или нет и под какие лимиты попадает",
+    eligibility: "Право на участие",
+    competition: "Турнир",
+    pickCompetition: "Выберите турнир",
+    foreign: (nation) => `${nation}: иностранец`,
+    notForeign: (nation) => `${nation}: не иностранец`,
+    european: "Считается игроком из ЕС",
+    notEuropean: "Считается игроком не из ЕС",
+    needsPermit: (nation) => `${nation}: нужно разрешение на работу`,
+    hasPermit: (nation) => `${nation}: есть разрешение на работу`,
+    noLimits: "У этого турнира нет таких лимитов.",
+    counts: "Учитывается",
+    doesNotCount: "Не учитывается",
   },
 
   clauses: {

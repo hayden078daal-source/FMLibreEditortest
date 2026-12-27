@@ -268,9 +268,11 @@ export function squadLimits(f: ScoutingFixtures): LimitCount[] {
   const squad = squadOf(f);
   const uids = (members: PlayerSummary[]) => members.map((p) => p.uid);
   const foreign = uids(squad.filter(isForeign));
-  const over = uids(squad.filter((p) => isForeign(p) && (p.age ?? 0) > 24));
+  const over = uids(squad.filter((p) => isForeign(p) && (p.age ?? 0) >= 24));
+  const byAge = { agesOn: null, yearOlder: false };
   return [
     {
+      ...byAge,
       kind: 20,
       name: "all_foreign_players_in_squad",
       scope: "squad",
@@ -279,6 +281,8 @@ export function squadLimits(f: ScoutingFixtures): LimitCount[] {
       members: foreign,
     },
     {
+      ...byAge,
+      agesOn: { year: 2026, month: 12, day: 31 },
       kind: 23,
       name: "foreign_over_24_players_in_squad",
       scope: "squad",
@@ -287,6 +291,7 @@ export function squadLimits(f: ScoutingFixtures): LimitCount[] {
       members: over,
     },
     {
+      ...byAge,
       kind: 24,
       name: "homegrown_players_15_21_from_nation",
       scope: "squad",
@@ -298,7 +303,7 @@ export function squadLimits(f: ScoutingFixtures): LimitCount[] {
 }
 
 /** Whether each of the limits above would count a player signed. */
-const countsOf = (p: PlayerSummary) => [isForeign(p), isForeign(p) && (p.age ?? 0) > 24, isHomegrown(p)];
+const countsOf = (p: PlayerSummary) => [isForeign(p), isForeign(p) && (p.age ?? 0) >= 24, isHomegrown(p)];
 
 export function transferPlan(f: ScoutingFixtures, limits: LimitCount[] | null): TransferPlan {
   const squad = squadOf(f);

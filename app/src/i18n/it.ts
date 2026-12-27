@@ -382,6 +382,10 @@ const errors: ErrorTexts = {
     `Il controriscatto deve valere al più presto dal ${dayText(p.earliest)} e fino a un giorno successivo.`,
   "arrange.competition": (p) => `Il gioco non ha una competizione con UID ${p.uid}.`,
   "move.tooMany": (p) => `Si possono trasferire al massimo ${p.most} giocatori alla volta.`,
+  "registration.tooMany": (p) => `Si possono registrare al massimo ${p.most} giocatori alla volta.`,
+  "registration.notHere": () => "Questo giocatore non gioca più per questa società.",
+  "window.days": (p) => `La finestra deve aprirsi e chiudersi tra il ${dayText(p.first)} e il ${dayText(p.last)}.`,
+  "window.fixed": () => "Questa finestra la stabilisce il gioco stesso, quindi non si può cambiare.",
   "loan.noModel": () => "Il gioco non ha un prestito proprio in corso su cui modellare questo. Riprova dopo un giorno di gioco.",
   "move.sellOn": () => "Inserisci una percentuale da 1 a 50.",
   "move.sellOnLayout": () => "Questa versione del gioco non supporta la percentuale sulla prossima cessione.",
@@ -785,6 +789,9 @@ export const it: Strings = {
     "loan.option_fee": "Diritto di riscatto",
     "loan.squad_status": "Impiego concordato (prestito)",
     "contract.job": "Ruolo",
+    registration: "Registrazione rosa",
+    permit: "Permesso di lavoro",
+    window: "Finestra trasferimenti",
     "tie.nationality": "Seconda nazionalità",
     "tie.trainedInNation": "Vivaio nazionale",
     "tie.trainedAtClub": "Vivaio del club",
@@ -1754,8 +1761,8 @@ export const it: Strings = {
       foreignOver: (age) => `Giocatori stranieri sopra i ${format(age)} anni`,
       goalkeepersOver: (age) => `Portieri sopra i ${format(age)} anni`,
       outfieldOver: (age) => `Giocatori di movimento sopra i ${format(age)} anni`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `formati tra i ${format(fromAge)} e i ${format(toAge)} anni`;
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `formati tra i ${format(fromAge)} e i ${format(toAge)} anni${butLoans ? ", esclusi i prestiti" : ""}`;
         if (from === "club") {
           return `Formati nel club (${ages})`;
         }
@@ -1764,6 +1771,9 @@ export const it: Strings = {
       homegrownUnder: (age, fromAge, toAge) =>
         `Giocatori sotto i ${format(age)} anni formati nella nazione (formati tra i ${format(fromAge)} e i ${format(toAge)} anni)`,
     },
+    ageFrom: (age, day) => `${format(age)} anni o più${day === null ? "" : ` al ${day}`}`,
+    ageBelow: (age, day) => `Meno di ${format(age)} anni${day === null ? "" : ` al ${day}`}`,
+    ageYearMore: "un anno in più per i giocatori della scorsa stagione",
     unnamedKind: (kind) => `Regola di tipo ${format(kind)}`,
     gameKey: (key) => `Nome di questa regola nel gioco: ${key}`,
     teamsFrom: (competition) => `Squadre di ${competition}`,
@@ -1805,6 +1815,28 @@ export const it: Strings = {
     ruleField: (season, rule) => `Regola di rosa, ${season.toLowerCase()}: ${rule}`,
     alsoFor: (count) =>
       count === 1 ? "Anche per 1 altra competizione con le stesse regole" : `Anche per ${format(count)} altre competizioni con le stesse regole`,
+    windows: {
+      title: "Finestre trasferimenti",
+      info:
+        "Le società operano nei nuovi giorni da subito. L'ultimo giorno di mercato e le sue notizie seguono una " +
+        "volta ricaricato il salvataggio. Le finestre valgono per tutte le divisioni della nazione a questi livelli.",
+      reading: "Lettura delle finestre trasferimenti…",
+      none: "Il gioco non dà finestre trasferimenti proprie alle società di questa competizione.",
+      columns: { window: "Finestra", current: "Questa stagione", next: "Prossima stagione" },
+      kinds: { transfers: "Trasferimenti", freeAgents: "Solo svincolati" },
+      open: "Aperta",
+      unknown: "Stabilita dal gioco",
+      fixedTitle: "Questa finestra la stabilisce il gioco stesso: non si può cambiare",
+      change: "Modifica",
+      changeOf: (window) => `Modifica la finestra ${window}`,
+      opens: "Apre",
+      closes: "Chiude",
+      later: "Anche le stagioni successive",
+      save: "Salva",
+      saving: "Salvataggio…",
+      cancel: "Annulla",
+      invalid: (first, last) => `Due giorni tra il ${first} e il ${last}, il primo prima del secondo.`,
+    },
   },
   app: {
     stage: "beta",
@@ -2082,6 +2114,8 @@ export const it: Strings = {
     continueHint: "Il gioco mostra una modifica quando va avanti: premi Continua nel gioco.",
     swappedWith: (name) => `Scambiato con ${name}`,
     released: (name) => `${name} svincolato`,
+    workPermit: (name) => `Permesso di lavoro per ${name}`,
+    noWorkPermit: (name) => `${name} ha bisogno di un permesso di lavoro, che non è stato possibile dare`,
     fee: (amount) => `Costo ${amount}`,
     arranged: (date) => `Il gioco fa lo spostamento il ${date}`,
     arrangedLoan: (day, until) => `Il gioco fa il prestito il ${day}, fino al ${until}`,
@@ -2089,6 +2123,8 @@ export const it: Strings = {
     changedMove: (date: string) => `Trasferimento concordato per il ${date} modificato`,
     revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
     revisedTerms: { day: "Data", fee: "Costo", wage: "Stipendio", expires: "Fino al", clauses: "Clausole modificate" },
+    registered: "Registrato",
+    notRegistered: "Non registrato",
     optionRemoved: (amount) => `Diritto di riscatto (${amount}) tolto`,
     healed: (count) => (count === 1 ? "1 infortunio guarito" : `${format(count)} infortuni guariti`),
     lifted: (count) => (count === 1 ? "1 squalifica revocata" : `${format(count)} squalifiche revocate`),
@@ -2780,6 +2816,11 @@ export const it: Strings = {
     trainedInNation: "Vivaio nazionale",
     trainedAtClub: "Vivaio del club",
     workPermit: "Senza permesso di lavoro in",
+    permit: "Permesso di lavoro",
+    permitHas: "Sì",
+    permitLacks: "No: non può giocare",
+    givePermit: "Dai il permesso di lavoro",
+    givePermitTitle: "Come quello che il gioco dà con un trasferimento. Il gioco lo mostra un giorno dopo.",
     none: "Nessuna",
     rules: {
       1: "Cresciuto nel vivaio 15-21",
@@ -2824,6 +2865,56 @@ export const it: Strings = {
     cancel: "Annulla",
     working: "Scrittura nel gioco…",
     close: "Chiudi",
+  },
+
+  registration: {
+    title: "Registrazione rosa",
+    openTitle: "Registra giocatori per il campionato e l'Europa, in qualsiasi giorno",
+    reading: "Lettura delle regole delle competizioni e del calendario… Ci vogliono alcuni secondi.",
+    none: "Nessuna competizione di questa società richiede una rosa registrata.",
+    infoLabel: "Come funziona la registrazione?",
+    info:
+      "Funziona anche dopo la scadenza del gioco. La pagina del gioco mostra la modifica un giorno dopo. I " +
+      "giocatori abbastanza giovani da non dover essere registrati possono giocare senza.",
+    lists: "Liste",
+    registered: "Registrati",
+    columns: {
+      registered: "In lista",
+      player: "Giocatore",
+      position: "Ruolo",
+      age: "Età",
+      ability: "AA",
+      counts: "Conta come",
+    },
+    pick: (name) => `Registra ${name}`,
+    onLoan: "In prestito qui",
+    noPermit: "Manca il permesso di lavoro",
+    full: "La lista è piena",
+    limitFull: (who) => `${who}: nessun posto`,
+    placesFor: (who) => `I posti rimasti sono per: ${who}`,
+    broken: "Oltre i limiti della competizione; si può registrare lo stesso.",
+    save: "Registra",
+    saveCount: (count) => (count === 1 ? "Salva 1 modifica" : `Salva ${format(count)} modifiche`),
+    saving: "Scrittura nel gioco…",
+    undo: "Ripristina",
+    saved: (added, removed) =>
+      [added > 0 && `${format(added)} ${added === 1 ? "registrato" : "registrati"}`, removed > 0 && `${format(removed)} ${removed === 1 ? "tolto" : "tolti"} dalla lista`]
+        .filter(Boolean)
+        .join(" · "),
+    check: "Controlla una competizione…",
+    checkTitle: "Come conta in una competizione: straniero o no, e sotto quali limiti",
+    eligibility: "Selezionabilità",
+    competition: "Competizione",
+    pickCompetition: "Scegli una competizione",
+    foreign: (nation) => `${nation}: straniero`,
+    notForeign: (nation) => `${nation}: non straniero`,
+    european: "Conta come giocatore UE",
+    notEuropean: "Conta come giocatore non UE",
+    needsPermit: (nation) => `${nation}: serve il permesso di lavoro`,
+    hasPermit: (nation) => `${nation}: ha il permesso di lavoro`,
+    noLimits: "Questa competizione non ha limiti di questo tipo.",
+    counts: "Conta",
+    doesNotCount: "Non conta",
   },
 
   clauses: {

@@ -217,6 +217,10 @@ const errors: ErrorTexts = {
     `Harga buy back harus berlaku paling cepat dari ${dayText(p.earliest)} sampai hari yang lebih lambat.`,
   "arrange.competition": (p) => `Game tidak punya kompetisi dengan UID ${p.uid}.`,
   "move.tooMany": (p) => `Paling banyak ${p.most} pemain bisa ditransfer sekaligus.`,
+  "registration.tooMany": (p) => `Paling banyak ${p.most} pemain bisa didaftarkan sekaligus.`,
+  "registration.notHere": () => "Pemain ini sudah tidak bermain untuk klub ini.",
+  "window.days": (p) => `Jendela harus dibuka dan ditutup antara ${dayText(p.first)} dan ${dayText(p.last)}.`,
+  "window.fixed": () => "Game sendiri yang menentukan jendela ini, jadi tidak bisa diubah.",
   "loan.noModel": () => "Game tidak punya peminjaman sendiri yang sedang berjalan untuk dijadikan contoh. Coba lagi setelah satu hari game berlalu.",
   "move.sellOn": () => "Masukkan persentase dari 1 hingga 50.",
   "move.sellOnLayout": () => "Versi game ini tidak mendukung bagian dari penjualan berikutnya.",
@@ -717,6 +721,9 @@ export const id: Strings = {
     "loan.option_fee": "Opsi beli",
     "loan.squad_status": "Waktu bermain yang disepakati (pinjaman)",
     "contract.job": "Pekerjaan",
+    registration: "Pendaftaran skuad",
+    permit: "Izin kerja",
+    window: "Jendela transfer",
     "tie.nationality": "Kewarganegaraan sekunder",
     "tie.trainedInNation": "Dilatih di negara",
     "tie.trainedAtClub": "Dilatih di klub",
@@ -1655,8 +1662,8 @@ export const id: Strings = {
       foreignOver: (age: number) => `Pemain asing di atas ${format(age)} tahun`,
       goalkeepersOver: (age: number) => `Kiper di atas ${format(age)} tahun`,
       outfieldOver: (age: number) => `Pemain lapangan di atas ${format(age)} tahun`,
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `dibina pada usia ${format(fromAge)}–${format(toAge)}`;
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `dibina pada usia ${format(fromAge)}–${format(toAge)}${butLoans ? ", tanpa pinjaman" : ""}`;
         if (from === "club") {
           return `Binaan klub (${ages})`;
         }
@@ -1665,6 +1672,10 @@ export const id: Strings = {
       homegrownUnder: (age: number, fromAge: number, toAge: number) =>
         `Pemain binaan negara di bawah ${format(age)} tahun (dibina pada usia ${format(fromAge)}–${format(toAge)})`,
     },
+    ageFrom: (age: number, day: string | null) =>
+      `${format(age)} tahun atau lebih${day === null ? "" : ` pada ${day}`}`,
+    ageBelow: (age: number, day: string | null) => `Di bawah ${format(age)} tahun${day === null ? "" : ` pada ${day}`}`,
+    ageYearMore: "setahun lebih tua untuk pemain musim lalu",
     unnamedKind: (kind: number) => `Aturan jenis ${format(kind)}`,
     gameKey: (key: string) => `Nama aturan ini di game: ${key}`,
     teamsFrom: (competition: string) => `Tim dari ${competition}`,
@@ -1706,6 +1717,29 @@ export const id: Strings = {
     ruleField: (season: string, rule: string) => `Aturan skuad, ${season.toLowerCase()}: ${rule}`,
     alsoFor: (count: number) =>
       count === 1 ? "Juga untuk 1 kompetisi lain dengan aturan yang sama" : `Juga untuk ${format(count)} kompetisi lain dengan aturan yang sama`,
+    windows: {
+      title: "Jendela transfer",
+      info:
+        "Klub langsung bertransaksi pada hari-hari baru. Hari terakhir jendela dan beritanya menyusul setelah save " +
+        "dimuat lagi. Jendela ini berlaku untuk semua divisi negara di tingkat ini.",
+      reading: "Membaca jendela transfer…",
+      none: "Game tidak memberi klub kompetisi ini jendela transfer sendiri.",
+      columns: { window: "Jendela", current: "Musim ini", next: "Musim depan" },
+      kinds: { transfers: "Transfer", freeAgents: "Hanya agen bebas" },
+      open: "Terbuka",
+      unknown: "Ditentukan game",
+      fixedTitle: "Game sendiri yang menentukan jendela ini: tidak bisa diubah",
+      change: "Ubah",
+      changeOf: (window: string) => `Ubah jendela ${window}`,
+      opens: "Dibuka",
+      closes: "Ditutup",
+      later: "Musim-musim berikutnya juga",
+      save: "Simpan",
+      saving: "Menyimpan…",
+      cancel: "Batal",
+      invalid: (first: string, last: string) =>
+        `Dua hari antara ${first} dan ${last}, yang pertama sebelum yang kedua.`,
+    },
   },
   app: {
     stage: "beta",
@@ -1969,6 +2003,8 @@ export const id: Strings = {
     continueHint: "Game menampilkan perubahan setelah waktu berjalan: tekan Lanjutkan di game.",
     swappedWith: (name: string) => `Ditukar dengan ${name}`,
     released: (name: string) => `${name} dilepas`,
+    workPermit: (name: string) => `Izin kerja diberikan kepada ${name}`,
+    noWorkPermit: (name: string) => `${name} membutuhkan izin kerja, yang tidak dapat diberikan`,
     fee: (amount: string) => `Biaya ${amount}`,
     arranged: (date: string) => `Game melakukan perpindahan pada ${date}`,
     arrangedLoan: (day: string, until: string) => `Game melakukan peminjaman pada ${day}, sampai ${until}`,
@@ -1976,6 +2012,8 @@ export const id: Strings = {
     changedMove: (date: string) => `Transfer yang disepakati untuk ${date} diubah`,
     revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
     revisedTerms: { day: "Tanggal", fee: "Biaya", wage: "Gaji", expires: "Sampai", clauses: "Klausul diubah" },
+    registered: "Terdaftar",
+    notRegistered: "Tidak terdaftar",
     optionRemoved: (amount: string) => `Opsi beli (${amount}) dihapus`,
     healed: (count: number) => `${format(count)} cedera disembuhkan`,
     lifted: (count: number) => `${format(count)} larangan bermain dicabut`,
@@ -2631,6 +2669,11 @@ export const id: Strings = {
     trainedInNation: "Dilatih di negara",
     trainedAtClub: "Dilatih di klub",
     workPermit: "Tanpa izin kerja di",
+    permit: "Izin kerja",
+    permitHas: "Ada",
+    permitLacks: "Tidak ada: dia tidak bisa bermain",
+    givePermit: "Beri izin kerja",
+    givePermitTitle: "Seperti yang diberikan game saat transfer. Game menampilkannya sehari kemudian.",
     none: "Tidak ada",
     rules: {
       1: "Binaan 15-21",
@@ -2673,6 +2716,56 @@ export const id: Strings = {
     cancel: "Batal",
     working: "Menulis ke game…",
     close: "Tutup",
+  },
+
+  registration: {
+    title: "Pendaftaran skuad",
+    openTitle: "Daftarkan pemain untuk liga dan Eropa, kapan saja",
+    reading: "Membaca aturan kompetisi dan jadwal… Ini butuh beberapa detik.",
+    none: "Tidak ada kompetisi klub ini yang meminta skuad terdaftar.",
+    infoLabel: "Bagaimana cara kerja pendaftaran?",
+    info:
+      "Ini juga berfungsi setelah tenggat di game. Halaman game sendiri menampilkan perubahan sehari kemudian. " +
+      "Pemain yang cukup muda sehingga tidak perlu didaftarkan bisa bermain tanpanya.",
+    lists: "Daftar",
+    registered: "Terdaftar",
+    columns: {
+      registered: "Di daftar",
+      player: "Pemain",
+      position: "Pos",
+      age: "Usia",
+      ability: "CA",
+      counts: "Dihitung sebagai",
+    },
+    pick: (name: string) => `Daftarkan ${name}`,
+    onLoan: "Pemain pinjaman",
+    noPermit: "Belum punya izin kerja",
+    full: "Daftar penuh",
+    limitFull: (who: string) => `${who}: tidak ada tempat`,
+    placesFor: (who: string) => `Tempat yang tersisa untuk: ${who}`,
+    broken: "Melebihi batas kompetisi; tetap bisa didaftarkan.",
+    save: "Daftarkan",
+    saveCount: (count: number) => `Simpan ${format(count)} perubahan`,
+    saving: "Menulis ke game…",
+    undo: "Urungkan",
+    saved: (added: number, removed: number) =>
+      [added > 0 && `${format(added)} didaftarkan`, removed > 0 && `${format(removed)} dikeluarkan dari daftar`]
+        .filter(Boolean)
+        .join(" · "),
+    check: "Periksa kompetisi…",
+    checkTitle: "Bagaimana dia dihitung di sebuah kompetisi: asing atau tidak, dan di bawah batas mana",
+    eligibility: "Kelayakan",
+    competition: "Kompetisi",
+    pickCompetition: "Pilih kompetisi",
+    foreign: (nation: string) => `Asing di ${nation}`,
+    notForeign: (nation: string) => `Bukan asing di ${nation}`,
+    european: "Dihitung sebagai pemain UE",
+    notEuropean: "Dihitung sebagai pemain non-UE",
+    needsPermit: (nation: string) => `Butuh izin kerja di ${nation}`,
+    hasPermit: (nation: string) => `Punya izin kerja di ${nation}`,
+    noLimits: "Kompetisi ini tidak punya batas seperti itu.",
+    counts: "Dihitung",
+    doesNotCount: "Tidak dihitung",
   },
 
   clauses: {

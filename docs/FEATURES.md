@@ -195,7 +195,8 @@ it connects again and puts it back. A value you write yourself during the boost 
 
 ## Transfers and staff moves
 
-- Transfer, swap or release players, and sign free agents.
+- Transfer, swap or release players, and sign free agents. A player who needs a work permit at the
+  new club gets it with the move (Windows, and Macs with Apple silicon).
 - Move staff between clubs in their own job or another (doctors, analysts and directors of
   football too), one by one or a club's whole staff at once, or sign staff who have no club.
 - Assign staff to their club's youth or reserve teams, including as manager. The game refreshes its staff list on Continue.
@@ -254,6 +255,17 @@ it connects again and puts it back. A value you write yourself during the boost 
   editor holds a change of them and writes it again each time it connects. Competitions the
   game gives no squad rules (Scotland's and Slovakia's top divisions, most cups) are listed
   too, and say so.
+- See and change a competition's transfer windows in the same place: the days each opens and closes
+  on, this season or in the seasons after it too. The game's own clubs trade on the new days as
+  well.
+- Register players for the league and for Europe on any day, after the game's deadline too:
+  **Squad registration…** in a squad's More actions, or in a player's Personal tab. It shows how
+  many are registered against each limit, whom each limit counts, and why the game would not take a
+  player: the list is full, no place is left for foreign players, or he has no work permit.
+- Check how a player counts in any competition: foreign or not, as an EU player or not, whether he
+  needs a work permit there, and which of its limits count him.
+- Give a player the work permit he lacks (Windows, and Macs with Apple silicon), beside his
+  nationalities.
 - Edit a national team's reputation.
 
 ## Follow a career

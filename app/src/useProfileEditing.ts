@@ -38,6 +38,11 @@ export interface EditorState {
   arrangesProfitShare: boolean;
   /** Whether such a transfer can hold the rest of what clubs agree (see `Clauses`). */
   arrangesClauses: boolean;
+  /** Whether it can register a club's players for its competitions, and give transfer windows other days. */
+  registersSquads: boolean;
+  changesWindows: boolean;
+  /** Whether it can give a player the work permit he lacks. */
+  givesPermits: boolean;
   /** The day the game is on; null where it cannot be read. */
   gameDate: FmDate | null;
   /** Called after changes were written or undone: the lists, the open profile and the change log read again. */
@@ -56,6 +61,9 @@ export const EditorContext = createContext<EditorState>({
   arrangesSellOn: false,
   arrangesProfitShare: false,
   arrangesClauses: false,
+  registersSquads: false,
+  changesWindows: false,
+  givesPermits: false,
   gameDate: null,
   onEdited: () => {},
 });

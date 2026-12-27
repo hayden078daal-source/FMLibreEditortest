@@ -5,7 +5,7 @@
 import { clauseLine } from "./ClauseList";
 import { valueText } from "./editDraft";
 import { dateFromNumber, shownValue } from "./editing";
-import { formatDate, formatIsoLocal, formatMoney, formatNumber, formatWage } from "./format";
+import { formatDate, formatDateRange, formatIsoLocal, formatMoney, formatNumber, formatWage } from "./format";
 import {
   changesText as text,
   competitionsText,
@@ -104,6 +104,7 @@ function notesOf(change: LoggedChange): string[] {
   if (moved?.released !== undefined) {
     notes.push(text.released(moved.released));
   }
+  notes.push(...(moved?.permits ?? []).map(text.workPermit), ...(moved?.noPermit ?? []).map(text.noWorkPermit));
   if (moved?.fee !== undefined) {
     notes.push(text.fee(formatMoney(moved.fee)));
   }
@@ -190,6 +191,26 @@ export function changeWords(change: LoggedChange, field: EditField | undefined):
     }
     return { ...sides(formatNumber(change.old), formatNumber(change.new)), notes: [...notes, about.join(" · ")] };
   }
+  if (change.registration) {
+    // Logged as 0 and 1: on a list or off it, and whose.
+    const { club, competitions } = change.registration;
+    const on = (value: number) => (value === 0 ? text.notRegistered : text.registered);
+    return { ...sides(on(change.old), on(change.new)), notes: [...notes, [club, competitions.join(", ")].join(" · ")] };
+  }
+  if (change.window) {
+    // Logged as the day it opens: its days say more, with which window it is and how long the days hold.
+    const { freeAgents, from, to, later, nation } = change.window;
+    const days = ({ opens, closes }: { opens: number | null; closes: number | null }) =>
+      opens === null || closes === null
+        ? competitionsText.windows.unknown
+        : formatDateRange(dateFromNumber(opens), dateFromNumber(closes));
+    const about = [
+      competitionsText.windows.kinds[freeAgents ? "freeAgents" : "transfers"],
+      nation,
+      later ? competitionsText.windows.later : null,
+    ].filter((part) => part !== null);
+    return { ...sides(days(from), days(to)), notes: [...notes, about.join(" · ")] };
+  }
   if (change.objects) {
     return sides(change.objects.from ?? unknownObject, change.objects.to ?? unknownObject);
   }
@@ -239,15 +260,15 @@ export function exportRow(change: LoggedChange, field: EditField | undefined): C
 export type Lasting = "save" | "season" | "open";
 
 /**
- * How long `change` stays. Prize money and a competition's substitutions are the season's: the game sets the next season
- * up from its own. A stadium's name and a squad rule the editor holds are put back by the game when it loads the save,
+ * How long `change` stays. Prize money, a competition's substitutions and a transfer window's days for this season alone
+ * are the season's: the game sets the next season up from its own. A stadium's name and a squad rule the editor holds are put back by the game when it loads the save,
  * and written again by the app while it is connected. The rest is in the save once the game saves.
  */
 export function lasting(change: LoggedChange): Lasting {
   if (change.field === "stadium.name" || change.rule?.held === true) {
     return "open";
   }
-  if (change.prize || change.substitutes) {
+  if (change.prize || change.substitutes || change.window?.later === false) {
     return "season";
   }
   return "save";

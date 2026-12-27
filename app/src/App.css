@@ -5957,6 +5957,103 @@ button.destroy[aria-disabled="true"]:hover {
   color: var(--muted);
 }
 
+/* Squad registration (see RegistrationDialog.tsx): the lists as the squad tab's teams are, the figures of the one on show,
+   and its players, of whom one is brought into view where the dialog was opened from his profile. */
+.registration-dialog {
+  width: min(820px, 100%);
+}
+
+.registration-dialog .modal-head h2 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.registration-lists {
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* How many ticks of a list not on show are still to be saved. */
+.registration-lists .tag {
+  margin-left: 6px;
+}
+
+.registration-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 12px 0;
+}
+
+.registration-figures dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.registration-figures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 680;
+}
+
+.registration-figures dd .muted {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.registration-figures [data-bad] dd {
+  color: var(--danger);
+}
+
+.registration-dialog .mass-table-wrap {
+  max-height: 46vh;
+}
+
+.registration-grid .registration-tick {
+  width: 34px;
+  text-align: center;
+}
+
+.registration-tick input {
+  margin: 0;
+  vertical-align: middle;
+}
+
+.registration-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.registration-grid td.registration-notes {
+  white-space: normal;
+}
+
+.registration-notes .tag {
+  margin: 1px 5px 1px 0;
+  white-space: normal;
+}
+
+/* Why the game would not take him. */
+.registration-why {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.registration-grid tr[data-registered="false"] .name-text {
+  color: var(--muted);
+}
+
+.registration-grid tr[data-changed] .name-text {
+  color: var(--pending);
+}
+
+.move-foot-note[data-bad] {
+  color: var(--danger);
+}
+
 /* The Appearance dialog (see AppearanceDialog.tsx): two choices, the bands' colours with the limits between them, and
    the club's accent. */
 .appearance-dialog {
@@ -6724,8 +6821,20 @@ button.destroy[aria-disabled="true"]:hover {
   color: var(--muted);
 }
 
+/* That he may not play for want of a work permit, in the group and in the dialog, whose button gives him one. */
+.permit-lacks {
+  color: var(--danger);
+}
+
+.permit-row {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
 .ties-foot {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-end;
   margin-top: 8px;
   padding-right: 6px;
@@ -6834,6 +6943,39 @@ button.destroy[aria-disabled="true"]:hover {
 .tie-none {
   margin: 0;
   font-size: 13px;
+}
+
+/* The check at the dialog's foot: how he counts in a competition, and each of its limits with whether it counts him. */
+.competition-check {
+  margin-top: 16px;
+}
+
+.competition-check select {
+  max-width: 100%;
+}
+
+.check-answer {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.check-answer > p {
+  margin: 0;
+}
+
+.check-answer ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-answer li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
 }
 
 .ties-status:empty {
@@ -12206,6 +12348,58 @@ kbd {
   padding-right: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* A division's transfer windows, under its rules: the days of each this season and next, and the form that changes them. */
+.window-table th .rule-who {
+  display: inline;
+  margin-right: 8px;
+}
+
+.window-table td {
+  white-space: normal;
+}
+
+.window-table .window-actions {
+  padding-right: 0;
+  text-align: right;
+}
+
+.window-open {
+  --tag: var(--ok);
+}
+
+.window-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 14px;
+  padding: 2px 0 6px;
+}
+
+.window-form label:not(.window-later) {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.window-later {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.window-buttons {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.window-form .move-note {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .rule-who {

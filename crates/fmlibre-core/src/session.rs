@@ -259,6 +259,9 @@ pub struct Session {
     /// The game's names for the kinds of squad rule, read from its table the first time they are needed (see
     /// `rules.rs`): empty where the layout does not place the rules or the table is not found.
     pub(crate) rule_kinds: OnceLock<Arc<HashMap<u16, String>>>,
+    /// Whom the leagues of the nations asked for take for their own and for Europeans, on the day of the game it was read
+    /// (see `nation_terms.rs`).
+    pub(crate) league_terms: Mutex<crate::nation_terms::TermsOnDay>,
     /// What the checks found: worked out the first time it is needed, and again by [`Session::recheck`].
     health: Mutex<Option<Arc<Health>>>,
     /// Whether editing a build without a profile was allowed.
@@ -330,6 +333,7 @@ impl Session {
             transfer_manager: Mutex::default(),
             offer_classes: OnceLock::new(),
             rule_kinds: OnceLock::new(),
+            league_terms: Mutex::default(),
             health: Mutex::new(None),
             unknown_build_allowed: AtomicBool::new(false),
             search_all: source == ArraySource::ScanOnly,
@@ -608,6 +612,12 @@ impl Session {
         game_date_from(self.process.read_u32(self.plugin.base + rva).ok()?)
     }
 
+    /// The date at `at` in the game's memory; none where nothing can be read, or where no day is set.
+    pub(crate) fn date_at(&self, at: u64) -> Option<FmDate> {
+        let raw = self.process.read_u32(at).ok()?;
+        FmDate::from_raw(raw as u16, (raw >> 16) as u16)
+    }
+
     /// Where the build profile puts the static pointer to the retirement manager, unless every place is searched for.
     pub(crate) fn placed_retirement_manager(&self) -> Option<u64> {
         self.profile.as_ref().filter(|_| !self.search_all)?.retirement_manager
@@ -794,6 +804,7 @@ impl Session {
             transfer_manager: Mutex::default(),
             offer_classes: OnceLock::new(),
             rule_kinds: OnceLock::new(),
+            league_terms: Mutex::default(),
             health: Mutex::new(None),
             unknown_build_allowed: AtomicBool::new(false),
             search_all: false,

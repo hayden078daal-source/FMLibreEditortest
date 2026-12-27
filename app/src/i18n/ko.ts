@@ -366,6 +366,10 @@ const errors: ErrorTexts = {
   "arrange.buyBackDays": (p) => `재영입 이적료는 빨라도 ${dayText(p.earliest)}부터, 그보다 늦은 날까지 유효해야 합니다.`,
   "arrange.competition": (p) => `게임에 UID ${p.uid}인 대회가 없습니다.`,
   "move.tooMany": (p) => `한 번에 최대 ${p.most}명까지 이적시킬 수 있습니다.`,
+  "registration.tooMany": (p) => `한 번에 최대 ${p.most}명까지 등록할 수 있습니다.`,
+  "registration.notHere": () => "이 선수는 더 이상 이 구단에서 뛰지 않습니다.",
+  "window.days": (p) => `이적 시장은 ${dayText(p.first)}에서 ${dayText(p.last)} 사이에 열리고 닫혀야 합니다.`,
+  "window.fixed": () => "이 기간은 게임이 직접 정하므로 바꿀 수 없습니다.",
   "loan.noModel": () => "게임에 이 임대의 기준으로 삼을 진행 중인 자체 임대가 없습니다. 게임에서 하루가 지난 뒤 다시 시도하세요.",
   "move.sellOn": () => "1~50 사이의 비율을 입력하세요.",
   "move.sellOnLayout": () => "이 게임 버전에서는 재이적료 배분을 지원하지 않습니다.",
@@ -763,6 +767,9 @@ export const ko: Strings = {
     "loan.option_fee": "완전 영입 옵션",
     "loan.squad_status": "동의한 출전 시간(임대)",
     "contract.job": "직책",
+    registration: "선수 명단 등록",
+    permit: "취업 비자",
+    window: "이적 시장",
     "tie.nationality": "추가 국적",
     "tie.trainedInNation": "국가에서 훈련",
     "tie.trainedAtClub": "구단에서 훈련",
@@ -1691,14 +1698,14 @@ export const ko: Strings = {
       internationals: "국가대표 선수",
       otherTeam: "다른 팀에 등록된 선수",
       firstTeam: "1군에 등록된 선수",
-      over: (age) => `${format(age)}세 초과 선수`,
+      over: (age) => `${format(age)}세 이상 선수`,
       under: (age) => `${format(age)}세 미만 선수`,
       domesticUnder: (age) => `${format(age)}세 미만 자국 선수`,
-      foreignOver: (age) => `${format(age)}세 초과 외국인 선수`,
-      goalkeepersOver: (age) => `${format(age)}세 초과 골키퍼`,
-      outfieldOver: (age) => `${format(age)}세 초과 필드 플레이어`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `${format(fromAge)}–${format(toAge)}세에 육성`;
+      foreignOver: (age) => `${format(age)}세 이상 외국인 선수`,
+      goalkeepersOver: (age) => `${format(age)}세 이상 골키퍼`,
+      outfieldOver: (age) => `${format(age)}세 이상 필드 플레이어`,
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `${format(fromAge)}–${format(toAge)}세에 육성${butLoans ? ", 임대 제외" : ""}`;
         if (from === "club") {
           return `구단 육성 선수(${ages})`;
         }
@@ -1707,6 +1714,9 @@ export const ko: Strings = {
       homegrownUnder: (age, fromAge, toAge) =>
         `${format(age)}세 미만 자국 육성 선수(${format(fromAge)}–${format(toAge)}세에 육성)`,
     },
+    ageFrom: (age, day) => `${day === null ? "" : `${day} 기준 `}${format(age)}세 이상`,
+    ageBelow: (age, day) => `${day === null ? "" : `${day} 기준 `}${format(age)}세 미만`,
+    ageYearMore: "지난 시즌부터 있던 선수는 한 살 더 허용",
     unnamedKind: (kind) => `종류 ${format(kind)} 규칙`,
     gameKey: (key) => `게임에서 이 규칙의 이름: ${key}`,
     teamsFrom: (competition) => `${competition} 소속 팀`,
@@ -1746,6 +1756,28 @@ export const ko: Strings = {
     ruleField: (season, rule) => `스쿼드 규칙, ${season}: ${rule}`,
     alsoFor: (count) =>
       count === 1 ? "같은 규칙을 쓰는 다른 대회 1곳에도 적용" : `같은 규칙을 쓰는 다른 대회 ${format(count)}곳에도 적용`,
+    windows: {
+      title: "이적 시장 기간",
+      info:
+        "구단은 새 날짜에 바로 이적을 진행합니다. 마감일과 관련 소식은 세이브를 다시 불러온 뒤에 반영됩니다. 이 " +
+        "기간은 이 국가의 해당 단계에 있는 모든 리그에 적용됩니다.",
+      reading: "이적 시장 기간을 읽는 중…",
+      none: "게임은 이 대회의 구단에 별도의 이적 시장 기간을 두지 않습니다.",
+      columns: { window: "기간", current: "이번 시즌", next: "다음 시즌" },
+      kinds: { transfers: "이적", freeAgents: "자유 계약 선수만" },
+      open: "열림",
+      unknown: "게임이 결정",
+      fixedTitle: "이 기간은 게임이 직접 정합니다: 바꿀 수 없습니다",
+      change: "변경",
+      changeOf: (window) => `${window} 기간 변경`,
+      opens: "시작",
+      closes: "종료",
+      later: "이후 시즌에도",
+      save: "저장",
+      saving: "저장하는 중…",
+      cancel: "취소",
+      invalid: (first, last) => `${first}부터 ${last} 사이의 두 날짜여야 하며, 첫 날짜가 앞서야 합니다.`,
+    },
   },
   app: {
     stage: "베타",
@@ -2012,6 +2044,8 @@ export const ko: Strings = {
     continueHint: "변경은 게임이 한 번 진행된 뒤에 게임에 표시됩니다. 게임에서 '진행하기'를 누르세요.",
     swappedWith: (name) => `${name}와(과) 맞교환`,
     released: (name) => `${name} 방출됨`,
+    workPermit: (name) => `${name}에게 취업 비자 부여`,
+    noWorkPermit: (name) => `${name}에게 취업 비자가 필요하지만 부여하지 못했습니다`,
     fee: (amount) => `이적료 ${amount}`,
     arranged: (date) => `게임이 ${date}에 이동을 진행합니다`,
     arrangedLoan: (day, until) => `게임이 ${day}에 임대를 진행합니다 (${until}까지)`,
@@ -2019,6 +2053,8 @@ export const ko: Strings = {
     changedMove: (date: string) => `${date}로 합의된 이동 변경`,
     revised: (term: string, from: string, to: string) => `${term}: ${from} → ${to}`,
     revisedTerms: { day: "날짜", fee: "이적료", wage: "급여", expires: "계약 종료", clauses: "조항 변경" },
+    registered: "등록됨",
+    notRegistered: "미등록",
     optionRemoved: (amount) => `완전 영입 옵션(${amount}) 제거됨`,
     healed: (count) => `부상 ${format(count)}건 치료`,
     lifted: (count) => `출장 정지 ${format(count)}건 해제`,
@@ -2664,6 +2700,11 @@ export const ko: Strings = {
     trainedInNation: "국가에서 훈련",
     trainedAtClub: "구단에서 훈련",
     workPermit: "취업 비자 불필요 국가",
+    permit: "취업 비자",
+    permitHas: "있음",
+    permitLacks: "없음: 출전할 수 없음",
+    givePermit: "취업 비자 부여",
+    givePermitTitle: "게임이 이적 때 주는 것과 같습니다. 게임에는 하루 뒤에 표시됩니다.",
     none: "없음",
     rules: {
       1: "15-21 홈그로운",
@@ -2706,6 +2747,56 @@ export const ko: Strings = {
     cancel: "취소",
     working: "게임에 쓰는 중…",
     close: "닫기",
+  },
+
+  registration: {
+    title: "선수 명단 등록",
+    openTitle: "리그와 유럽 대항전에 언제든지 선수를 등록합니다",
+    reading: "대회 규칙과 일정을 읽는 중… 몇 초 걸립니다.",
+    none: "이 구단이 참가하는 대회 중 선수 명단 등록이 필요한 대회가 없습니다.",
+    infoLabel: "등록은 어떻게 작동하나요?",
+    info:
+      "게임의 마감일이 지나도 됩니다. 게임 자체 화면에는 하루 뒤에 반영됩니다. 등록이 필요 없을 만큼 어린 선수는 " +
+      "등록 없이도 뛸 수 있습니다.",
+    lists: "명단",
+    registered: "등록됨",
+    columns: {
+      registered: "명단 포함",
+      player: "선수",
+      position: "포지션",
+      age: "나이",
+      ability: "CA",
+      counts: "해당 조건",
+    },
+    pick: (name) => `${name} 등록`,
+    onLoan: "임대생",
+    noPermit: "취업 비자 없음",
+    full: "명단이 가득 참",
+    limitFull: (who) => `${who}: 자리 없음`,
+    placesFor: (who) => `남은 자리는 다음 선수용입니다: ${who}`,
+    broken: "대회 제한을 넘지만 그래도 등록할 수 있습니다.",
+    save: "등록",
+    saveCount: (count) => `변경 ${format(count)}건 저장`,
+    saving: "게임에 쓰는 중…",
+    undo: "되돌리기",
+    saved: (added, removed) =>
+      [added > 0 && `${format(added)}명 등록`, removed > 0 && `${format(removed)}명 명단에서 제외`]
+        .filter(Boolean)
+        .join(" · "),
+    check: "대회별 확인…",
+    checkTitle: "대회에서 어떻게 계산되는지: 외국인 여부와 해당하는 제한",
+    eligibility: "출전 자격",
+    competition: "대회",
+    pickCompetition: "대회 선택",
+    foreign: (nation) => `${nation} 기준 외국인`,
+    notForeign: (nation) => `${nation} 기준 외국인 아님`,
+    european: "EU 선수로 계산",
+    notEuropean: "비EU 선수로 계산",
+    needsPermit: (nation) => `${nation} 취업 비자 필요`,
+    hasPermit: (nation) => `${nation} 취업 비자 있음`,
+    noLimits: "이 대회에는 그런 제한이 없습니다.",
+    counts: "포함",
+    doesNotCount: "미포함",
   },
 
   clauses: {

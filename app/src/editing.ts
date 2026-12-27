@@ -25,6 +25,7 @@ import type {
   SubstitutesRead,
   EditField,
   EditEntity,
+  Eligibility,
   Entity,
   FieldEdit,
   FieldValues,
@@ -57,6 +58,7 @@ import type {
   RoomMaker,
   RuleInput,
   SeveralMoves,
+  SquadListsRead,
   StadiumName,
   TeamAction,
   TeamFreeze,
@@ -66,7 +68,9 @@ import type {
   ExportReport,
   TieKind,
   TransferRequest,
+  TransferWindow,
   TypicalShape,
+  WindowsRead,
 } from "./types";
 
 /** The career's favourites and the profiles it opened last; empty lists for a save with no human manager. */
@@ -107,6 +111,54 @@ export const setCompetitionSubstitutes = (uid: number, rule: number) =>
  */
 export const setCompetitionRules = (competition: number, changes: RuleInput[]) =>
   call<CompetitionRulesSet>("set_competition_rules", { competition, changes });
+
+/**
+ * The lists the teams of the club `club` register their squads on, with the players who can be on them. The first time
+ * the competitions' rules and the game's matches are read for it, which takes a few seconds. Only reads.
+ */
+export const squadLists = (club: number) => call<SquadListsRead>("squad_lists", { club });
+
+/**
+ * Puts players of the club `club` on the list `kind` of its team at `team`, or takes them off it, on any day: one change
+ * that Undo takes back. Those as wanted already are left out.
+ */
+export const registerPlayers = (
+  club: number,
+  team: number,
+  kind: number,
+  changes: { uid: number; registered: boolean }[],
+) => call<MassReport>("register_players", { club, team, kind, changes });
+
+/** How the player `uid` would count in the competition `competition`. Only reads. */
+export const playerEligibility = (uid: number, competition: number) =>
+  call<Eligibility>("player_eligibility", { uid, competition });
+
+/** Gives the player the work permit he lacks to play for his club, as the game does with a transfer. */
+export const giveWorkPermit = (uid: number) => call<LoggedChange>("give_work_permit", { uid });
+
+/** The days the clubs of the division `competition` trade on. Only reads. */
+export const transferWindows = (competition: number) => call<WindowsRead>("transfer_windows", { competition });
+
+/**
+ * Gives the window `index` of the division `competition` other days (numbers as 20280701) this season, and with `later`
+ * in the seasons to come. `from` is the day it opened on as it was shown.
+ */
+export const setTransferWindow = (
+  competition: number,
+  index: number,
+  from: number | null,
+  opens: number,
+  closes: number,
+  later: boolean,
+) =>
+  call<{ change: LoggedChange; windows: TransferWindow[] }>("set_transfer_window", {
+    competition,
+    index,
+    from,
+    opens,
+    closes,
+    later,
+  });
 
 /**
  * Brings the player `uid` back from his loan: it now ends on the game's date, its last day, and he is back at his club

@@ -235,14 +235,11 @@ export async function run({ app, report, probe }) {
     "the More actions menu",
   );
   report.check(
-    "More actions lists the seven single actions, then Set tactics, Batch traits, a red Destroy and Choose buttons…",
-    items.length === 11 &&
-      items[0].startsWith("Heal all") &&
+    "More actions lists the seven single actions, then those that open a dialog, a red Destroy and Choose buttons…",
+    items[0].startsWith("Heal all") &&
       items[6] === "Max tactics" &&
-      items[7] === "Set tactics" &&
-      items[8] === "Batch traits" &&
-      items[9] === "Destroy" &&
-      items[10] === "Choose buttons…" &&
+      items.slice(7).join(" | ") ===
+        "Set tactics | Batch traits | Mass edit… | Squad registration… | Destroy | Choose buttons…" &&
       (await app.js(`${destroyItem}.classList.contains("danger")`)),
     items.join(" | "),
   );
