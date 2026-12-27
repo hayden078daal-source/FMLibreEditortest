@@ -453,6 +453,9 @@ function App() {
       void step(async () => {
         const done = await undoChanges(ids);
         if (done.failed.length > 0) {
+          if (done.undone > 0) {
+            edited();
+          }
           throw done.failed[0].error;
         }
       });
