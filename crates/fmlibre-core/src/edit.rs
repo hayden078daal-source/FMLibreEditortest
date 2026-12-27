@@ -119,7 +119,15 @@ impl Kind {
 const POINTERS: RangeInclusive<i64> = 0x1_0000..=0x7FFF_FFFF_FFFF;
 
 /// Why a pointer field refuses a new value; the app has the words in Turkish and Spanish too.
-const OTHER_CLASS: &str = "the new value is not one of the game's own records of that kind";
+pub(crate) const OTHER_CLASS: &str = "the new value is not one of the game's own records of that kind";
+
+/// The attributes of a player that are at their best at 1, not at 20.
+const LOWER_IS_BETTER: [&str; 2] = ["attribute.injury_proneness", "attribute.dirtiness"];
+
+/// Whether the attribute `key` is at its best at 1, not at 20.
+pub fn lower_is_better(key: &str) -> bool {
+    LOWER_IS_BETTER.contains(&key)
+}
 
 /// How the game shows a stored value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -352,6 +360,11 @@ impl Field {
     pub fn is_plausible(&self, value: i64) -> bool {
         self.plausible.contains(&value)
             && (self.kind != Kind::Date || value == 0 || FmDate::from_number(value).is_some())
+    }
+
+    /// Whether the stored `value` means that there is none: the field's blank, or a date the game has not set.
+    pub fn is_unset(&self, value: i64) -> bool {
+        self.blank == Some(value) || (self.kind == Kind::Date && value == 0)
     }
 
     /// Where the field is, given where its record starts.
