@@ -867,20 +867,31 @@ fn settle(field: &Field, operation: Operation, value: Option<i64>, keep_better: 
     }
 }
 
-/// What `operations` make of `value` one after another (see [`settle`]).
+/// What `operations` make of `value` one after another (see [`settle`]). One that cannot be done leaves the field alone,
+/// unless a later one sets it: what it is set to does not go by what it was.
 fn settle_all(field: &Field, operations: &[Operation], value: Option<i64>, keep_better: bool) -> Settled {
     let Some(old) = value else {
         return Settled::Skip(EditError::NoRecord { field: field.key.clone() });
     };
-    let mut now = old;
+    let (mut now, mut skipped) = (old, None);
     for &operation in operations {
         match settle(field, operation, Some(now), keep_better) {
+            Settled::Skip(err) => {
+                skipped.get_or_insert(err);
+                continue;
+            }
             Settled::Change { new, .. } => now = new,
             Settled::Kept(_) => {}
-            Settled::Skip(err) => return Settled::Skip(err),
+        }
+        if matches!(operation, Operation::Set { .. }) {
+            skipped = None;
         }
     }
-    if now == old { Settled::Kept(old) } else { Settled::Change { old, new: now } }
+    match skipped {
+        Some(err) => Settled::Skip(err),
+        None if now == old => Settled::Kept(old),
+        None => Settled::Change { old, new: now },
+    }
 }
 
 /// The current and the potential ability `planned` would leave someone with, whose values are `ability` and
@@ -1252,6 +1263,13 @@ mod tests {
         let potential = of(&outfield, POTENTIAL).expect("both steps");
         assert_eq!(settled(POTENTIAL, &potential, 180), 190);
         assert_eq!(settled(POTENTIAL, &potential, 120), 135);
+        // No asking price is not one to add to, but one can be set after that; and nothing is done with half of it.
+        let price = named("asking_price");
+        let (add, set) = (Operation::Add { amount: 1_000_000 }, Operation::Set { value: 5_000_000 });
+        let of_none = |operations: &[Operation]| settle_all(&price, operations, Some(-1), false);
+        assert!(matches!(of_none(&[add, set]), Settled::Change { old: -1, new: 5_000_000 }));
+        assert!(matches!(of_none(&[add, set, add]), Settled::Change { old: -1, new: 6_000_000 }));
+        assert!(matches!(of_none(&[add, Operation::AtLeast { value: 2 }]), Settled::Skip(EditError::Unset { .. })));
         let named: Vec<&str> = ready.operations(&outfield).iter().map(|(field, _)| field.key.as_str()).collect();
         assert_eq!(named.len(), named.iter().collect::<std::collections::BTreeSet<_>>().len());
     }

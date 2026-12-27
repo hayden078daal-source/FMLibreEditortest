@@ -262,6 +262,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Ninguno de los cambios elegidos es un valor que una plantilla pueda guardar.",
   "template.mixed": () => "Una plantilla guarda valores de un solo tipo. Elige solo cambios de jugadores, de empleados o de clubes.",
   "template.full": () => "No caben más plantillas. Elimina una primero.",
+  "template.files": (p) => `No se pudieron leer o guardar las plantillas: ${p.reason}`,
   "template.taken": (p) => `Ya hay una plantilla llamada ${p.name}.`,
   "template.notOne": () => "Esto no es una plantilla de FMLibreEditor.",
   "template.unknownPart": (p) => `Esta versión no conoce «${p.part}» en la plantilla. Puede ser de una versión posterior.`,
@@ -274,6 +275,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Los límites deben estar en orden y entre ${p.min} y ${p.max}.`,
   "freezer.until": () => `Ese día ya ha pasado.`,
+  "freezer.within": (p) => `Unos límites de congelación mantienen ${field(p.field)}: se queda como está.`,
   "freezer.held": (p) => `Unos límites de congelación mantienen ${field(p.field)}. Quítalos antes de deshacer esto.`,
   "team.noTactics": () =>
     "El editor no puede leer cuánto conoce este equipo su táctica: esta versión del juego no se ha comprobado, o el " +

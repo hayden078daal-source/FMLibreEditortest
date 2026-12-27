@@ -162,6 +162,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "所选改动中没有可存入模板的值。",
   "template.mixed": () => "一个模板只存一类对象的值。请只选球员、只选职员或只选俱乐部的改动。",
   "template.full": () => "没有空间存放更多模板。请先删除一个。",
+  "template.files": (p) => `无法读取或保存模板：${p.reason}`,
   "template.taken": (p) => `已有名为“${p.name}”的模板。`,
   "template.notOne": () => "这不是 FMLibreEditor 的模板。",
   "template.unknownPart": (p) => `此版本不认识模板中的“${p.part}”。它可能来自更新的版本。`,
@@ -174,6 +175,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `界限须按顺序排列，且在 ${p.min} 到 ${p.max} 之间。`,
   "freezer.until": () => `那一天已经过去了。`,
+  "freezer.within": (p) => `${field(p.field)}受冻结范围限制，保持不变。`,
   "freezer.held": (p) => `${field(p.field)}受冻结范围限制。请先取消限制，再撤销此更改。`,
   "team.noTactics": () => "无法读取这支球队对其战术的熟悉程度：此游戏版本尚未验证该功能，或这支球队使用的不是你选择的战术。",
   "edit.unknownField": (p) => `此处没有可编辑的字段“${p.field}”。`,

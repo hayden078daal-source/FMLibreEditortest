@@ -149,6 +149,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Seçtiğin değişikliklerin hiçbiri şablona girebilecek bir değer değil.",
   "template.mixed": () => "Bir şablon tek türden değerler tutar. Yalnızca oyuncu, yalnızca personel ya da yalnızca kulüp değişiklikleri seç.",
   "template.full": () => "Yeni bir şablona yer yok. Önce birini sil.",
+  "template.files": (p) => `Şablonlar okunamadı ya da kaydedilemedi: ${p.reason}`,
   "template.taken": (p) => `${p.name} adlı bir şablon zaten var.`,
   "template.notOne": () => "Bu bir FMLibreEditor şablonu değil.",
   "template.unknownPart": (p) => `Bu sürüm şablondaki “${p.part}” bölümünü tanımıyor. Daha yeni bir sürümden olabilir.`,
@@ -161,6 +162,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Sınırlar sıralı ve ${p.min} ile ${p.max} arasında olmalı.`,
   "freezer.until": () => `O gün çoktan geçti.`,
+  "freezer.within": (p) => `${field(p.field)} dondurma sınırlarıyla tutuluyor: olduğu gibi kalır.`,
   "freezer.held": (p) => `${field(p.field)} dondurma sınırlarıyla tutuluyor. Bunu geri almadan önce sınırı kaldır.`,
   "team.noTactics": () =>
     "Editör bu takımın taktiğini ne kadar bildiğini okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da " +

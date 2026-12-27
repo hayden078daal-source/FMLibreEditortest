@@ -146,6 +146,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Nenhuma das alterações selecionadas é um valor que um modelo possa guardar.",
   "template.mixed": () => "Um modelo guarda valores de um só tipo. Selecione só alterações de jogadores, de funcionários ou de clubes.",
   "template.full": () => "Não há espaço para outro modelo. Exclua um antes.",
+  "template.files": (p) => `Não foi possível ler ou salvar os modelos: ${p.reason}`,
   "template.taken": (p) => `Já existe um modelo chamado ${p.name}.`,
   "template.notOne": () => "Isto não é um modelo do FMLibreEditor.",
   "template.unknownPart": (p) => `Esta versão não conhece “${p.part}” no modelo. Ele pode ser de uma versão mais nova.`,
@@ -158,6 +159,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Os limites precisam estar em ordem e entre ${p.min} e ${p.max}.`,
   "freezer.until": () => `Esse dia já passou.`,
+  "freezer.within": (p) => `Limites de congelamento seguram ${field(p.field)}: o valor fica como está.`,
   "freezer.held": (p) => `Limites de congelamento seguram ${field(p.field)}. Retire-os antes de desfazer isto.`,
   "team.noTactics": () =>
     "O editor não consegue ler o quanto este time conhece a tática: esta versão do jogo ainda não foi verificada para isso, ou o time não joga com uma tática que você escolhe.",

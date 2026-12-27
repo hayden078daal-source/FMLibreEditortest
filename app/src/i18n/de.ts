@@ -293,6 +293,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Keine der ausgewählten Änderungen ist ein Wert, den eine Vorlage aufnehmen kann.",
   "template.mixed": () => "Eine Vorlage enthält Werte nur einer Art. Wählen Sie Änderungen entweder an Spielern, an Mitarbeitern oder an Vereinen aus.",
   "template.full": () => "Für eine weitere Vorlage ist kein Platz. Löschen Sie zuerst eine.",
+  "template.files": (p) => `Die Vorlagen konnten nicht gelesen oder gespeichert werden: ${p.reason}`,
   "template.taken": (p) => `Eine Vorlage namens „${p.name}“ gibt es schon.`,
   "template.notOne": () => "Das ist keine Vorlage von FMLibreEditor.",
   "template.unknownPart": (p) => `Diese Version kennt „${p.part}“ in der Vorlage nicht. Sie stammt vielleicht aus einer neueren Version.`,
@@ -305,7 +306,8 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Die Grenzen müssen in der richtigen Reihenfolge und zwischen ${p.min} und ${p.max} liegen.`,
   "freezer.until": () => `Dieser Tag ist schon vorbei.`,
-  "freezer.held": (p) => `Grenzen beim Einfrieren halten ${field(p.field)}. Nimm sie weg, bevor du das rückgängig machst.`,
+  "freezer.within": (p) => `Grenzen beim Einfrieren halten ${field(p.field)}: Der Wert bleibt, wie er ist.`,
+  "freezer.held": (p) => `Grenzen beim Einfrieren halten ${field(p.field)}. Nehmen Sie sie weg, bevor Sie das rückgängig machen.`,
   "team.noTactics": () =>
     "Der Editor kann nicht lesen, wie gut diese Mannschaft ihre Taktik kennt: Diese Version des Spiels wurde dafür " +
     "nicht geprüft, oder die Mannschaft spielt keine Taktik, die Sie wählen.",

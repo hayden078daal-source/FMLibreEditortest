@@ -137,6 +137,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "選んだ変更に、テンプレートに入れられる値はありません。",
   "template.mixed": () => "テンプレートには1種類の値しか入れられません。選手だけ、スタッフだけ、またはクラブだけの変更を選んでください。",
   "template.full": () => "これ以上テンプレートを作れません。先に1つ削除してください。",
+  "template.files": (p) => `テンプレートを読み込めないか、保存できませんでした：${p.reason}`,
   "template.taken": (p) => `「${p.name}」というテンプレートはすでにあります。`,
   "template.notOne": () => "これはFMLibreEditorのテンプレートではありません。",
   "template.unknownPart": (p) => `このバージョンはテンプレート内の「${p.part}」に対応していません。新しいバージョンのものかもしれません。`,
@@ -149,6 +150,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `限度は順序どおりで、${p.min}～${p.max}の範囲にしてください。`,
   "freezer.until": () => `その日はもう過ぎています。`,
+  "freezer.within": (p) => `${field(p.field)}は凍結の上限・下限で固定されているため、変わりません。`,
   "freezer.held": (p) => `${field(p.field)}は凍結の上限・下限で固定されています。元に戻す前に外してください。`,
   "team.noTactics": () => "このチームが戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません。",
   "guard.unknownBuild": () =>

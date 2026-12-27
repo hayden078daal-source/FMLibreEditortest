@@ -139,6 +139,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Tidak ada perubahan yang dipilih berupa nilai yang bisa disimpan templat.",
   "template.mixed": () => "Templat menyimpan nilai dari satu jenis saja. Pilih perubahan pemain saja, staf saja, atau klub saja.",
   "template.full": () => "Tidak ada ruang untuk templat lagi. Hapus satu dulu.",
+  "template.files": (p) => `Templat tidak bisa dibaca atau disimpan: ${p.reason}`,
   "template.taken": (p) => `Sudah ada templat bernama ${p.name}.`,
   "template.notOne": () => "Ini bukan templat FMLibreEditor.",
   "template.unknownPart": (p) => `Versi ini tidak mengenal “${p.part}” dalam templat. Mungkin berasal dari versi yang lebih baru.`,
@@ -151,6 +152,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Batas harus berurutan dan antara ${p.min} dan ${p.max}.`,
   "freezer.until": () => `Hari itu sudah lewat.`,
+  "freezer.within": (p) => `Batas pembekuan menahan ${field(p.field)}: nilainya tetap.`,
   "freezer.held": (p) => `Batas pembekuan menahan ${field(p.field)}. Lepas dulu sebelum mengurungkan ini.`,
   "team.noTactics": () =>
     "Editor tidak dapat membaca seberapa baik tim ini memahami taktiknya: versi game ini belum diperiksa untuk itu, " +
@@ -3979,7 +3981,7 @@ export const id: Strings = {
 
   templates: {
     title: "Templat",
-    note: "Kumpulan perubahan milik Anda, untuk satu atau banyak.",
+    note: "Kumpulan perubahan milikmu, untuk satu atau banyak.",
     command: "Templat…",
     edit: "Ubah templat…",
     name: "Nama",

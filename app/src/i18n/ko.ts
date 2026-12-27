@@ -282,6 +282,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "고른 변경 사항 중 템플릿에 담을 수 있는 값이 없습니다.",
   "template.mixed": () => "템플릿에는 한 종류의 값만 담을 수 있습니다. 선수, 스태프, 구단 중 하나의 변경 사항만 고르세요.",
   "template.full": () => "템플릿을 더 만들 수 없습니다. 먼저 하나를 삭제하세요.",
+  "template.files": (p) => `템플릿을 읽거나 저장하지 못했습니다: ${p.reason}`,
   "template.taken": (p) => `'${p.name}' 템플릿이 이미 있습니다.`,
   "template.notOne": () => "FMLibreEditor 템플릿이 아닙니다.",
   "template.unknownPart": (p) => `이 버전은 템플릿의 “${p.part}”을(를) 알지 못합니다. 더 새로운 버전의 템플릿일 수 있습니다.`,
@@ -294,6 +295,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `한계값은 순서에 맞게 ${p.min}~${p.max} 사이여야 합니다.`,
   "freezer.until": () => `이미 지난 날짜입니다.`,
+  "freezer.within": (p) => `${field(p.field)}은(는) 고정 한계로 유지되고 있어 그대로 둡니다.`,
   "freezer.held": (p) => `${field(p.field)}은(는) 고정 한계로 유지되고 있습니다. 되돌리기 전에 한계를 해제하세요.`,
   "team.noTactics": () => "이 팀이 전술을 얼마나 익혔는지 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 팀이 직접 고른 전술을 쓰지 않습니다.",
   "guard.unknownBuild": () =>

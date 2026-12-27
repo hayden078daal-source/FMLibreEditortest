@@ -1,7 +1,7 @@
 // Stand-ins for the Rust commands so the UI can be developed in a plain browser
 // (`npm run dev`) without the game or Tauri. Every player here is made up.
 
-import { dateFromNumber, numberFromDate, plusYears, youthStaffJob } from "../editing";
+import { dateFromNumber, numberFromDate, plusYears, shownValue, storedValue, youthStaffJob } from "../editing";
 import { GOALKEEPING, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
 import { fold } from "../format";
 import {
@@ -1848,7 +1848,7 @@ function keepTemplate(template: Template, insteadOf?: string): Template[] {
   return [...templateList];
 }
 
-/** `save_template`: the values of the changes `ids`, the newest value of a field kept, under `name`, which it replaces. */
+/** `save_template`: the values of the changes `ids`, the newest value of a field kept, under `name`, a new one. */
 function saveTemplate(name: string, ids: readonly number[]): Template[] {
   const trimmed = templateName(name);
   // A change of a mass edit holds a value as one made on its own does.
@@ -1872,8 +1872,7 @@ function saveTemplate(name: string, ids: readonly number[]): Template[] {
     const factor = scale === "attribute" ? 5 : scale === "percent" ? 100 : 1;
     return value % factor === 0 ? { field, set: value / factor } : { field, stored: value };
   });
-  const kept = templateList.find((t) => sameName(t.name, trimmed));
-  return keepTemplate({ name: trimmed, entity, steps }, kept?.name);
+  return keepTemplate({ name: trimmed, entity, steps });
 }
 
 /** `read_template`: a shared template's text; nothing is kept. */
@@ -2359,10 +2358,14 @@ function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyR
       report.failed.push({ ...edit, error: failure("edit.noRecord", message, { field: field.key }) });
       continue;
     }
-    if (old === edit.value) {
+    const value = withinLimits(entity, uid, field, edit.value);
+    if (old === value) {
+      if (value !== edit.value) {
+        report.failed.push({ ...edit, error: failure("freezer.within", "Limits hold this value.", { field: field.key }) });
+      }
       continue;
     }
-    writeValue(entity, uid, field.key, edit.value);
+    writeValue(entity, uid, field.key, value);
     const logged: LoggedChange = {
       id: changes.length + 1,
       at: Date.now(),
@@ -2371,7 +2374,7 @@ function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyR
       uid,
       field: field.key,
       old,
-      new: edit.value,
+      new: value,
       undoneAt: null,
       earlier: false,
       undoable: true,
@@ -2727,6 +2730,10 @@ function undoChange(id: number): LoggedChange {
       "app.historyOnly",
       "This change was made before the app last connected, and undoing it needed the game's memory as it was then: change it back by hand.",
     );
+  }
+  const held = fieldTable(entry.entity).find((f) => f.key === entry.field);
+  if (held && withinLimits(entry.entity, entry.uid, held, entry.old) !== entry.old) {
+    throw failure("freezer.held", "Limits hold this value: take them off before undoing this.", { field: entry.field });
   }
   if (entry.earlier) {
     // An earlier change is written back as a new edit would be, but the mock has no memory of the game as it was: it
@@ -3990,6 +3997,17 @@ function shownNow(entity: "player" | "staff", uid: number, field: string): numbe
   return field === "current_ability" ? read.currentAbility : read.potentialAbility;
 }
 
+/** `stored` within the limits that hold the field of a player or a member of staff; as it is where none do. */
+function withinLimits(entity: EditEntity, uid: number, field: EditField, stored: number): number {
+  const rule = entity === "player" || entity === "staff" ? valueRules[entity].get(uid)?.get(field.key) : undefined;
+  if (rule?.kind !== "limits" || rule.ended) {
+    return stored;
+  }
+  const shown = shownValue(field, stored);
+  const limit = Math.min(Math.max(shown, rule.least ?? shown), rule.most ?? Infinity);
+  return limit === shown ? stored : storedValue(field, limit);
+}
+
 /** `set_attribute_rules`: rules given, or taken away with no `hold`; `changed` counts people. */
 function setRules(
   entity: "player" | "staff",
@@ -4028,6 +4046,11 @@ function setRules(
       valueRules[entity].delete(uid);
     }
     changed += touched ? 1 : 0;
+    // A value outside its new limits goes within them at once, as a change of its own.
+    if (hold?.kind === "limits") {
+      const values = currentValues(entity, uid);
+      applyEdits(entity, uid, fields.filter((field) => field in values).map((field) => ({ field, value: values[field] })));
+    }
   }
   return { changed, failed: [] };
 }
