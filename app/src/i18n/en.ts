@@ -4620,6 +4620,8 @@ export const en = {
     buildNote: "New attributes for a position, role, ability and kind of player",
     /** Under the title of Build a player. */
     buildIntro: "Spreads new attributes as the game's own players of that place have them.",
+    /** The closed list of what is written beside the attributes shown: ratings of positions, say. */
+    others: (count: number) => `Other values that change (${format(count)})`,
     /** The result line of both: how many values were written. */
     written: (count: number) => (count === 1 ? "1 value written" : `${format(count)} values written`),
     /** The search for a player to copy from, and the list of the ones picked. */

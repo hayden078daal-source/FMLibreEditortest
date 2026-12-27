@@ -4057,6 +4057,7 @@ export const de: Strings = {
     buildMenu: "Spieler entwerfen…",
     buildTitle: "Spieler entwerfen",
     buildNote: "Neue Attribute für Position, Rolle, Fähigkeit und Spielertyp",
+    others: (count) => `Weitere Werte, die sich ändern (${format(count)})`,
     buildIntro: "Verteilt neue Attribute so, wie die Spieler des Spiels auf dieser Position sie haben.",
     written: (count: number) => (count === 1 ? "1 Wert geschrieben" : `${format(count)} Werte geschrieben`),
     search: "Spieler als Vorlage",

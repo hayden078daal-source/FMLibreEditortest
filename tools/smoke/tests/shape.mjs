@@ -90,8 +90,16 @@ export async function run({ app, report, writes: mayWrite }) {
   const line = await app.js(fits);
   report.check("Build a player says what the result fits", /^Fits \d+ CA · from [\d,]+ players like him$/.test(line), line);
   await app.shot("shape-build");
+  const beside = await app.js(`[...${BUILD}.querySelectorAll(".build-others tr[data-field]")].map((tr) => tr.dataset.field)`);
+  report.check("and lists the positions it changes, not his goalkeeping", beside.every((f) => f.startsWith("position.")),
+    beside.join(", "));
   if (mayWrite) {
     await writeAndUndo(BUILD, "Apply", async (before, after) => {
+      const positions = differences(before, after).filter((d) => d.startsWith("position."));
+      report.check("Build a player writes the positions it lists", positions.length === beside.length,
+        `${positions.length} written, ${beside.length} listed`);
+      const keeping = differences(before, after).filter((d) => /^attribute\.(handling|reflexes|punching|aerial_reach)/.test(d));
+      report.check("and leaves an outfield player's goalkeeping as it is", keeping.length === 0, keeping.join("; "));
       const others = differences(before, after).filter(
         (d) => !/^(attribute\.|position\.|current_ability|potential_ability)/.test(d),
       );

@@ -4090,6 +4090,7 @@ export const fr: Strings = {
     buildMenu: "Composer un joueur…",
     buildTitle: "Composer un joueur",
     buildNote: "De nouveaux attributs selon le poste, le rôle, le niveau et le type de joueur",
+    others: (count) => `Autres valeurs modifiées (${format(count)})`,
     buildIntro: "Répartit de nouveaux attributs comme chez les joueurs du jeu à ce poste.",
     written: (count: number) => `${format(count)} valeur${plural(count) ? "s écrites" : " écrite"}`,
     search: "Joueur à copier",
