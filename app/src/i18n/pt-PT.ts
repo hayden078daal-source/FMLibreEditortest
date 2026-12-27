@@ -185,6 +185,9 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `A transferência pode ser em ${dayText(p.earliest)} ou depois.`
       : `A transferência tem de ser entre ${dayText(p.earliest)} e ${dayText(p.latest)}: depois de hoje e enquanto ele tem contrato com o clube que deixa.`,
+  "arrange.underWay": () => "O jogador já tem uma transferência acordada, ou uma proposta ainda sem resposta. Uma acordada pode ser cancelada em “Transferências futuras”.",
+  "arrange.dayOver": (p) => `O dia dela, ${dayText(p.day)}, já passou: combine a transferência de novo.`,
+  "move.noValue": () => "O jogo não lhe dá um valor: escolha antes o mesmo preço para cada um.",
   "arrange.notPending": () => "Esta transferência já não espera o dia dela: o jogo já a fez, ou foi cancelada.",
   "arrange.clauseLayout": () =>
     "Esta versão do jogo não permite prestações, bónus, preço de recompra nem contribuição para o salário.",

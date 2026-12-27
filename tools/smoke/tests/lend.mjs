@@ -166,6 +166,15 @@ export async function run({ app, report, probe }) {
     greedy.ok ? "planned" : greedy.error.code,
   );
 
+  // The game ends a loan whose fee is mandatory with the season, whatever day it is asked for: the plan says that day.
+  const early = { ...loan, until: dayAfter(tomorrow), mandatory: true };
+  const bought = await app.invoke("plan_arranged_loan", { uid: player.uid, club: to.uid, loan: early });
+  report.check(
+    "a loan with a mandatory fee is planned until the season's last day, not the one asked for",
+    bought.ok && bought.value.mandatory && bought.value.until > early.until && dayOfYear(bought.value.until) > 1,
+    bought.ok ? `${bought.value.until}, asked ${early.until}` : bought.error.code,
+  );
+
   const arranged = await app.must("arrange_loan", { uid: player.uid, club: to.uid, loan });
   report.check(
     "arranges it, logged as a change of his club on that day, until the loan's last day",

@@ -415,6 +415,10 @@ pub enum MoveError {
     },
     /// The move is no longer agreed and waiting for its day: the game made it, or it was called off.
     NotPending,
+    /// The day an undo would give an agreed move back, a number like 20280629, is over.
+    DayOver {
+        day: i64,
+    },
     /// A loan must end after the day he joins, and no later than his contract: between these days, as numbers like
     /// 20280629.
     LoanEnd {
@@ -611,6 +615,7 @@ impl fmt::Display for MoveError {
             MoveError::NotPending => {
                 f.write_str("the move is no longer waiting for its day: the game made it, or it was called off")
             }
+            MoveError::DayOver { day } => write!(f, "the day the move goes back to, {day}, is over"),
             MoveError::LoanEnd { earliest, latest } => write!(
                 f,
                 "the loan must end between {earliest} and {latest}: after the day he joins, and no later than his \
@@ -705,6 +710,7 @@ impl Coded for MoveError {
             MoveError::DealUnderWay => "arrange.underWay",
             MoveError::MoveDay { .. } => "arrange.day",
             MoveError::NotPending => "arrange.notPending",
+            MoveError::DayOver { .. } => "arrange.dayOver",
             MoveError::LoanEnd { .. } => "loan.end",
             MoveError::NoLoanModel => "loan.noModel",
             MoveError::NoGameMemory => "arrange.noMemory",
@@ -756,6 +762,7 @@ impl Coded for MoveError {
             }
             MoveError::NoCompetition { uid } => vec![("uid", uid.to_string())],
             MoveError::BuyBackDays { earliest } => vec![("earliest", earliest.to_string())],
+            MoveError::DayOver { day } => vec![("day", day.to_string())],
             MoveError::Locked(lock) => lock.params(),
             MoveError::Memory(err) => err.params(),
             _ => Vec::new(),

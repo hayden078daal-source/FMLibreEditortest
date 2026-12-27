@@ -193,7 +193,7 @@ const errors: ErrorTexts = {
   "sign.poolFull": () =>
     "Game tidak punya tempat untuk kontrak lain; tempat akan terbuka saat game membuat kontraknya sendiri seiring berjalannya hari. Lanjutkan satu hari di game lalu coba lagi.",
   "arrange.unknown": () => "Editor tidak menemukan tempat game menyimpan transfernya di versi game ini.",
-  "arrange.underWay": () => "Pemain sudah punya perpindahan yang disepakati, atau tawaran yang belum dijawab.",
+  "arrange.underWay": () => "Pemain sudah punya perpindahan yang disepakati, atau tawaran yang belum dijawab. Yang sudah disepakati bisa dibatalkan di “Transfer mendatang”.",
   "arrange.noMemory": () =>
     "Editor tidak bisa mengambil memori di game untuk ini: sistem tidak mengizinkannya menjalankan fungsi game " +
     "sendiri untuknya.",
@@ -206,6 +206,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Transfer paling cepat bisa pada ${dayText(p.earliest)}.`
       : `Transfer harus di antara ${dayText(p.earliest)} dan ${dayText(p.latest)}: setelah hari ini, dan selama ia masih terikat kontrak dengan klub yang ditinggalkan.`,
+  "arrange.dayOver": (p) => `Harinya, ${dayText(p.day)}, sudah lewat: atur lagi perpindahan ini.`,
+  "move.noValue": () => "Game tidak memberinya nilai transfer: pilih biaya yang sama untuk setiap pemain.",
   "arrange.notPending": () => "Transfer ini tidak lagi menunggu harinya: game sudah melakukannya, atau dibatalkan.",
   "arrange.clauseLayout": () => "Versi game ini tidak mendukung cicilan, bonus, harga buy back, atau kontribusi gaji.",
   "arrange.buyBackDays": (p) =>

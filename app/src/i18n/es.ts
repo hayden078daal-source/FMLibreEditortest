@@ -329,7 +329,7 @@ const errors: ErrorTexts = {
     "El juego no tiene sitio para otro contrato hasta que haga uno él mismo, como hace al pasar los días: avanza un " +
     "día en el juego y vuelve a intentarlo.",
   "arrange.unknown": () => "El editor no encuentra dónde guarda el juego sus traspasos en esta versión del juego.",
-  "arrange.underWay": () => "El jugador ya tiene un movimiento acordado, o una oferta sin responder.",
+  "arrange.underWay": () => "El jugador ya tiene un movimiento acordado, o una oferta sin responder. Uno acordado se puede cancelar en «Futuros traspasos».",
   "arrange.noMemory": () =>
     "El editor no pudo reservar memoria en el juego para esto: el sistema no le dejó ejecutar por él las propias " +
     "funciones del juego.",
@@ -343,6 +343,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `El movimiento puede ser como pronto el ${dayText(p.earliest)}.`
       : `El movimiento debe ser entre el ${dayText(p.earliest)} y el ${dayText(p.latest)}: después de hoy y mientras tenga contrato con el club que deja.`,
+  "arrange.dayOver": (p) => `Su día, el ${dayText(p.day)}, ya ha pasado: vuelve a acordar el movimiento.`,
+  "move.noValue": () => "El juego no le da un valor del que tomar un porcentaje: elige la misma cantidad para cada uno.",
   "arrange.notPending": () => "Este movimiento ya no espera su día: el juego lo hizo o se canceló.",
   "arrange.clauseLayout": () =>
     "Esta versión del juego no admite plazos, primas, precio de recompra ni contribución al sueldo.",

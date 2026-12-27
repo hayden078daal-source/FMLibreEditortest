@@ -203,7 +203,7 @@ const errors: ErrorTexts = {
   "sign.poolFull": () =>
     "Oyunun başka bir sözleşmeye yeri yok; yer, oyun günler geçtikçe kendi sözleşmelerini yaptıkça açılır. Oyunda bir gün ilerleyip tekrar dene.",
   "arrange.unknown": () => "Düzenleyici, oyunun bu sürümünde transferlerin nerede tutulduğunu bulamıyor.",
-  "arrange.underWay": () => "Oyuncunun anlaşılmış bir transferi ya da henüz yanıtlanmamış bir teklifi var.",
+  "arrange.underWay": () => "Oyuncunun anlaşılmış bir transferi ya da henüz yanıtlanmamış bir teklifi var. Anlaşılmış olanı “Gelecek transferler” bölümünden iptal edebilirsin.",
   "arrange.noMemory": () =>
     "Düzenleyici bunun için oyunda bellek alamadı: Sistem, oyunun kendi işlevlerini düzenleyici için çalıştırmasına izin vermedi.",
   "arrange.made": () =>
@@ -216,6 +216,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Transfer en erken ${dayText(p.earliest)} tarihinde olabilir.`
       : `Transfer ${dayText(p.earliest)} ile ${dayText(p.latest)} arasında olmalı: bugünden sonra ve ayrıldığı kulüple sözleşmesi sürerken.`,
+  "arrange.dayOver": (p) => `Transferin günü (${dayText(p.day)}) geçti: transferi yeniden ayarla.`,
+  "move.noValue": () => "Oyun bu oyuncuya bir değer vermiyor: bunun yerine herkes için aynı bedeli seç.",
   "arrange.notPending": () => "Bu transfer artık gününü beklemiyor: oyun onu yaptı ya da iptal edildi.",
   "arrange.clauseLayout": () => "Oyunun bu sürümünde taksit, prim, geri alma bedeli ve maaş katkısı eklenemiyor.",
   "arrange.buyBackDays": (p) =>

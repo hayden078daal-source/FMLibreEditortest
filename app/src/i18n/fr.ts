@@ -384,7 +384,7 @@ const errors: ErrorTexts = {
     "Le jeu n'a plus de place pour un autre contrat tant qu'il n'en crée pas un lui-même, comme il le fait au fil des " +
     "jours\u00a0: avancez d'un jour dans le jeu, puis réessayez.",
   "arrange.unknown": () => "L'éditeur ne trouve pas où le jeu garde ses transferts dans cette version du jeu.",
-  "arrange.underWay": () => "Le joueur a déjà un déplacement convenu, ou une offre qui n'a pas encore de réponse.",
+  "arrange.underWay": () => "Le joueur a déjà un déplacement convenu, ou une offre qui n'a pas encore de réponse. Un transfert convenu s'annule dans «\u00a0Futurs transferts\u00a0».",
   "arrange.noMemory": () =>
     "L'éditeur n'a pas pu réserver de mémoire dans le jeu pour cela\u00a0: le système ne l'a pas laissé exécuter pour " +
     "lui les fonctions propres au jeu.",
@@ -399,6 +399,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Le transfert peut avoir lieu au plus tôt le ${dayText(p.earliest)}.`
       : `Le transfert doit avoir lieu entre le ${dayText(p.earliest)} et le ${dayText(p.latest)}\u00a0: après aujourd'hui, et tant qu'il est sous contrat avec le club qu'il quitte.`,
+  "arrange.dayOver": (p) => `Son jour, le ${dayText(p.day)}, est passé\u00a0: convenez à nouveau du déplacement.`,
+  "move.noValue": () => "Le jeu ne lui donne pas de valeur\u00a0: choisissez plutôt le même montant pour chacun.",
   "arrange.notPending": () => "Ce transfert n'attend plus son jour\u00a0: le jeu l'a effectué, ou il a été annulé.",
   "arrange.clauseLayout": () =>
     "Cette version du jeu ne gère pas les versements, les primes, le prix de retour ni la contribution au salaire.",

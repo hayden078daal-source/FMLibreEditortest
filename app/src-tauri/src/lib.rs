@@ -3069,7 +3069,7 @@ impl Connection {
     }
 
     /// Works out what the fee `fee` of moving the player from the club `from` to the club `to` does to their money:
-    /// none for no fee.
+    /// none for no fee. Frozen money of the club that pays stays as it is: the freeze would put it back.
     fn plan_fee(&self, from: u32, to: u32, fee: Option<i64>) -> Result<Option<FeePlan>, Failure> {
         // A free agent has no club to pay.
         let Some(fee) = fee.filter(|&fee| fee > 0 && from != 0) else {
@@ -3077,7 +3077,11 @@ impl Connection {
         };
         let buyer = self.clubs.get(to).ok_or_else(|| not_found(Entity::Club, to))?;
         let seller = self.clubs.get(from).ok_or_else(|| not_found(Entity::Club, from))?;
-        Ok(Some(self.session.plan_fee(buyer, seller, fee)?))
+        let mut plan = self.session.plan_fee(buyer, seller, fee)?;
+        if let Some(money) = plan.buyer.as_mut().filter(|money| self.frozen.money.contains_key(&money.club)) {
+            money.balance.after = money.balance.before;
+        }
+        Ok(Some(plan))
     }
 
     /// Works out moving the player `uid` to the club `club` on the contract `terms`; with `release`, releasing that
@@ -3136,6 +3140,7 @@ impl Connection {
     /// Works out making the loan of the player `uid` permanent on the contract `terms`.
     fn plan_permanent(&self, uid: u32, terms: MoveTerms) -> Result<MovePlan, Failure> {
         let player = self.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
+        self.refuse_while_arranged(&[uid])?;
         Ok(self.session.plan_loan_permanent(player, terms, &self.human_clubs)?)
     }
 
@@ -3513,12 +3518,18 @@ impl Connection {
                 }
             }
             Some(Undo::Move(moved)) => {
+                // A move agreed for one of them since is from the club this one took him to.
+                self.refuse_while_arranged(&moved.rows.iter().map(|row| row.uid).collect::<Vec<u32>>())?;
                 // The fee goes back first, by what it changed; if the player cannot go back, it is paid again.
                 self.session.refund_fee(&moved.paid)?;
                 if let Err(err) = self.session.undo_club_move(&moved.done) {
                     let _ = self.session.repay_fee(&moved.paid);
                     // A squad number a team-mate has been given since is refused, naming him.
                     return Err(self.with_names(err.into()));
+                }
+                if !moved.paid.is_empty() {
+                    self.balance_moved(moved.done.from_club);
+                    self.balance_moved(moved.done.to_club);
                 }
                 for row in moved.rows {
                     self.players.update(row.uid, |player| {
@@ -3529,15 +3540,26 @@ impl Connection {
                     });
                 }
             }
-            Some(Undo::Arranged(done)) => self.session.undo_arranged_transfer(&done).map_err(|err| match err {
-                // Once the day has come, the game has made the move, and what the editor wrote is the game's.
-                MoveError::Changed { .. } => Failure::new(
-                    "arrange.made",
-                    "The game has made this transfer already, or changed what arranging it wrote: it cannot be \
-                     undone.",
-                ),
-                err => err.into(),
-            })?,
+            Some(Undo::Arranged(done)) => {
+                self.session.undo_arranged_transfer(&done).map_err(|err| match err {
+                    // Once the day has come, the game has made the move, and what the editor wrote is the game's.
+                    MoveError::Changed { .. } => Failure::new(
+                        "arrange.made",
+                        "The game has made this transfer already, or changed what arranging it wrote: it cannot be \
+                         undone.",
+                    ),
+                    err => err.into(),
+                })?;
+                // What was changed of it since goes with it.
+                let of_it = |undo: &Option<Undo>| match undo {
+                    Some(Undo::Pending(change)) => (change.player, change.number) == (done.player, done.number),
+                    _ => false,
+                };
+                let changes = self.log.iter().filter(|logged| logged.undone_at.is_none() && of_it(&logged.undo));
+                for change in changes.map(|logged| logged.id).collect::<Vec<usize>>() {
+                    self.mark_undone(change);
+                }
+            }
             Some(Undo::Pending(done)) => self.session.undo_pending_change(&done)?,
             Some(Undo::Heal(healed)) => {
                 self.session.undo_heal(&healed)?;
@@ -3920,6 +3942,18 @@ impl Connection {
                 Ok(now) => *floor = now,
                 Err(_) => {}
             }
+        }
+    }
+
+    /// The editor made the balance of the club `uid` another, with a payment or its undo: frozen money is held at that
+    /// from now on.
+    fn balance_moved(&mut self, uid: u32) {
+        let (Some(club), Some(floor)) = (self.clubs.get(uid), self.frozen.money.get_mut(&uid)) else {
+            return;
+        };
+        let balance = self.session.field(Entity::Club, "finance.balance");
+        if let Ok(now) = balance.and_then(|balance| self.session.read_field(&club.target(), &balance)) {
+            *floor = now;
         }
     }
 

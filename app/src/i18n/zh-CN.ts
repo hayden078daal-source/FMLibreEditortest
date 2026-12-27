@@ -195,6 +195,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `转会日期最早为 ${dayText(p.earliest)}。`
       : `转会日期必须在 ${dayText(p.earliest)} 至 ${dayText(p.latest)} 之间：今天之后，且他与原俱乐部的合同仍有效。`,
+  "arrange.dayOver": (p) => `原定日期${dayText(p.day)}已过：请重新安排这笔调动。`,
+  "move.noValue": () => "游戏没有给出该球员的身价：请改为每人相同的转会费。",
   "arrange.notPending": () => "这笔转会已不在等待：游戏已经办理，或已被取消。",
   "arrange.clauseLayout": () => "此游戏版本不支持分期付款、奖金、回购价格和工资分摊。",
   "arrange.buyBackDays": (p) => `回购价格最早从 ${dayText(p.earliest)} 开始生效，并在之后的某一天结束。`,
@@ -298,7 +300,7 @@ const errors: ErrorTexts = {
   "move.unusualContract": () => "该球员的合同不是普通的球员合同。",
   "sign.noDate": () => "编辑器无法读取游戏内日期，而新合同需要从该日期开始。",
   "arrange.unknown": () => "编辑器在这个版本的游戏中找不到游戏存放转会的位置。",
-  "arrange.underWay": () => "该球员已有谈妥的调动，或有尚未答复的报价。",
+  "arrange.underWay": () => "该球员已有谈妥的调动，或有尚未答复的报价。谈妥的调动可在“未来的转会”中取消。",
   "arrange.noMemory": () => "编辑器无法为此在游戏中申请内存：系统不允许它代为运行游戏自己的函数。",
   "arrange.made": () => "游戏已经办理了这笔转会，或改动了安排时写入的内容：无法撤销。",
   "sign.noModel": () => "该俱乐部一线队中没有持普通合同的球员，无法据此拟定新合同。",

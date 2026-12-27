@@ -185,6 +185,9 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `The move can be on ${dayText(p.earliest)} at the soonest.`
       : `The move must be between ${dayText(p.earliest)} and ${dayText(p.latest)}: after today, and while he is under contract with the club he leaves.`,
+  "arrange.underWay": () => "He already has a move agreed, or an offer not yet answered. One agreed can be called off under Future transfers.",
+  "arrange.dayOver": (p) => `Its day, ${dayText(p.day)}, is over: arrange the move again.`,
+  "move.noValue": () => "The game gives him no value to take a share of: choose the same fee for each instead.",
   "arrange.notPending": () => "This move no longer waits for its day: the game made it, or it was called off.",
   "arrange.clauseLayout": () =>
     "This version of the game does not support instalments, bonuses, a buy back price or a wage contribution.",
