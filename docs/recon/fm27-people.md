@@ -100,3 +100,30 @@ Once a save is loaded, a person who left football is a record of `0x30` bytes in
 where the others have it, and two names (`db::RETIRED_PERSON_NAME_POINTERS` at `+0x20` and `+0x28`, or
 `db::RETIRED_PERSON_NAME_STRINGS`). 29,731 of the 116,097 people on this save. A tie or a promise may point at one, so a
 person block is checked by its class before anything else of it is read.
+
+## On the Mac
+
+Read with the probe on Steam build 27314995 for Apple silicon, on a save of 19 July 2027. The game keeps all of the
+above there, in records laid out as on Windows; two things about a person's object differ.
+
+- **Where a person's fields are**: 0x30 earlier in the person block, which on Windows starts with the UID and the names
+  and on the Mac ends with them.
+- **What points at a person**: a tie, a promise or a contract leads to that last part, the one with his UID, `+0x110` in
+  the person block; on Windows the block itself starts with it, so the two are one address.
+
+| In the person block | Windows | Mac |
+| --- | --- | --- |
+| The language he grew up with | `+0x8C` | `+0x5C` |
+| His interest in jobs | `+0xD0` | `+0xA0` |
+| His promises | `+0xD8` | `+0xA8` |
+| The languages he learned | `+0xF0` | `+0xC0` |
+| His coaching licence | `+0x13C` | `+0x10C` |
+
+Counted over the save's 40,312 players and 25,205 members of staff: the first language is that of the person's nation
+(Spanish for 4,651 from Spain, French for 3,676 from France), all 27,620 records of the others lead to a language, 4,019
+of the 4,049 players of 29 and up have an interest in jobs and 17 of the 16,107 younger ones, and the licences run from
+-7 to 8. The `INTERACTION_MANAGER` had 876 promises at `+0xF8`, each also in the lists of the two people it names.
+
+A favourite club, a favourite person, the relationship with the manager, a language, a retirement from international
+football and a promise (its last day, kept, taken away) were each changed with the probe, read back and undone. What the
+game's pages make of them was not looked at on the Mac.

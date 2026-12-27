@@ -116,6 +116,8 @@ export interface ConnectionInfo {
   /** Whether the editor can register a club's players for its competitions, and give transfer windows other days. */
   registersSquads: boolean;
   changesWindows: boolean;
+  /** Whether it can give a player the work permit he lacks. */
+  givesPermits: boolean;
   /** Whether it can look for the best staff a club can have (see `planBackroom`). */
   findsStaff: boolean;
   /** What the checks the editor makes before it writes found on this game. */
