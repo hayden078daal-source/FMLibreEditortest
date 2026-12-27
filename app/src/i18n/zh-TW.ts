@@ -42,11 +42,11 @@ const valuesLeftAlone = (count: number) =>
 const entityCount: Record<Entity, (count: number) => string> = {
   player: (count) => `${format(count)} 名球員`,
   staff: (count) => `${format(count)} 名職員`,
-  club: (count) => `${format(count)} 家俱樂部`,
+  club: (count) => `${format(count)} 家球會`,
 };
 
 /** What each list holds, in the plural. */
-const entityNouns: Record<Entity, string> = { player: "球員", staff: "職員", club: "俱樂部" };
+const entityNouns: Record<Entity, string> = { player: "球員", staff: "職員", club: "球會" };
 
 /**
  * Squad statuses, by the codes contracts hold them as; named as the English names them, in the words of this file. 15 to 18,
@@ -55,7 +55,7 @@ const entityNouns: Record<Entity, string> = { player: "球員", staff: "職員",
 const SQUAD_STATUSES: Partial<Record<number, string>> = {
   1: "明星球員",
   2: "重要球員",
-  3: "固定先發",
+  3: "固定正選",
   4: "陣中球員",
   5: "奇兵替補",
   7: "邊緣球員",
@@ -149,7 +149,7 @@ const errors: ErrorTexts = {
   "development.targetHigh": (p) =>
     p.potential ? `超過了他的潛力（${p.potential}）。` : "超過了他的潛力。",
   "development.targetFast": () => "這需要每月成長超過 +20：請選更晚的日期或更低的目標。",
-  "team.noCohesion": () => "編輯器無法讀取這支球隊的凝聚力：尚未在此遊戲版本上驗證過，或隊中沒有球員有這家俱樂部的凝聚力記錄。",
+  "team.noCohesion": () => "編輯器無法讀取這支球隊的凝聚力：尚未在此遊戲版本上驗證過，或隊中沒有球員有這家球會的凝聚力記錄。",
   "boost.noDate": () =>
     "編輯器無法讀取遊戲日期，因此無法判斷比賽日何時結束。",
   "boost.noMatch": (p) =>
@@ -160,7 +160,7 @@ const errors: ErrorTexts = {
     "編輯器無法讀取此遊戲版本的比賽，因此無法判斷比賽日。",
   "template.name": () => "請為範本命名。",
   "template.empty": () => "所選變更中沒有可存入範本的值。",
-  "template.mixed": () => "一個範本只能存放同一類項目的值。請只選球員、只選職員或只選俱樂部的變更。",
+  "template.mixed": () => "一個範本只能存放同一類項目的值。請只選球員、只選職員或只選球會的變更。",
   "template.full": () => "沒有空間存放更多範本。請先刪除一個。",
   "template.files": (p) => `無法讀取或儲存範本：${p.reason}`,
   "template.taken": (p) => `已有名為「${p.name}」的範本。`,
@@ -196,8 +196,8 @@ const errors: ErrorTexts = {
   "arrange.day": (p) =>
     p.latest === "0"
       ? `轉會日期最早為 ${dayText(p.earliest)}。`
-      : `轉會日期必須在 ${dayText(p.earliest)} 至 ${dayText(p.latest)} 之間：今天之後，且他與原俱樂部的合約仍有效。`,
-  "arrange.leftClub": () => "他已經離開談妥這筆轉會的俱樂部。",
+      : `轉會日期必須在 ${dayText(p.earliest)} 至 ${dayText(p.latest)} 之間：今天之後，且他與原球會的合約仍有效。`,
+  "arrange.leftClub": () => "他已經離開談妥這筆轉會的球會。",
   "arrange.dayOver": (p) => `原定日期 ${dayText(p.day)}已過：請重新安排這筆轉會。`,
   "move.noValue": () => "遊戲沒有給出他的身價，無法按比例計算：請改為每人相同的轉會費。",
   "arrange.notPending": () => "這筆轉會已不在等待：遊戲已經辦理，或已被取消。",
@@ -206,7 +206,7 @@ const errors: ErrorTexts = {
   "arrange.competition": (p) => `遊戲中沒有 UID 為 ${p.uid} 的賽事。`,
   "move.tooMany": (p) => `一次最多可轉會 ${p.most} 名球員。`,
   "registration.tooMany": (p) => `一次最多可註冊 ${p.most} 名球員。`,
-  "registration.notHere": () => "該球員已不在這家俱樂部效力。",
+  "registration.notHere": () => "該球員已不在這家球會效力。",
   "window.days": (p) => `轉會窗必須在 ${dayText(p.first)} 至 ${dayText(p.last)} 之間開啟和關閉。`,
   "window.fixed": () => "這個轉會窗由遊戲自行決定，無法更改。",
   "relation.bond": () => "強度請填 1 到 100；若是他喜歡的對象，還要選一個原因。",
@@ -219,8 +219,8 @@ const errors: ErrorTexts = {
   "promise.gone": () => `遊戲中已沒有這項承諾；${reload}。`,
   "promise.held": () => "遊戲還在編輯器不知道的地方保存著這項承諾，因此未作變更。",
   "promise.day": (p) => `承諾的截止日須在 ${dayText(p.earliest)} 至 ${dayText(p.latest)} 之間。`,
-  "club.recordGone": () => `俱樂部已沒有這一項；${reload}。`,
-  "club.recordSame": () => "俱樂部已經有這一項。",
+  "club.recordGone": () => `球會已沒有這一項；${reload}。`,
+  "club.recordSame": () => "球會已經有這一項。",
   "club.recordTerms": () => "其中有金額、日期或數字是遊戲在此處不接受的。",
   "loan.noModel": () => "遊戲目前沒有它自己辦理且仍在進行中的租借可供參照。請在遊戲中過一天後再試。",
   "move.sellOn": () => "請輸入 1 到 50 之間的百分比。",
@@ -242,23 +242,23 @@ const errors: ErrorTexts = {
   "memory.noBridge": () =>
     "macOS 不允許 FMLibreEditor 存取遊戲：遊戲啟動時未載入 FMLibreEditor bridge。請先設定 bridge，然後從 Steam 重新啟動遊戲。",
   "staff.directorTaken": (p) =>
-    `${p.name ?? "其他職員"}已擔任該俱樂部的足球總監。請為這名職員安排其他職位，或先把${p.name ?? "該職員"}調走。`,
-  "staff.team": () => "請選擇該俱樂部旗下的球隊。",
+    `${p.name ?? "其他職員"}已擔任該球會的足球總監。請為這名職員安排其他職位，或先把${p.name ?? "該職員"}調走。`,
+  "staff.team": () => "請選擇該球會旗下的球隊。",
   "staff.teamJob": () => "此職位僅限一線隊。",
   "staff.managerTaken": (p) =>
-    `${p.name ?? "其他職員"}已擔任該球隊的總教練。請為這名職員安排其他職位，或先把${p.name ?? "該職員"}調走。`,
+    `${p.name ?? "其他職員"}已擔任該球隊的領隊。請為這名職員安排其他職位，或先把${p.name ?? "該職員"}調走。`,
   "staff.yourClub": () =>
-    "你正在執教這家俱樂部。請為這名職員安排那裡的其他職位：FMLibreEditor 絕不會取代你。",
-  "staff.noJob": () => "請選擇該職員在俱樂部擔任的職位。",
+    "你正在執教這家球會。請為這名職員安排那裡的其他職位：FMLibreEditor 絕不會取代你。",
+  "staff.noJob": () => "請選擇該職員在球會擔任的職位。",
   "staff.noModel": (p) =>
     p.staff === "0"
-      ? "該俱樂部沒有職員：對於此存檔中未開放的聯賽，遊戲不會保存其俱樂部的職員。"
-      : "該俱樂部沒有職員持有自己的全職合約，無法據此擬定新合約。",
-  "scout.noClub": () => "你在此存檔中沒有執教俱樂部，因此沒有可以為其物色球員的俱樂部。",
+      ? "該球會沒有職員：對於此存檔中未開放的聯賽，遊戲不會保存其球會的職員。"
+      : "該球會沒有職員持有自己的全職合約，無法據此擬定新合約。",
+  "scout.noClub": () => "你在此存檔中沒有執教球會，因此沒有可以為其物色球員的球會。",
   "scout.noTactic": (p) => `無法從遊戲中讀取 ${p.club} 的戰術。`,
   "scout.notPlaced": () => "該球員沒有被安排在戰術陣型中的任何位置。",
   "scouting.noTactic": () => "遊戲中沒有該球隊的戰術。",
-  "scout.ownPlayer": (p) => `${p.name} 已在你的俱樂部。`,
+  "scout.ownPlayer": (p) => `${p.name} 已在你的球會。`,
   "watch.noList": () => "該觀察名單已不存在。",
   "watch.noName": () => "請為名單命名。",
   "watch.full": () => "名單數量或名單內的球員數量已達到應用程式的上限。",
@@ -303,27 +303,27 @@ const errors: ErrorTexts = {
   // Transfers, loans and signings
   "move.changed": () => `遊戲在此期間修改了這部分記憶體；${reload}。`,
   "move.moved": () => `該球員在遊戲記憶體中的位置已改變；${reload}。`,
-  "move.freeAgent": () => "該球員是自由球員：沒有可離開的俱樂部，也無法用於交換。",
+  "move.freeAgent": () => "該球員是自由球員：沒有可離開的球會，也無法用於交換。",
   "move.humanClub": () =>
-    "該球員效力於由玩家執教的俱樂部。在此遊戲版本中，編輯器尚找不到該俱樂部的陣容安排，因此只能在遊戲內讓他離隊。",
-  "move.menAndWomen": () => "兩家俱樂部一家是男足，一家是女足。",
-  "move.noRoom": (p) => `該俱樂部的陣容名單已滿（目前 ${p.players} 人），且編輯器在此系統上無法擴充。`,
-  "move.notAClub": () => "這家俱樂部沒有可讓球員加入的一線隊。",
+    "該球員效力於由玩家執教的球會。在此遊戲版本中，編輯器尚找不到該球會的陣容安排，因此只能在遊戲內讓他離隊。",
+  "move.menAndWomen": () => "兩家球會一家是男足，一家是女足。",
+  "move.noRoom": (p) => `該球會的陣容名單已滿（目前 ${p.players} 人），且編輯器在此系統上無法擴充。`,
+  "move.notAClub": () => "這家球會沒有可讓球員加入的一線隊。",
   "move.notApplied": () => "記憶體已寫入，但讀回的內容與寫入的不一致。",
   "move.notListed": () => "陣容名單中沒有在應有的位置找到該球員。",
   "move.bTeam": () =>
-    "該球員效力於俱樂部的 B 隊，遊戲把 B 隊當作獨立的俱樂部。請把轉會安排在次日：遊戲會自行完成。",
+    "該球員效力於球會的 B 隊，遊戲把 B 隊當作獨立的球會。請把轉會安排在次日：遊戲會自行完成。",
   "move.notOnLoan": () => "該球員未被租借。",
   "move.onLoan": () => "該球員正在租借中：請先在其資料頁的「租借」部分召回，或將租借轉為永久轉會。",
-  "move.playerCoach": () => "球員兼教練無法轉會：他們同時也是職員。",
-  "move.sameClub": () => "該球員已在這家俱樂部。",
+  "move.playerCoach": () => "球員兼領隊無法轉會：他們同時也是職員。",
+  "move.sameClub": () => "該球員已在這家球會。",
   "move.unusualContract": () => "該球員的合約不是普通的球員合約。",
   "sign.noDate": () => "編輯器無法讀取遊戲內日期，而新合約需要從該日期開始。",
   "arrange.unknown": () => "編輯器在這個版本的遊戲中找不到遊戲存放轉會的位置。",
   "arrange.underWay": () => "他已有談妥的轉會，或有尚未答覆的報價。談妥的轉會可在「未來的轉會」中取消。",
   "arrange.noMemory": () => "編輯器無法為此在遊戲中申請記憶體：系統不允許它代為執行遊戲自己的函式。",
   "arrange.made": () => "遊戲已經辦理了這筆轉會，或變更了安排時寫入的內容：無法復原。",
-  "sign.noModel": () => "該俱樂部一線隊中沒有持普通合約的球員，無法據此擬定新合約。",
+  "sign.noModel": () => "該球會一線隊中沒有持普通合約的球員，無法據此擬定新合約。",
   "sign.noPool": () => "在此遊戲版本中，編輯器找不到遊戲存放合約的位置，因此無法為自由球員簽約。",
   "sign.poolFull": () =>
     "在遊戲自行建立新合約（隨日期推進會建立）之前，沒有空位容納新合約：請在遊戲中推進一天後重試。",
@@ -342,12 +342,12 @@ const errors: ErrorTexts = {
   "relation.noRoom": () => "球員的清單已滿，編輯器無法擴充；請改為修改其中一項。",
   "relation.rule": (p) => `本土培養規則 ${p.rule} 不在編輯器可寫入的規則之列。`,
   "relation.same": () => "該球員已有此項。",
-  "relation.target": () => "這不是此項所接受類型的遊戲內國家或俱樂部。",
+  "relation.target": () => "這不是此項所接受類型的遊戲內國家或球會。",
   "retirement.none": () => "遊戲沒有安排這名球員退役，他本就打算繼續踢球。",
   "retirement.unknown": () => "在此遊戲版本中，編輯器找不到已計劃的退役資訊。",
 
   // Clubs, squads and staff
-  "squad.noTeam": () => `該俱樂部沒有這支球隊，或其未通過檢查；${reload}。`,
+  "squad.noTeam": () => `該球會沒有這支球隊，或其未通過檢查；${reload}。`,
   "names.unknown": () => "編輯器無法在此版本的遊戲中找到人名的存放位置，因此無法修改。",
   "names.noRoom": (p) =>
     `遊戲目前沒有空位再容納新的${({ first: "名", last: "姓", common: "慣用名" } as Record<string, string>)[p.table] ?? "名字"}。` +
@@ -355,19 +355,19 @@ const errors: ErrorTexts = {
   "names.same": () => "這就是現在的名字。",
   "names.bad": (p) =>
     `名和姓不能為空，任何名字都不能以空格開頭或結尾、不能包含控制字元，也不能超過 ${p.max} 位元組。`,
-  "stadium.none": () => "無法讀取該俱樂部一線隊的主場。",
+  "stadium.none": () => "無法讀取該球會一線隊的主場。",
   "stadium.badName": () => "球場名稱不能為空，不能以空格開頭或結尾，也不能包含控制字元。",
   "stadium.nameLength": (p) =>
     `為放入遊戲存放它的位置，此球場的新名稱須佔 ${p.min} 到 ${p.max} 位元組；目前名稱佔 ${p.bytes} 位元組。`,
   "stadium.shared": (p) => `遊戲中有 ${p.holders} 處共用此名稱，無法只為這座球場修改。`,
   "staff.job": (p) => `編輯器尚不能轉移擔任${jobName(p.job)}的職員，也不能分配該職位。`,
   "staff.noRoom": (p) =>
-    `該俱樂部的${STAFF_DEPARTMENTS[p.department ?? ""] ?? p.department}名單已滿（目前 ${p.staff} 人），且編輯器在此無法擴充。`,
-  "staff.notListed": () => "俱樂部的職員名單中沒有在應有的位置找到此人。",
+    `該球會的${STAFF_DEPARTMENTS[p.department ?? ""] ?? p.department}名單已滿（目前 ${p.staff} 人），且編輯器在此無法擴充。`,
+  "staff.notListed": () => "球會的職員名單中沒有在應有的位置找到此人。",
   "staff.role": () =>
-    "俱樂部或其某支球隊直接指向這名職員（例如同時擔任足球總監的總教練，或親自執教球隊的主席）；只能由遊戲自行調動他。",
-  "staff.unemployed": () => "這名職員沒有俱樂部。",
-  "staff.you": () => "這是你本人，即你所控制的總教練。",
+    "球會或其某支球隊直接指向這名職員（例如同時擔任足球總監的領隊，或親自執教球隊的主席）；只能由遊戲自行調動他。",
+  "staff.unemployed": () => "這名職員沒有球會。",
+  "staff.you": () => "這是你本人，即你所控制的領隊。",
 
   // Mass edits and exports
   "mass.noOperations": () => "請至少選擇一個要修改的欄位。",
@@ -397,21 +397,21 @@ const CLAUSE_NAMES_ZH: Partial<Record<number, string>> = {
   13: "聯賽出賽達到要求後的薪資",
   14: "升入頂級聯賽後加薪",
   15: "從頂級聯賽降級後減薪",
-  16: "最低轉會費解約金條款（國外俱樂部）",
-  17: "最低轉會費解約金條款（國內更高級別聯賽俱樂部）",
-  18: "最低轉會費解約金條款（國內俱樂部）",
+  16: "最低轉會費解約金條款（國外球會）",
+  17: "最低轉會費解約金條款（國內更高級別聯賽球會）",
+  18: "最低轉會費解約金條款（國內球會）",
   19: "國際賽出賽達到要求後的薪資",
   20: "贊助商承擔的薪資比例",
   21: "球員獲得的門票收入比例",
-  22: "俱樂部可選擇延長合約",
-  23: "受聘總教練時免除俱樂部補償金",
+  22: "球會可選擇延長合約",
+  23: "受聘領隊時免除球會補償金",
   25: "升級後合約最後一年聯賽出賽達到要求可延長一年",
   26: "成功保級後合約最後一年聯賽出賽達到要求可延長一年",
-  27: "最低轉會費解約金條款（歐冠俱樂部）",
+  27: "最低轉會費解約金條款（歐冠球會）",
   28: "MLS 保障合約條款",
   29: "升級後延長合約",
   30: "受傷解約條款",
-  31: "最低轉會費解約金條款（參加洲際賽事的俱樂部）",
+  31: "最低轉會費解約金條款（參加洲際賽事的球會）",
   32: "出賽費",
   33: "進球獎金",
   34: "零失球獎金",
@@ -698,7 +698,7 @@ export const zhTW: Strings = {
     10: "足球總監",
     12: "物理治療師",
     14: "球探",
-    16: "總教練",
+    16: "領隊",
     20: "助理教練",
     22: "定位球教練",
     26: "體能教練",
@@ -774,9 +774,9 @@ export const zhTW: Strings = {
     // A player's ties, which the change log keeps as changes of the nation or club (see `ties`).
     "tie.nationality": "第二國籍",
     "tie.trainedInNation": "在該國受訓",
-    "tie.trainedAtClub": "在該俱樂部受訓",
+    "tie.trainedAtClub": "在該球會受訓",
     "tie.workPermit": "無需工作證的國家/地區",
-    "bond.club": "與俱樂部的關係",
+    "bond.club": "與球會的關係",
     "bond.person": "與人物的關係",
     language: "語言",
     "international.retired": "退出國際賽",
@@ -786,7 +786,7 @@ export const zhTW: Strings = {
     "preferred_job.second": "第二偏好職位",
     knowledge: "對國家/地區的了解",
     // A move to another club, which the change log keeps as a change of the player's club.
-    club: "俱樂部",
+    club: "球會",
     // Healing a player, which the change log keeps as a change of his injuries.
     injuries: "傷病",
     // Lifting a player's bans, which the change log keeps as a change of his bans.
@@ -831,8 +831,8 @@ export const zhTW: Strings = {
     social_media: "社群媒體追蹤人數",
     "record.deals": "贊助合約",
     "record.debts": "債務",
-    "record.affiliates": "合作俱樂部",
-    "record.objectives": "俱樂部願景",
+    "record.affiliates": "合作球會",
+    "record.objectives": "球會願景",
     "record.kits": "球衣顏色",
     "stadium.capacity": "球場容量",
     "stadium.name": "球場名稱",
@@ -955,16 +955,16 @@ export const zhTW: Strings = {
     keepPlaying: "阻止退役",
     keepingPlaying: "正在阻止…",
     keepWorkingTitle: "取消他的退役計劃。遊戲之後可能會再次安排。",
-    keepPlayingTitle: "取消他的退役計劃，並給他「盡可能延長職業生涯」特質",
+    keepPlayingTitle: "取消他的退役計劃，並給他「盡可能延長職業生涯」習慣",
 
     // Medical (the group's heading is `medical`, below; the names of its values are in `fields`)
     /** A player's morale, 1–20. */
     morale: (value: number) => `${value} / 20`,
     /** Hover text of his morale: the game shows it as his overall happiness. */
     /** A player's traits (preferred moves): the heading, none, and each one's name by its bit. */
-    traits: "特質",
-    noTraits: "沒有特質",
-    traitName: (bit: number) => TRAIT_NAMES_ZH[bit] ?? `特質 ${bit}`,
+    traits: "習慣",
+    noTraits: "沒有習慣",
+    traitName: (bit: number) => TRAIT_NAMES_ZH[bit] ?? `習慣 ${bit}`,
     /** A player's reasons to be unhappy, as FMRTE lists them, and the button that removes them all. */
     unhappiness: "不滿",
     noUnhappiness: "沒有不滿原因",
@@ -988,16 +988,16 @@ export const zhTW: Strings = {
     /** A player's loan: where he is on loan, and the button that brings him back. */
     loan: "租借",
     loanAt: "租借至",
-    loanParent: "所屬俱樂部",
+    loanParent: "所屬球會",
     loanFrom: "起始日期",
     loanUntil: "結束日期",
     loanNumber: "租借號碼",
     loanPlayingTime: "約定上場時間",
     recall: "提前召回",
-    recallTitle: "今天就讓他回到原俱樂部；執行前會先確認",
+    recallTitle: "今天就讓他回到原球會；執行前會先確認",
     recallAgain: "再次召回",
     makePermanent: "轉為永久轉會",
-    makePermanentTitle: "讓他永久留在目前租借的俱樂部並與其簽約；執行前會先確認",
+    makePermanentTitle: "讓他永久留在目前租借的球會並與其簽約；執行前會先確認",
     /** Where the Recall button was, once the loan ends today: recalled by the editor, or ending today anyway. */
     recalledWaiting: "已召回 · 等待歸隊",
     endsTodayWaiting: "今日結束 · 等待歸隊",
@@ -1006,16 +1006,16 @@ export const zhTW: Strings = {
       `租借原定於 ${date} 結束，但遊戲尚未讓球員歸隊。請再次召回，然後在遊戲中推進一天。`,
     /** The loan's terms, as the game's Loan Club tab shows them. */
     loanCanRecall: "可以召回",
-    loanCanRecallTitle: "他的俱樂部在遊戲中能否召回他。無論如何，這裡的「提前召回」都有效",
+    loanCanRecallTitle: "他的球會在遊戲中能否召回他。無論如何，這裡的「提前召回」都有效",
     loanCanTerminate: "可提前結束",
     loanCupMatches: "可參加盃賽",
-    loanAgainstClub: "可對陣原俱樂部",
+    loanAgainstClub: "可對陣原球會",
     loanOptionFee: "買斷選項",
-    loanOptionFeeTitle: "租借他的俱樂部可以用這筆費用正式簽下他",
+    loanOptionFeeTitle: "租借他的球會可以用這筆費用正式簽下他",
     loanMonthlyFee: "月租借費",
-    loanMonthlyFeeTitle: "他每出賽一個月，租借他的俱樂部向原俱樂部支付的費用",
+    loanMonthlyFeeTitle: "他每出賽一個月，租借他的球會向原球會支付的費用",
     loanUnusedFee: "未出賽時的月租借費",
-    loanUnusedFeeTitle: "他未被派上場的月份，租借他的俱樂部向原俱樂部支付的費用",
+    loanUnusedFeeTitle: "他未被派上場的月份，租借他的球會向原球會支付的費用",
     /** What a clause depends on, by kind: goals, assists, league games, matches, years or a percentage. */
     clauseCondition: (kind: number, value: number) => {
       switch (kind) {
@@ -1111,13 +1111,13 @@ export const zhTW: Strings = {
     // Staff
     /** Badge on the manager the user controls. */
     you: "你",
-    youTitle: "你在此存檔中執教的總教練",
+    youTitle: "你在此存檔中執教的領隊",
     unsackableTitle: "遊戲中的「No Sacking」：你永遠不會被解僱。",
     id: "ID",
     job: "職位",
     /** Giving a member of staff another job at their club, under the job in the contract. */
     changeJob: "更換職位",
-    changeJobTitle: "在遊戲中為這名職員安排該俱樂部的其他職位",
+    changeJobTitle: "在遊戲中為這名職員安排該球會的其他職位",
     staffTeam: "球隊",
     newJob: "新職位",
     applyJob: "套用",
@@ -1127,7 +1127,7 @@ export const zhTW: Strings = {
     knowledge: "知識",
     medical: "醫療",
     /** A coaching job held by someone who still plays. */
-    playerCoach: (job: string) => `${job}（球員兼教練）`,
+    playerCoach: (job: string) => `${job}（球員兼領隊）`,
     unknownJob: (code: number) => `職位 ${code}`,
   },
 
@@ -1160,7 +1160,7 @@ export const zhTW: Strings = {
       age: "年齡",
       positions: "位置",
       nation: "國家/地區",
-      club: "俱樂部",
+      club: "球會",
       contractExpires: "合約",
       born: "出生日期",
       currentAbility: "CA",
@@ -1177,7 +1177,7 @@ export const zhTW: Strings = {
       age: "年齡",
       name: "姓名",
       nation: "國家/地區",
-      club: "俱樂部",
+      club: "球會",
       contractExpires: "合約到期日",
       value: "身價",
     } satisfies Record<PlayerSort, string>,
@@ -1223,8 +1223,8 @@ export const zhTW: Strings = {
       maxHeight: "最高身高",
       wage: "薪資",
       homegrownNation: "本土培養（國家/地區）",
-      homegrownClub: "本土培養（俱樂部）",
-      hideOwnClub: "隱藏我的俱樂部",
+      homegrownClub: "本土培養（球會）",
+      hideOwnClub: "隱藏我的球會",
       strongFoot: "慣用腳",
       footLeft: "左腳",
       footRight: "右腳",
@@ -1234,14 +1234,14 @@ export const zhTW: Strings = {
       banned: "禁賽",
       bannedOnly: "僅禁賽",
       notBannedOnly: "僅未禁賽",
-      traits: "特質",
-      traitsTitle: "偏好動作：符合所選特質中至少一項的球員",
-      traitsPick: "特質",
-      traitsAdd: "新增特質",
+      traits: "習慣",
+      traitsTitle: "偏好動作：符合所選習慣中至少一項的球員",
+      traitsPick: "習慣",
+      traitsAdd: "新增習慣",
       traitsRemove: (name: string) => (name ? `移除 ${name}` : "移除此行"),
       /** The hint in an empty ability input: what it accepts. */
       nation: "國家/地區",
-      club: "俱樂部",
+      club: "球會",
       freeAgentsOnly: "僅自由球員",
       contractEndsBy: "合約到期不晚於",
       transferListedOnly: "僅已掛牌轉會",
@@ -1288,7 +1288,7 @@ export const zhTW: Strings = {
         savedGroup: "已儲存",
       },
       ready: {
-        wonderkids: "妖人",
+        wonderkids: "神童",
       },
     },
   },
@@ -1322,7 +1322,7 @@ export const zhTW: Strings = {
       name: "姓名",
       age: "年齡",
       job: "職位",
-      club: "俱樂部",
+      club: "球會",
       nation: "國家/地區",
       born: "出生日期",
       currentAbility: "CA",
@@ -1338,7 +1338,7 @@ export const zhTW: Strings = {
       age: "年齡",
       name: "姓名",
       nation: "國家/地區",
-      club: "俱樂部",
+      club: "球會",
     } satisfies Record<StaffSort, string>,
     /** The filters only the staff list has; the others are the player list's (`playerList.filters`). */
     filters: {
@@ -1352,7 +1352,7 @@ export const zhTW: Strings = {
   /** The club profile: what the player and staff panels do not have. */
   clubProfile: {
     // Header
-    womensClub: "女子俱樂部",
+    womensClub: "女子球會",
     /** "Founded 1882", in the line under the name. */
     founded: (year: number) => `${year} 年成立`,
     reputationShort: "聲望",
@@ -1360,7 +1360,7 @@ export const zhTW: Strings = {
 
     // The tabs under the header: what the club has, and its squad (see `squad`).
     /** The name of the tabs for assistive technology. */
-    tabsLabel: "俱樂部分頁",
+    tabsLabel: "球會分頁",
     tabs: { overview: "概覽", squad: "陣容", staff: "職員", stadium: "球場" },
     /** Hover text of the Squad tab while the club is edited: its values are on the Overview. */
     squadLocked: "請先完成編輯，再開啟陣容",
@@ -1387,11 +1387,11 @@ export const zhTW: Strings = {
     ticketPrice: "平均票價",
     invalidPrice: (from: string, to: string) => `請輸入 ${from} 至 ${to} 之間的金額，最多兩位小數`,
     seasonTicketPrice: "季票價格",
-    seasonTicketPriceTitle: "俱樂部的季票定價，以遊戲計算出的價格的百分比表示",
+    seasonTicketPriceTitle: "球會的季票定價，以遊戲計算出的價格的百分比表示",
     transferRevenue: "轉會收入留用比例",
     transferRevenueTitle: "出售球員所得中計入轉會預算的比例",
     backing: "老闆的支持",
-    backingTitle: "老闆如何為俱樂部注資",
+    backingTitle: "老闆如何為球會注資",
     backingNames: {
       0: "無",
       1: "台前支持",
@@ -1409,7 +1409,7 @@ export const zhTW: Strings = {
       yearly: "每年",
     },
     /** Clubs outside the leagues being played have no finance record in memory. */
-    noFinances: "FM 只為正在進行的聯賽中的俱樂部儲存財務資料。",
+    noFinances: "FM 只為正在進行的聯賽中的球會儲存財務資料。",
     /** Freezing the club's money, while the game can be written to, and what that does. */
     freeze: "凍結資金",
     freezeNote: "應用程式保持開啟並連線時，餘額不會減少；收入仍會計入",
@@ -1418,8 +1418,8 @@ export const zhTW: Strings = {
      * players' next sales the club is owed, and those its own players carry, owed to other clubs.
      */
     sellOnClauses: "轉售分成條款",
-    sellOnOwed: "本俱樂部應得",
-    sellOnCarried: "其他俱樂部應得",
+    sellOnOwed: "本球會應得",
+    sellOnCarried: "其他球會應得",
 
     // Stadium
     stadium: "球場",
@@ -1431,7 +1431,7 @@ export const zhTW: Strings = {
     usedTitle: "遊戲限制容量時實際開放的部分；0 表示全部開放",
     expansion: "擴建後容量",
     /** When the layout of this build does not know where the stadium is, or the club's stadium did not check out. */
-    noStadium: "無法讀取該俱樂部的球場資訊。",
+    noStadium: "無法讀取該球會的球場資訊。",
     /** Its name, which can be changed in place: in the block the game gave the old one. */
     stadiumName: "球場名稱",
     rename: "重新命名",
@@ -1453,7 +1453,7 @@ export const zhTW: Strings = {
       `遊戲中有 ${holders} 項內容使用了此名稱，因此無法只單獨修改球場名稱。`,
 
     // Club info
-    info: "俱樂部資訊",
+    info: "球會資訊",
     seasonTickets: "季票",
     socialMedia: "社群媒體追蹤人數",
 
@@ -1514,42 +1514,42 @@ export const zhTW: Strings = {
 
   clubStaff: {
     loading: "正在讀取職員…",
-    empty: "遊戲沒有為這家俱樂部保存職員：此存檔中未開放的聯賽，其俱樂部都沒有職員。",
+    empty: "遊戲沒有為這家球會保存職員：此存檔中未開放的聯賽，其球會都沒有職員。",
     count: (total: number, staying: number) =>
       staying === 0 ? `${format(total)} 名職員` : `${format(total)} 名職員 · 其餘全部解約後仍有 ${format(staying)} 人留下`,
 
     actionsLabel: "全體職員操作",
     massEditTitle: "先預覽，再批次修改全體職員",
     releaseAll: (count: number) => (count === 0 ? "解約全部職員" : `解約全部職員（${format(count)}）`),
-    releaseAllTitle: "解約俱樂部除你和董事會以外的全部職員；執行前會先確認",
-    releaseNone: "這家俱樂部沒有可以解約的職員",
-    hint: "除你和董事會外，所有人都會立即離開俱樂部。也可以在「變更記錄」中復原。",
+    releaseAllTitle: "解約球會除你和董事會以外的全部職員；執行前會先確認",
+    releaseNone: "這家球會沒有可以解約的職員",
+    hint: "除你和董事會外，所有人都會立即離開球會。也可以在「變更記錄」中復原。",
     released: (count: number) => `已解約 ${format(count)} 名職員`,
     refused: (name: string, reason: string) => `${name}：${reason}`,
     undo: "復原",
-    undoTitle: "讓已解約的職員以原合約回到俱樂部",
+    undoTitle: "讓已解約的職員以原合約回到球會",
 
-    tableLabel: "俱樂部職員",
+    tableLabel: "球會職員",
     openProfile: "開啟資料頁",
     staysColumn: "留下",
     stays: {
       you: "你",
       board: "董事會",
       player: "兼任球員",
-      held: "受俱樂部限制",
+      held: "受球會限制",
       other: "無法解約",
     },
 
     title: "解約全部職員",
-    from: "俱樂部",
-    leaving: (count: number) => `${format(count)} 人將離開俱樂部`,
+    from: "球會",
+    leaving: (count: number) => `${format(count)} 人將離開球會`,
     staying: (count: number) => `${format(count)} 人留下`,
     more: (count: number) => `以及另外 ${format(count)} 人`,
     doesHeading: "執行內容",
     does: [
-      "每人立即離開俱樂部並終止合約，成為待業職員，與遊戲中原本就沒有俱樂部的職員一樣",
+      "每人立即離開球會並終止合約，成為待業職員，與遊戲中原本就沒有球會的職員一樣",
       "不支付任何費用",
-      "總教練或足球總監的職位會空出來，由俱樂部自行填補",
+      "領隊或足球總監的職位會空出來，由球會自行填補",
       "你、董事會以及編輯器無法解約的人會留下",
       "變更會列在「變更記錄」中，復原後所有人將恢復原合約",
     ],
@@ -1559,28 +1559,28 @@ export const zhTW: Strings = {
     cancel: "取消",
 
     moveAll: "調動全部職員",
-    moveAllTitle: "將俱樂部除你和董事會以外的全部職員調往其他俱樂部；執行前會先確認",
-    moveNone: "這家俱樂部沒有可以調動的職員",
+    moveAllTitle: "將球會除你和董事會以外的全部職員調往其他球會；執行前會先確認",
+    moveNone: "這家球會沒有可以調動的職員",
     moved: (count: number, club: string) => `已將 ${format(count)} 名職員調往 ${club}`,
-    undoMoveTitle: "讓已調動的職員以原合約回到這家俱樂部",
+    undoMoveTitle: "讓已調動的職員以原合約回到這家球會",
     moveTitle: "調動全部職員",
-    moveSearch: "搜尋職員要調往的俱樂部",
-    movePick: "請選擇職員要調往的俱樂部。",
+    moveSearch: "搜尋職員要調往的球會",
+    movePick: "請選擇職員要調往的球會。",
     movePlanning: "正在確認哪些人可以調動…",
     movePlan: (count: number, club: string) => `${format(count)} 名職員將調往 ${club}`,
-    moveNobody: (club: string) => `這家俱樂部沒有可以調往 ${club} 的職員。`,
+    moveNobody: (club: string) => `這家球會沒有可以調往 ${club} 的職員。`,
     moveStays: {
-      managerTaken: (club: string) => `${club} 已有總教練`,
+      managerTaken: (club: string) => `${club} 已有領隊`,
       directorTaken: (club: string) => `${club} 已有足球總監`,
       yourClub: (club: string) => `你正在執教 ${club}`,
       other: "無法調動",
     },
     moveDoes: [
-      "每人加入新俱樂部對應的醫療、教練或球探部門",
+      "每人加入新球會對應的醫療、教練或球探部門",
       "職位、薪資和合約到期日不變；每份合約的起始日期設為遊戲內日期",
-      "總教練或足球總監只在新俱樂部該職位空缺時才會加入；這裡空出的職位會保持空缺，由俱樂部自行填補",
+      "領隊或足球總監只在新球會該職位空缺時才會加入；這裡空出的職位會保持空缺，由球會自行填補",
       "你、董事會以及編輯器無法調動的人會留下",
-      "變更會列在「變更記錄」中，復原後所有人將回到這家俱樂部",
+      "變更會列在「變更記錄」中，復原後所有人將回到這家球會",
     ],
     moveHint: "按下「全部調動」後才會修改遊戲。",
     move: "全部調動",
@@ -1590,17 +1590,17 @@ export const zhTW: Strings = {
   /** The club list, with the sidebar entry and the status-line count that go with it. */
   clubList: {
     /** The entry in the sidebar. */
-    nav: "俱樂部",
+    nav: "球會",
     /** In the status line, once connected. */
-    count: (total: number) => `${format(total)} 家俱樂部`,
-    search: "按名稱或 UID 搜尋俱樂部",
-    summary: (total: number) => `${format(total)} 家俱樂部 · 按聲望排列`,
+    count: (total: number) => `${format(total)} 家球會`,
+    search: "按名稱或 UID 搜尋球會",
+    summary: (total: number) => `${format(total)} 家球會 · 按聲望排列`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
     empty: (query: string, filtered: boolean) => {
       if (query === "") {
-        return filtered ? "沒有符合篩選條件的俱樂部。" : "未找到俱樂部。";
+        return filtered ? "沒有符合篩選條件的球會。" : "未找到球會。";
       }
-      return filtered ? `沒有符合篩選條件的俱樂部：「${query}」。` : `未找到俱樂部：「${query}」。`;
+      return filtered ? `沒有符合篩選條件的球會：「${query}」。` : `未找到球會：「${query}」。`;
     },
     /** The small tag on a women's club. */
     women: "女子",
@@ -1614,10 +1614,10 @@ export const zhTW: Strings = {
     },
     filters: {
       /** The label of the select of which clubs to show. */
-      kind: "顯示俱樂部",
-      all: "所有俱樂部",
-      men: "男子俱樂部",
-      women: "女子俱樂部",
+      kind: "顯示球會",
+      all: "所有球會",
+      men: "男子球會",
+      women: "女子球會",
       nation: "國家/地區",
       league: "聯賽",
       anyLeague: "所有聯賽",
@@ -1632,7 +1632,7 @@ export const zhTW: Strings = {
   national: {
     /** The button of the Clubs tab's switch that lists them, and the palette's command to go there. */
     nav: "國家隊",
-    switchLabel: "俱樂部或國家隊",
+    switchLabel: "球會或國家隊",
     search: "按名稱、代碼或 UID 搜尋國家隊",
     summary: (total: number) => `國家隊：${format(total)} · 按聲望排列`,
     /** The message under an empty table; `filtered` is whether a filter is in effect. */
@@ -1687,7 +1687,7 @@ export const zhTW: Strings = {
     teamReputationTitle: "這支球隊的聲望，0 至 10,000",
     squadHeading: (team: string, count: number) => `${team}：${format(count)} 名球員`,
     squadLabel: (team: string) => `國家隊球員：${team}`,
-    squadNote: "遊戲為這支球隊列出的球員，按遊戲的順序顯示。徵召、隊長和總教練合約不在此處編輯。",
+    squadNote: "遊戲為這支球隊列出的球員，按遊戲的順序顯示。徵召、隊長和領隊合約不在此處編輯。",
     details: {
       nation: "國家",
       founded: "足協成立年份",
@@ -1698,7 +1698,7 @@ export const zhTW: Strings = {
       noStaff: "未找到足協職員。",
       job: "國家隊職務",
       team: "球隊",
-      staffNote: "從遊戲讀取，此處不編輯。職務為國家隊職務，而非俱樂部職務。",
+      staffNote: "從遊戲讀取，此處不編輯。職務為國家隊職務，而非球會職務。",
     },
     actionsHint: "這些操作會套用到這支球隊列出的每位球員。也可以在「變更記錄」中復原。",
     atItsBestTitle: "一鍵全隊治癒、激勵並恢復體能；按一次「復原」即可全部撤回",
@@ -1718,7 +1718,7 @@ export const zhTW: Strings = {
     reading: "正在從遊戲讀取聯賽獎金…第一次可能需要半分鐘或更久。",
     readAgain: "重新讀取",
     readAgainTitle: "重新從遊戲讀取金額：之後開始的階段也可能有獎金",
-    paysNothing: "該俱樂部的聯賽本賽季既不按最終名次也不按場次發放獎金。",
+    paysNothing: "該球會的聯賽本賽季既不按最終名次也不按場次發放獎金。",
     stageStarted: "進行中的階段",
     stageFuture: "尚未開始的階段",
     alike: (count) => `${format(count)} 個小組或階段的金額相同`,
@@ -1734,24 +1734,24 @@ export const zhTW: Strings = {
     unavailableBuild: "還沒有人確認此遊戲版本存放獎金的位置，因此編輯器寧可不顯示，也不讀取錯誤的記憶體。",
     unavailableUnreadable: "編輯器在此遊戲版本預期的位置查找獎金，但找到的內容不像遊戲的資料，因此不顯示。",
     edit: "修改金額",
-    editTitle: "修改聯賽這一階段向其中每家俱樂部發放的金額",
+    editTitle: "修改聯賽這一階段向其中每家球會發放的金額",
     save: "儲存金額",
     saving: "正在儲存…",
     cancel: "取消",
     everyClub: (league) =>
-      `這會修改 ${league} 向其中每家俱樂部發放的金額，而不只是這家俱樂部。遊戲會把它儲存在存檔中，但僅限本賽季：下個賽季會重新使用遊戲自己的金額。「變更記錄」中的「復原」可恢復原來的金額。`,
+      `這會修改 ${league} 向其中每家球會發放的金額，而不只是這家球會。遊戲會把它儲存在存檔中，但僅限本賽季：下個賽季會重新使用遊戲自己的金額。「變更記錄」中的「復原」可恢復原來的金額。`,
     infoLabel: "獎金變更能維持多久",
     invalid: (most) => `請輸入 0 到 ${most} 之間的整數金額。`,
     allNothing: "不發放任何獎金的階段將不再列出：請至少保留一個大於零的金額。",
     placeField: (place) => `聯賽第 ${format(place)} 名獎金`,
     changedIn: (league, groups) =>
-      groups > 1 ? `${league} 的每家俱樂部，共 ${format(groups)} 個小組` : `${league} 的每家俱樂部`,
+      groups > 1 ? `${league} 的每家球會，共 ${format(groups)} 個小組` : `${league} 的每家球會`,
   },
 
   sponsorships: {
     title: "贊助合約",
-    reading: "正在讀取俱樂部的贊助合約…",
-    none: "該俱樂部沒有贊助合約。",
+    reading: "正在讀取球會的贊助合約…",
+    none: "該球會沒有贊助合約。",
     perSeason: "每賽季",
     inAll: (amount: string) => `共 ${amount}`,
     years: (count) => `${format(count)} 年`,
@@ -1788,7 +1788,7 @@ export const zhTW: Strings = {
         3: "球場",
         4: "一般贊助",
         5: "個別電視轉播合約",
-        7: "俱樂部會員",
+        7: "球會會員",
         8: "客場球衣",
         9: "額外球衣贊助商",
         11: "球衣背面",
@@ -1805,14 +1805,14 @@ export const zhTW: Strings = {
 
     debts: {
       title: "債務",
-      none: "該俱樂部沒有債務。",
+      none: "該球會沒有債務。",
       add: "新增債務",
       addTitle: "新債務",
       changeTitle: "債務",
       left: "尚欠金額",
       interest: "年利率",
       end: "還清日期",
-      paid: "把這筆錢計入俱樂部餘額",
+      paid: "把這筆錢計入球會餘額",
       paidIn: (amount: string) => `${amount} 已計入餘額`,
       monthly: (amount: string) => `每月 ${amount}`,
       about: (amount: string) => `每月約 ${amount}`,
@@ -1820,7 +1820,7 @@ export const zhTW: Strings = {
       kinds: {
         0: "貸款",
         1: "銀行貸款",
-        2: "俱樂部主席貸款",
+        2: "球會主席貸款",
         3: "公司自願協議（CVA）",
         4: "球員工會貸款",
         5: "政府貸款",
@@ -1830,7 +1830,7 @@ export const zhTW: Strings = {
         9: "贈與型貸款（無須償還）",
         10: "貸款（升上頂級聯賽時償還）",
         11: "貸款（在頂級聯賽站穩後償還）",
-        12: "俱樂部董事貸款",
+        12: "球會董事貸款",
         13: "PIK 貸款（到期一次性償還）",
         14: "貸款（升上頂級聯賽時償還部分）",
         15: "其他債務",
@@ -1839,17 +1839,17 @@ export const zhTW: Strings = {
     },
 
     ties: {
-      title: "合作俱樂部",
-      none: "該俱樂部沒有合作俱樂部。",
-      add: "新增俱樂部",
-      addTitle: "新增合作俱樂部",
-      changeTitle: "合作俱樂部",
-      pick: "搜尋俱樂部",
+      title: "合作球會",
+      none: "該球會沒有合作球會。",
+      add: "新增球會",
+      addTitle: "新增合作球會",
+      changeTitle: "合作球會",
+      pick: "搜尋球會",
       pickAnother: "另選一家",
-      main: "主俱樂部",
-      affiliate: "附屬俱樂部",
+      main: "主球會",
+      affiliate: "附屬球會",
       purpose: "用途",
-      fee: "主俱樂部每年支付",
+      fee: "主球會每年支付",
       comesWith: "附帶條件",
       kinds: {
         0: "對雙方都有利",
@@ -1859,7 +1859,7 @@ export const zhTW: Strings = {
         0x80: "避開工作證規則",
         0x200: "雙方都有財務收益",
         0x400: "國際合作：租借球員",
-        0x800: "附屬俱樂部球員的優先購買權",
+        0x800: "附屬球會球員的優先購買權",
         0x1000: "雙方青訓都受益",
         0x4000: "派年輕球員去累積經驗",
         0x8000: "讓預備隊球員展示身手",
@@ -1868,25 +1868,25 @@ export const zhTW: Strings = {
         0x40000: "共用青年隊",
       } as Readonly<Record<number, string>>,
       benefits: {
-        2: "主俱樂部可以外借球員過去",
-        3: "主俱樂部擁有球員的優先購買權",
-        4: "附屬俱樂部可以要求舉辦友誼賽，並保留門票收入",
-        5: "附屬俱樂部的青訓球員在主俱樂部訓練",
-        13: "主俱樂部在附屬俱樂部所在國家/地區賣出更多周邊商品",
-        14: "兩家俱樂部共享球探情報",
-        16: "附屬俱樂部可以使用主俱樂部的訓練設施",
-        17: "主俱樂部可以租借附屬俱樂部的球員",
-        19: "主俱樂部可以派年輕球員過去累積一線隊經驗",
-        20: "主俱樂部可以讓邊緣球員過去展示身手",
+        2: "主球會可以外借球員過去",
+        3: "主球會擁有球員的優先購買權",
+        4: "附屬球會可以要求舉辦友誼賽，並保留門票收入",
+        5: "附屬球會的青訓球員在主球會訓練",
+        13: "主球會在附屬球會所在國家/地區賣出更多周邊商品",
+        14: "兩家球會共享球探情報",
+        16: "附屬球會可以使用主球會的訓練設施",
+        17: "主球會可以租借附屬球會的球員",
+        19: "主球會可以派年輕球員過去累積一線隊經驗",
+        20: "主球會可以讓邊緣球員過去展示身手",
       } as Readonly<Record<number, string>>,
     },
 
     vision: {
-      title: "俱樂部願景",
+      title: "球會願景",
       note: "董事會和球迷的要求。遊戲中的頁面會晚一天才顯示變更。",
-      none: "對俱樂部沒有任何要求。",
+      none: "對球會沒有任何要求。",
       season: "本賽季",
-      culture: "俱樂部文化",
+      culture: "球會文化",
       later: "往後賽季",
       add: "新增目標",
       addTitle: "新目標",
@@ -1931,7 +1931,7 @@ export const zhTW: Strings = {
         0x25: "避免墊底",
         0x26: "名列前茅",
         0x28: "做到財政自給自足",
-        0x29: "修復俱樂部的財務損害",
+        0x29: "修復球會的財務損害",
         0x2a: "增加商業收入",
         0x2b: "簽下年輕球員，培養後出售獲利",
         0x2c: "在薪資預算內運作",
@@ -1941,8 +1941,8 @@ export const zhTW: Strings = {
         0x3c: "成為國內聲望最高的球隊",
         0x3d: "成為所在大洲聲望最高的球隊",
         0x3e: "成為全世界聲望最高的球隊",
-        0x3f: "維持俱樂部的全球聲望",
-        0x40: "提升俱樂部的聲望",
+        0x3f: "維持球會的全球聲望",
+        0x40: "提升球會的聲望",
         0x50: "轉會市場收支平衡",
         0x51: "# 歲以上球員的合約最多簽一年",
         0x52: "# 歲以上球員的合約最多簽兩年",
@@ -1969,11 +1969,11 @@ export const zhTW: Strings = {
         0x69: "為未來簽下 # 歲以下的球員",
         0x6a: "簽下國內對手的球員",
         0x6b: "不簽 # 歲以上的球員",
-        0x78: "透過俱樂部的青訓體系培養球員",
+        0x78: "透過球會的青訓體系培養球員",
         0x79: "建立全國最佳青訓體系",
         0x7a: "建立該賽事中的最佳青訓體系",
         0x7b: "建立世界最佳青訓體系",
-        0x7c: "為主俱樂部培養球員",
+        0x7c: "為主球會培養球員",
         0x7d: "給一線隊球員上場時間",
         0x96: "踢進攻足球",
         0x97: "踢防守穩固的足球",
@@ -1997,12 +1997,12 @@ export const zhTW: Strings = {
 
     kits: {
       title: "球衣",
-      note: "遊戲中已有官方球衣的俱樂部，仍會穿著官方球衣。",
+      note: "遊戲中已有官方球衣的球會，仍會穿著官方球衣。",
       change: "更改顏色",
       dialogTitle: "球衣顏色",
       names: ["主場", "客場", "第三"],
       goalkeeper: "門將",
-      club: "俱樂部顏色",
+      club: "球會顏色",
       main: "主色",
       second: "副色",
       number: "號碼",
@@ -2071,7 +2071,7 @@ export const zhTW: Strings = {
       squad: "陣容",
       matchSquad: "比賽名單",
       eleven: "場上十一人",
-      startingEleven: "先發十一人",
+      startingEleven: "正選十一人",
       bench: "替補席",
     },
     who: {
@@ -2103,9 +2103,9 @@ export const zhTW: Strings = {
       homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
         const ages = `${format(fromAge)}–${format(toAge)} 歲期間培養${butLoans ? "，不含租借" : ""}`;
         if (from === "club") {
-          return `俱樂部培養（${ages}）`;
+          return `球會培養（${ages}）`;
         }
-        return from === "nation" ? `本國培養（${ages}）` : `俱樂部或本國培養（${ages}）`;
+        return from === "nation" ? `本國培養（${ages}）` : `球會或本國培養（${ages}）`;
       },
       homegrownUnder: (age: number, fromAge: number, toAge: number) =>
         `${format(age)} 歲以下的本國培養球員（${format(fromAge)}–${format(toAge)} 歲期間培養）`,
@@ -2154,9 +2154,9 @@ export const zhTW: Strings = {
     windows: {
       title: "轉會窗",
       info:
-        "俱樂部會立即按新日期進行轉會。截止日及相關新聞會在重新載入存檔後跟著更新。這些轉會窗適用於該國這些級別的所有聯賽。",
+        "球會將立即按新日期進行轉會。截止日及相關新聞會在重新載入存檔後跟著更新。這些轉會窗適用於該國這些級別的所有聯賽。",
       reading: "正在讀取轉會窗…",
-      none: "遊戲沒有為這項賽事的俱樂部另設轉會窗。",
+      none: "遊戲沒有為這項賽事的球會另設轉會窗。",
       columns: { window: "轉會窗", current: "本賽季", next: "下賽季" },
       kinds: { transfers: "轉會", freeAgents: "僅限自由球員" },
       open: "開放中",
@@ -2217,8 +2217,8 @@ export const zhTW: Strings = {
     /** The button that looks for the game again, while not connected. */
     refresh: "重新整理",
     detecting: "正在尋找 Football Manager…",
-    connecting: "正在讀取球員、職員和俱樂部…",
-    reloading: "正在重新讀取球員、職員和俱樂部…",
+    connecting: "正在讀取球員、職員和球會…",
+    reloading: "正在重新讀取球員、職員和球會…",
 
     /**
      * The notice under the masthead once the game has loaded a save, or gone back to its main menu, since the data was
@@ -2283,7 +2283,7 @@ export const zhTW: Strings = {
       process: "處理程序",
       pid: (pid: number) => `PID ${pid}`,
       several: "有多個遊戲正在執行；將使用第一個。",
-      button: "連線並讀取球員、職員和俱樂部",
+      button: "連線並讀取球員、職員和球會",
 
       /** macOS: the bridge FM27 has to load before the app can reach it, and setting it up. */
       bridge: {
@@ -2367,8 +2367,8 @@ export const zhTW: Strings = {
     contracts: "合約",
     teams: "球隊",
     staff: "職員",
-    clubs: "俱樂部",
-    cohesion: "對俱樂部的凝聚力",
+    clubs: "球會",
+    cohesion: "對球會的凝聚力",
     tactics: "戰術熟悉度",
   } satisfies Record<CheckKey, string>,
 
@@ -2529,7 +2529,7 @@ export const zhTW: Strings = {
       const count = changeCount(total);
       return undone === 0 ? count : `${count} · 已復原 ${undone} 項`;
     },
-    empty: "還沒有變更。開啟球員、職員或俱樂部後選擇「編輯」，或在清單中使用「批次編輯」。",
+    empty: "還沒有變更。開啟球員、職員或球會後選擇「編輯」，或在清單中使用「批次編輯」。",
     columns: {
       time: "時間",
       /** The player, member of staff or club the change was made to. */
@@ -2541,7 +2541,7 @@ export const zhTW: Strings = {
       status: "狀態",
     },
     /** The small tag after a name. */
-    kinds: { player: "球員", staff: "職員", club: "俱樂部", nationalTeam: "國家隊", competition: "賽事" } satisfies Record<EditEntity, string>,
+    kinds: { player: "球員", staff: "職員", club: "球會", nationalTeam: "國家隊", competition: "賽事" } satisfies Record<EditEntity, string>,
     /** Hover text of a change of an attribute: the values as stored; `change` is from `valueChange`. */
     stored: (change: string) => `遊戲儲存為：${change}`,
     undone: (time: string) => `已於 ${time} 復原`,
@@ -2575,7 +2575,7 @@ export const zhTW: Strings = {
 
     // Search and filters
     /** The search box: what it looks through. Its name for assistive technology is the same. */
-    searchPlaceholder: "按姓名、UID、欄位、俱樂部或備註搜尋變更",
+    searchPlaceholder: "按姓名、UID、欄位、球會或備註搜尋變更",
     /** The name of the three buttons that choose which sessions' changes are listed, for assistive technology. */
     sessionGroup: "工作階段",
     sessions: { all: "全部", this: "本次工作階段", earlier: "先前的工作階段" },
@@ -2632,9 +2632,9 @@ export const zhTW: Strings = {
     buttonTitle: {
       player: "將目前清單中的球員匯出為 CSV 或 JSON 檔案。",
       staff: "將目前清單中的職員匯出為 CSV 或 JSON 檔案。",
-      club: "將目前清單中的俱樂部匯出為 CSV 或 JSON 檔案。",
+      club: "將目前清單中的球會匯出為 CSV 或 JSON 檔案。",
     } satisfies Record<ExportEntity, string>,
-    title: { player: "匯出球員", staff: "匯出職員", club: "匯出俱樂部" } satisfies Record<ExportEntity, string>,
+    title: { player: "匯出球員", staff: "匯出職員", club: "匯出球會" } satisfies Record<ExportEntity, string>,
     /** What the export covers: everything the list's search and filters select, in its order. */
     scope: (entity: ExportEntity, count: number) =>
       count === 0
@@ -2657,11 +2657,11 @@ export const zhTW: Strings = {
     },
     contents: {
       player:
-        "匯出每名球員的能力、位置與位置評分、1–20 級的屬性（包括隱藏屬性）、性格、聲望、國際賽出賽次數，以及合約與其條款，並附上遊戲內日期。另外還有俱樂部及其 UID、是否為女子球員或新生代球員；租借中的球員則另有所屬俱樂部和租借最後一天。金額以英鎊表示，與遊戲的記錄一致。遊戲不會有任何變更。",
+        "匯出每名球員的能力、位置與位置評分、1–20 級的屬性（包括隱藏屬性）、性格、聲望、國際賽出賽次數，以及合約與其條款，並附上遊戲內日期。另外還有球會及其 UID、是否為女子球員或新生代球員；租借中的球員則另有所屬球會和租借最後一天。金額以英鎊表示，與遊戲的記錄一致。遊戲不會有任何變更。",
       staff:
         "匯出每名職員的職位和僱主、能力、1–20 級的屬性、性格、聲望和合約（薪資與日期），並附上遊戲內日期。金額以英鎊表示，與遊戲的記錄一致。遊戲不會有任何變更。",
       club:
-        "匯出每家俱樂部的國家/地區、聯賽、聲望、成立年份、季票、社群媒體追蹤人數、球迷構成與特質、設施、球場及財務（餘額、轉會預算、每週薪資支出、薪資預算和票價），並附上遊戲內日期。FM 只為正在進行的聯賽中的俱樂部保存財務資料。金額以英鎊表示，與遊戲的記錄一致。遊戲不會有任何變更。",
+        "匯出每家球會的國家/地區、聯賽、聲望、成立年份、季票、社群媒體追蹤人數、球迷構成與特質、設施、球場及財務（餘額、轉會預算、每週薪資支出、薪資預算和票價），並附上遊戲內日期。FM 只為正在進行的聯賽中的球會保存財務資料。金額以英鎊表示，與遊戲的記錄一致。遊戲不會有任何變更。",
     } satisfies Record<ExportEntity, string>,
     export: "匯出",
     exporting: "正在匯出…",
@@ -2682,13 +2682,13 @@ export const zhTW: Strings = {
 
     /** The export of "My club": the players of the shown team, or of all of the club's teams. */
     squad: {
-      buttonTitle: "將俱樂部的球員匯出為 CSV 或 JSON 檔案。",
+      buttonTitle: "將球會的球員匯出為 CSV 或 JSON 檔案。",
       choiceLabel: "球隊",
-      allTeams: "俱樂部的所有球隊",
+      allTeams: "球會的所有球隊",
       teamScope: (count: number) =>
         count === 0 ? "這支球隊沒有球員。" : `${entityCount.player(count)}：目前顯示的球隊的所有球員，由能力最高者排起。`,
       allScope: (count: number) =>
-        count === 0 ? "俱樂部的球隊沒有球員。" : `${entityCount.player(count)}：俱樂部所有球隊的球員，每人只列一次，由能力最高者排起。`,
+        count === 0 ? "球會的球隊沒有球員。" : `${entityCount.player(count)}：球會所有球隊的球員，每人只列一次，由能力最高者排起。`,
     },
 
     /** The export of the Changes view: a CSV file of the changes its search and filters show. */
@@ -2716,7 +2716,7 @@ export const zhTW: Strings = {
     title: {
       player: "批次編輯球員",
       staff: "批次編輯職員",
-      club: "批次編輯俱樂部",
+      club: "批次編輯球會",
     } satisfies Record<Entity, string>,
 
     // What it applies to
@@ -2762,7 +2762,7 @@ export const zhTW: Strings = {
       finances: "財務",
       supporters: "球迷",
       stadium: "球場",
-      traits: "特質",
+      traits: "習慣",
       /** A player's energy, match sharpness and morale: the Medical group of his profile. */
       health: "醫療",
       /** Whatever the other groups do not have, e.g. a player's height. */
@@ -2908,7 +2908,7 @@ export const zhTW: Strings = {
   move: {
     /** The button in the header of a player's profile. */
     button: "轉會",
-    buttonTitle: "在遊戲中將這名球員轉會到其他俱樂部，也可設定轉會費",
+    buttonTitle: "在遊戲中將這名球員轉會到其他球會，也可設定轉會費",
 
     several: {
       title: (count: number) => `轉會 ${format(count)} 名球員`,
@@ -2948,14 +2948,14 @@ export const zhTW: Strings = {
     modeSwap: "與球員互換",
     modeArrange: "轉會",
     arrangeNote:
-      "遊戲會在當天辦理這筆轉會，就像辦理它自己的轉會一樣：他的履歷會保留本賽季在原俱樂部的比賽，並列出新俱樂部及轉會費，費用由遊戲支付。",
-    moveNote: "編輯器會立刻讓他轉隊。遊戲的履歷不會列出這次轉會：本賽季會算在新俱樂部名下，也沒有轉會費。",
+      "遊戲會在當天辦理這筆轉會，就像辦理它自己的轉會一樣：他的履歷會保留本賽季在原球會的比賽，並列出新球會及轉會費，費用由遊戲支付。",
+    moveNote: "編輯器會立刻讓他轉隊。遊戲的履歷不會列出這次轉會：本賽季會算在新球會名下，也沒有轉會費。",
     arrangeUnavailable:
       "這個遊戲版本或這個系統不支援由編輯器安排、遊戲辦理的轉會：「立即轉隊」會立刻讓他轉隊。",
     arrangeChecking: "正在檢查轉會…第一次需要幾秒鐘尋找遊戲的轉會資料。",
     moveDay: "轉會日期",
     moveDayNext: "遊戲中的隔天；也可以選更晚的日期",
-    moveDayLater: "在那之前他仍為原俱樂部效力",
+    moveDayLater: "在那之前他仍為原球會效力",
     moreTerms: "附加條款",
     instalments: "分期付款",
     instalmentsNote: "在轉會費之外，分期等額支付",
@@ -2963,10 +2963,10 @@ export const zhTW: Strings = {
     months: (count: number) => `${count} 個月`,
     instalmentsLine: (amount: string, months: number) => `分期付款 ${amount}，${months} 個月`,
     wageContribution: "薪資分擔",
-    wageContributionNote: "他離開的俱樂部繼續支付的薪資",
-    wageContributionLine: (amount: string) => `原俱樂部繼續支付 ${amount}`,
+    wageContributionNote: "他離開的球會繼續支付的薪資",
+    wageContributionLine: (amount: string) => `原球會繼續支付 ${amount}`,
     buyBack: "回購價格",
-    buyBackNote: "他離開的俱樂部可以用此價格再次簽下他：不限日期，或限定在兩個日期之間",
+    buyBackNote: "他離開的球會可以用此價格再次簽下他：不限日期，或限定在兩個日期之間",
     buyBackFrom: "開始",
     buyBackUntil: "結束",
     buyBackDays: "請填寫兩個日期（較早的在前），或兩個都不填",
@@ -2999,11 +2999,11 @@ export const zhTW: Strings = {
     bonusUnknown: "賽事",
     movesOn: (date: string) => `遊戲會在 ${date} 辦理轉會`,
     sellOn: "下次轉會費分成百分比",
-    sellOnTip: "這名球員再次出售時，賣方俱樂部可獲得轉會費的這個比例。",
+    sellOnTip: "這名球員再次出售時，賣方球會可獲得轉會費的這個比例。",
     sellOnSummary: (percent: number) => `下次轉會費的 ${percent}%`,
     sellOnInvalid: "請輸入 1 到 50 之間的百分比。",
     profitShare: "下次轉會利潤分成百分比",
-    profitShareTip: "下次轉會費若高於這次，賣方俱樂部可獲得差額的這個比例。",
+    profitShareTip: "下次轉會費若高於這次，賣方球會可獲得差額的這個比例。",
     profitShareSummary: (percent: number) => `下次轉會利潤的 ${percent}%`,
     profitShareInvalid: "請輸入 1% 到 50% 之間的利潤分成。",
     oneShare: "遊戲只會支付兩種分成的其中一種：請先清空另一項，才能使用這一項。",
@@ -3011,59 +3011,59 @@ export const zhTW: Strings = {
     arrangeContract: (wage: string, expires: string) => `合約：${wage}，到期日 ${expires}`,
     arrangeDoes: [
       "現在談妥：到了那一天，遊戲就會辦理轉會",
-      "他的履歷會保留本賽季在原俱樂部的比賽，並列出新俱樂部及轉會費",
+      "他的履歷會保留本賽季在原球會的比賽，並列出新球會及轉會費",
       "轉會費由遊戲在當天支付，就像支付它自己的轉會一樣",
-      "從那天起與新俱樂部簽約；只有在你設定新值時，薪資和合約到期日才會改變",
+      "從那天起與新球會簽約；只有在你設定新值時，薪資和合約到期日才會改變",
       "列在「變更記錄」中；在那天之前，按一次「復原」即可取消",
     ],
     arrangeButton: "安排轉會",
 
     modeLoan: "租借",
-    loanNote: "遊戲會在當天辦理這筆租借，就像辦理它自己的租借一樣；租借結束後他會回到原俱樂部。",
+    loanNote: "遊戲會在當天辦理這筆租借，就像辦理它自己的租借一樣；租借結束後他會回到原球會。",
     loanChecking: "正在檢查租借…",
     loanOn: (date: string) => `遊戲會在 ${date} 辦理租借`,
     loanUntil: (date: string) => `租借至 ${date}`,
-    loanWage: (money: string, share: number) => `俱樂部支付 ${money}（其薪資的 ${format(share)}%）`,
+    loanWage: (money: string, share: number) => `球會支付 ${money}（其薪資的 ${format(share)}%）`,
     loanMonthlyFee: (money: string) => `月租借費 ${money}`,
     loanOption: (money: string) => `買斷選項 ${money}`,
     loanMandatory: (money: string) => `強制買斷費 ${money}：租借結束時正式簽下他`,
     loanPlayingTimeLine: (status: string) => `約定上場時間：${status}`,
     loanThirdClub: (club: string, date: string) =>
-      `他於 ${date} 離開 ${club}。如果他本賽季曾為該隊出賽，遊戲可能會取消在轉會窗內租借到第三家俱樂部的安排；租回 ${club} 則沒有問題。`,
+      `他於 ${date} 離開 ${club}。如果他本賽季曾為該隊出賽，遊戲可能會取消在轉會窗內租借到第三家球會的安排；租回 ${club} 則沒有問題。`,
     loanDoes: [
       "現在談妥：到了那一天，遊戲就會辦理租借",
-      "他的履歷會列出這次租借，並在最後一天的隔天回到原俱樂部",
-      "租借他的俱樂部支付所分擔的薪資；如有設定月租借費也一併支付",
-      "若設有買斷選項，租借結束時，租借他的俱樂部可以用該費用簽下他；若為強制買斷，屆時就會簽下他",
+      "他的履歷會列出這次租借，並在最後一天的隔天回到原球會",
+      "租借他的球會支付所分擔的薪資；如有設定月租借費也一併支付",
+      "若設有買斷選項，租借結束時，租借他的球會可以用該費用簽下他；若為強制買斷，屆時就會簽下他",
     ],
     loanDoesHeading: "租借內容",
     loanHint: "按下「安排租借」後才會修改遊戲。",
     loanButton: "安排租借",
     loanLastDay: "租借最後一天",
-    loanLastDayHint: "隔天就會回到原俱樂部",
+    loanLastDayHint: "隔天就會回到原球會",
     loanLastDayMust: "設有強制買斷費的租借，由遊戲在賽季結束時終止",
     loanShare: "分擔薪資比例",
-    loanShareHint: "由他加盟的俱樂部支付；其餘由原俱樂部支付",
+    loanShareHint: "由他加盟的球會支付；其餘由原球會支付",
     loanShareInvalid: "請輸入 0 至 100 之間的整數",
     loanMonthly: "月租借費",
     loanOptionFee: "買斷選項",
-    loanOptionFeeHint: "租借結束時，租借他的俱樂部可以用這筆費用簽下他；留空表示沒有",
+    loanOptionFeeHint: "租借結束時，租借他的球會可以用這筆費用簽下他；留空表示沒有",
     loanMust: "強制",
-    loanMustTip: "租借他的俱樂部必須支付這筆費用：租借結束時他就會正式加盟。",
+    loanMustTip: "租借他的球會必須支付這筆費用：租借結束時他就會正式加盟。",
     loanDay: "租借第一天",
     loanPlayingTime: "約定上場時間",
     loanPlayingTimeKept: (status: string) => `${status}（與現在相同）`,
 
     // Choosing the club
     /** The name of the search box, and of the list of clubs under it, for assistive technology. */
-    searchLabel: "搜尋要轉入的俱樂部",
-    resultsLabel: "找到的俱樂部",
-    searching: "正在搜尋俱樂部…",
-    searchFailed: (reason: string) => `無法搜尋俱樂部：${reason}`,
+    searchLabel: "搜尋要轉入的球會",
+    resultsLabel: "找到的球會",
+    searching: "正在搜尋球會…",
+    searchFailed: (reason: string) => `無法搜尋球會：${reason}`,
     /** Under the list when the search found more clubs than it lists; `count` is how many more. */
     more: (count: number) => `還有 ${format(count)} 家；輸入文字可縮小搜尋範圍`,
     /** Takes the place of the search once a club is picked: the button that brings it back. */
-    change: "更換俱樂部",
+    change: "更換球會",
 
     // The fee
     feeHeading: "費用",
@@ -3088,7 +3088,7 @@ export const zhTW: Strings = {
     expiresInvalid: "請輸入日期",
 
     // What the dialog says about the move itself
-    chooseClub: "請選擇球員轉入的俱樂部。",
+    chooseClub: "請選擇球員轉入的球會。",
     fixTerms: "請先修正轉會費或合約的數值。",
     checking: "正在檢查轉會…",
     /** The move can be made; `from` and `to` are the names of the clubs. */
@@ -3096,12 +3096,12 @@ export const zhTW: Strings = {
     doesHeading: "轉會內容",
     /** What the game does to the player, one line each. */
     does: [
-      "加入新俱樂部的一線隊",
+      "加入新球會的一線隊",
       "合約起始日期設為遊戲內日期；清除球衣號碼",
       "從轉會名單和外借名單中移除",
       "只有在你設定新值時，薪資和合約到期日才會改變",
-      "轉會費從買方俱樂部的餘額和轉會預算中扣除，並計入賣方俱樂部的餘額",
-      "在原俱樂部擔任的隊長或副隊長職務會空出來",
+      "轉會費從買方球會的餘額和轉會預算中扣除，並計入賣方球會的餘額",
+      "在原球會擔任的隊長或副隊長職務會空出來",
       "遊戲的轉會歷史暫時不會列出這筆轉會",
       "列在「變更記錄」中，按一次「復原」即可撤回轉會和轉會費",
     ],
@@ -3130,13 +3130,13 @@ export const zhTW: Strings = {
     moveAndRelease: (name: string) => `轉會並釋出 ${name}`,
     /** What a transfer that makes room does, one line each, in the place of `does`. */
     makeRoomDoes: [
-      "加入新俱樂部的一線隊，頂替被釋出球員的位置",
-      "被釋出的球員離開該俱樂部的所有球隊並終止合約，成為自由球員",
+      "加入新球會的一線隊，頂替被釋出球員的位置",
+      "被釋出的球員離開該球會的所有球隊並終止合約，成為自由球員",
       "合約起始日期設為遊戲內日期；清除球衣號碼",
       "從轉會名單和外借名單中移除",
       "只有在你設定新值時，薪資和合約到期日才會改變",
-      "轉會費從買方俱樂部的餘額和轉會預算中扣除，並計入賣方俱樂部的餘額",
-      "兩人在所離開的俱樂部擔任的隊長或副隊長職務都會空出來",
+      "轉會費從買方球會的餘額和轉會預算中扣除，並計入賣方球會的餘額",
+      "兩人在所離開的球會擔任的隊長或副隊長職務都會空出來",
       "遊戲的轉會歷史暫時不會列出這筆轉會",
       "在「變更記錄」中列為一項變更，按一次「復原」即可撤回轉會、釋出和轉會費",
     ],
@@ -3148,13 +3148,13 @@ export const zhTW: Strings = {
     swapWith: "交換對象",
     /** The name of the search box of the club's players, its hint, and the name of the list under it. */
     playerSearchLabel: "搜尋要交換的球員",
-    playerSearch: "按姓名搜尋該俱樂部的球員",
+    playerSearch: "按姓名搜尋該球會的球員",
     playersLabel: "找到的球員",
     playersSearching: "正在搜尋球員…",
     playersSearchFailed: (reason: string) => `無法搜尋球員：${reason}`,
     /** Under the list when it is empty: `query` is what was typed. */
     playersEmpty: (query: string) =>
-      query === "" ? "該俱樂部沒有球員。" : `該俱樂部沒有符合「${query}」的球員。`,
+      query === "" ? "該球會沒有球員。" : `該球會沒有符合「${query}」的球員。`,
     /** Takes the place of the list once a player is picked: the button that brings it back. */
     changePlayer: "更換球員",
 
@@ -3162,8 +3162,8 @@ export const zhTW: Strings = {
     /** A swap has no contract terms to set. */
     swapContract: "雙方保留各自的合約；薪資和合約到期日不變。",
     // Moving a member of staff, who has neither a fee nor terms to set, and no swap.
-    staffButtonTitle: "在遊戲中將這名職員轉到其他俱樂部",
-    staffChooseClub: "請選擇這名職員要轉入的俱樂部。",
+    staffButtonTitle: "在遊戲中將這名職員轉到其他球會",
+    staffChooseClub: "請選擇這名職員要轉入的球會。",
     staffContract: "保留職位、薪資和合約到期日；合約起始日期設為遊戲內日期。",
     /** The select of the job they take at the club, and its first choice for one who has no job yet. */
     staffJob: "職位",
@@ -3173,30 +3173,30 @@ export const zhTW: Strings = {
     /** In the place of `staffContract` when another job is chosen. */
     staffNewJob: "改任新職位，保留薪資和合約到期日；合約起始日期設為遊戲內日期。",
     staffDoes: [
-      "加入新俱樂部對應的醫療、教練或球探部門；若擔任足球總監或總教練，則該俱樂部不能已有此職位的人選",
+      "加入新球會對應的醫療、教練或球探部門；若擔任足球總監或領隊，則該球會不能已有此職位的人選",
       "薪資和合約到期日不變；合約起始日期設為遊戲內日期",
-      "離任的總教練會留下空缺職位，由俱樂部自行填補；董事會由遊戲處理",
+      "離任的領隊會留下空缺職位，由球會自行填補；董事會由遊戲處理",
       "變更會列在「變更記錄」中，可復原",
     ],
     // Signing a member of staff who has no club: the same dialog with a job to choose and a contract the editor makes.
-    staffSignButtonTitle: "在遊戲中為某家俱樂部簽下這名沒有俱樂部的職員",
+    staffSignButtonTitle: "在遊戲中為某家球會簽下這名沒有球會的職員",
     staffSignTitle: "簽下職員",
-    staffSignChooseClub: "請選擇要為哪家俱樂部簽下這名職員。",
-    staffSignChooseJob: "請選擇該職員在俱樂部擔任的職位。",
+    staffSignChooseClub: "請選擇要為哪家球會簽下這名職員。",
+    staffSignChooseJob: "請選擇該職員在球會擔任的職位。",
     /** Under the contract's inputs. */
-    staffSignTerms: "留空則採用該俱樂部職位最相近職員的薪資，合約到下賽季結束。",
+    staffSignTerms: "留空則採用該球會職位最相近職員的薪資，合約到下賽季結束。",
     /** The signing can be made: `to` is the club. */
-    staffSignRoute: (to: string) => `沒有俱樂部 → ${to}`,
+    staffSignRoute: (to: string) => `沒有球會 → ${to}`,
     /** The contract the editor makes: `wage` and `expires` written out. */
     staffSignContract: (wage: string, expires: string) => `新合約：${wage}，至 ${expires}`,
     staffSignDoes: [
-      "加入俱樂部中該職位所屬的部門，額滿時會擴充；若俱樂部沒有足球總監或總教練，也可擔任該職位",
+      "加入球會中該職位所屬的部門，額滿時會擴充；若球會沒有足球總監或領隊，也可擔任該職位",
       "從遊戲內日期起的新合約，存放在遊戲自己的空閒合約位置，與遊戲簽約的方式相同",
-      "參照該俱樂部職位相同、能力最接近的職員的合約（若沒有，則參照同部門，再不然為任何職員）",
+      "參照該球會職位相同、能力最接近的職員的合約（若沒有，則參照同部門，再不然為任何職員）",
       "採用你設定的薪資和合約到期日，否則採用所參照合約的薪資並到下賽季結束；不含條款或獎金",
       "列在「變更記錄」中，按一次「復原」即可全部撤回",
     ],
-    swapChooseClub: "請選擇交換對象所在的俱樂部。",
+    swapChooseClub: "請選擇交換對象所在的球會。",
     swapChoosePlayer: "請選擇要交換的球員。",
     swapChecking: "正在檢查交換…",
     /** The swap can be made: who goes where, a line each. `from` is the club of the player, `to` that of the other. */
@@ -3204,21 +3204,21 @@ export const zhTW: Strings = {
       `${player}: ${from} → ${to}\n${other}: ${to} → ${from}`,
     swapDoesHeading: "交換內容",
     swapDoes: [
-      "兩人分別加入對方俱樂部的一線隊",
+      "兩人分別加入對方球會的一線隊",
       "合約起始日期設為遊戲內日期；清除球衣號碼",
       "兩人都從轉會名單和外借名單中移除",
-      "在原俱樂部擔任的隊長或副隊長職務會空出來",
+      "在原球會擔任的隊長或副隊長職務會空出來",
       "不支付轉會費；不更新生涯履歷",
       "在「變更記錄」中列為一項變更，復原時會同時撤回兩筆轉會",
     ],
 
     // Signing a free agent, who has no club: the same dialog with no fee and no swap, and a contract the editor makes.
-    signButtonTitle: "在遊戲中為某家俱樂部簽下這名自由球員",
+    signButtonTitle: "在遊戲中為某家球會簽下這名自由球員",
     signTitle: "簽下自由球員",
-    signChooseClub: "請選擇要為哪家俱樂部簽下這名球員。",
+    signChooseClub: "請選擇要為哪家球會簽下這名球員。",
     signChecking: "正在檢查簽約…",
     /** Under the contract's inputs. */
-    signTerms: "留空則採用該俱樂部能力最接近球員的薪資，合約到下賽季結束。",
+    signTerms: "留空則採用該球會能力最接近球員的薪資，合約到下賽季結束。",
     /** The signing can be made: `to` is the club. */
     signRoute: (to: string) => `自由球員 → ${to}`,
     /** The contract the editor makes: `wage` and `expires` written out, `status` the squad status's name. */
@@ -3226,9 +3226,9 @@ export const zhTW: Strings = {
       `新合約：${wage}，至 ${expires}，${status}`,
     signDoesHeading: "簽約內容",
     signDoes: [
-      "加入俱樂部的一線隊；陣容名單額滿時會擴充",
+      "加入球會的一線隊；陣容名單額滿時會擴充",
       "從遊戲內日期起的新合約，存放在遊戲自己的空閒合約位置，與遊戲簽約的方式相同",
-      "參照該俱樂部能力最接近球員的合約：合約類型和陣中地位相同",
+      "參照該球會能力最接近球員的合約：合約類型和陣中地位相同",
       "採用你設定的薪資和合約到期日，否則採用該球員的薪資並到下賽季結束",
       "不含球衣號碼、忠誠獎金、條款或其他獎金",
       "遊戲的轉會歷史暫時不會列出這筆簽約",
@@ -3260,7 +3260,7 @@ export const zhTW: Strings = {
     heading: "國籍與本土培養",
     nationalities: "第二國籍",
     trainedInNation: "在該國受訓",
-    trainedAtClub: "在該俱樂部受訓",
+    trainedAtClub: "在該球會受訓",
     /** A nation he needs no work permit in, as the game lets players of the EU who were in the UK before Brexit. */
     workPermit: "無需工作證的國家/地區",
     permit: "工作證",
@@ -3303,15 +3303,15 @@ export const zhTW: Strings = {
     newRule: "新國家/地區的本土培養規則",
     add: "新增",
     /** A club he was trained at: the button that points it at another club, and the search it opens. */
-    changeClub: "更改俱樂部",
-    changeClubTitle: (name: string) => `把受訓俱樂部從 ${name} 改為另一家`,
-    clubInsteadOf: (name: string) => `用來取代 ${name} 的俱樂部`,
+    changeClub: "更改球會",
+    changeClubTitle: (name: string) => `把受訓球會從 ${name} 改為另一家`,
+    clubInsteadOf: (name: string) => `用來取代 ${name} 的球會`,
     /** The button that adds a club he was trained at, and what it opens. */
-    addClub: "新增俱樂部…",
-    addClubTitle: "讓他多一家受訓俱樂部",
-    newClub: "新俱樂部",
+    addClub: "新增球會…",
+    addClubTitle: "讓他多一家受訓球會",
+    newClub: "新球會",
     pickAnother: "另選一家",
-    newClubRule: "新俱樂部的本土培養規則",
+    newClubRule: "新球會的本土培養規則",
     cancel: "取消",
     working: "正在寫入遊戲…",
     close: "關閉",
@@ -3321,7 +3321,7 @@ export const zhTW: Strings = {
     title: "陣容註冊",
     openTitle: "任何一天都可以為聯賽和歐洲賽事註冊球員",
     reading: "正在讀取賽事規則和賽程…需要幾秒鐘。",
-    none: "該俱樂部參加的賽事都不要求註冊陣容。",
+    none: "該球會參加的賽事都不要求註冊陣容。",
     infoLabel: "註冊如何運作？",
     info: "在遊戲的截止日期之後同樣有效。遊戲自己的頁面會晚一天才顯示變更。年紀輕到無需註冊的球員，不註冊也能出賽。",
     lists: "名單",
@@ -3370,14 +3370,14 @@ export const zhTW: Strings = {
       adversary: "對頭",
       rival: "宿敵",
     },
-    favouriteClubs: "喜愛的俱樂部",
-    dislikedClubs: "討厭的俱樂部",
+    favouriteClubs: "喜愛的球會",
+    dislikedClubs: "討厭的球會",
     favouritePeople: "喜愛的人物",
     dislikedPeople: "討厭的人物",
     clubReasons: {
       1: "身為球迷",
       2: "身為球員",
-      3: "身為總教練",
+      3: "身為領隊",
       4: "身為職員",
     } as Readonly<Record<number, string>>,
     personReasons: {
@@ -3386,7 +3386,7 @@ export const zhTW: Strings = {
       3: "子女",
       4: "親屬",
       5: "隊友",
-      6: "總教練",
+      6: "領隊",
       7: "球員",
       8: "職員",
       9: "偶像",
@@ -3398,7 +3398,7 @@ export const zhTW: Strings = {
     more: (count: number) => `另有 ${format(count)} 項`,
     changeTitle: "更改他喜歡和討厭的對象，以及他會說的語言",
     changeStaffTitle: "更改他喜歡和討厭的對象、會說的語言，以及了解的國家/地區",
-    clubs: "俱樂部",
+    clubs: "球會",
     people: "人物",
     likes: "喜歡",
     dislikes: "討厭",
@@ -3421,7 +3421,7 @@ export const zhTW: Strings = {
     jobs: "求職意願",
     noJobs: "球員到了 29 歲左右，遊戲才會為他安排未來計劃",
     prepare: "為執教作準備",
-    prepareTitle: "把執教和擔任總教練的意願提到最高，並給予最佳教練證照",
+    prepareTitle: "把執教和擔任領隊的意願提到最高，並給予最佳教練證照",
     prepared: "已準備好展開執教生涯",
     jobField: (job: string) => `求職意願：${job}`,
     licences: {
@@ -3521,8 +3521,8 @@ export const zhTW: Strings = {
   release: {
     /** The button in the header of a player's profile, beside Transfer. */
     button: "解約",
-    buttonTitle: "在遊戲中讓這名球員與俱樂部解約，成為自由球員",
-    staffButtonTitle: "在遊戲中讓這名職員與俱樂部解約，成為沒有俱樂部的人",
+    buttonTitle: "在遊戲中讓這名球員與球會解約，成為自由球員",
+    staffButtonTitle: "在遊戲中讓這名職員與球會解約，成為沒有球會的人",
 
     // The dialog
     title: "解約",
@@ -3535,16 +3535,16 @@ export const zhTW: Strings = {
     doesHeading: "解約內容",
     /** What the game does to the player, one line each. */
     does: [
-      "離開該俱樂部的所有球隊並終止合約，成為任何俱樂部都能簽下的自由球員",
+      "離開該球會的所有球隊並終止合約，成為任何球會都能簽下的自由球員",
       "不支付任何費用",
-      "在該俱樂部擔任的隊長或副隊長職務會空出來",
+      "在該球會擔任的隊長或副隊長職務會空出來",
       "遊戲的轉會歷史不會列出",
       "列在「變更記錄」中，按一次「復原」即可讓球員以原合約回來",
     ],
     staffDoes: [
-      "立即離開俱樂部並終止合約，成為待業職員，與遊戲中原本就沒有俱樂部的職員一樣",
+      "立即離開球會並終止合約，成為待業職員，與遊戲中原本就沒有球會的職員一樣",
       "不支付任何費用",
-      "總教練或足球總監的職位會空出來，由俱樂部自行填補",
+      "領隊或足球總監的職位會空出來，由球會自行填補",
       "列在「變更記錄」中，按一次「復原」即可讓該職員以原合約回來",
     ],
 
@@ -3600,9 +3600,9 @@ export const zhTW: Strings = {
     doesHeading: "執行內容",
     /** One line each. */
     does: [
-      "他會留在目前效力的俱樂部，並從今天起按上述條件與其簽約",
-      "保留他在該俱樂部的球衣號碼和陣中地位",
-      "離開原俱樂部的所有球隊，租借終止",
+      "他會留在目前效力的球會，並從今天起按上述條件與其簽約",
+      "保留他在該球會的球衣號碼和陣中地位",
+      "離開原球會的所有球隊，租借終止",
       "遊戲的轉會歷史不會列出",
       "在「變更記錄」中列為轉會，按一次「復原」即可恢復租借",
     ],
@@ -3654,12 +3654,12 @@ export const zhTW: Strings = {
    * whole team and the captains.
    */
   batchTraits: {
-    title: "全隊批次設定特質",
+    title: "全隊批次設定習慣",
     addMode: "+ 為球隊新增",
     removeMode: "- 從球隊移除",
-    addHint: "為這支球隊中沒有所選特質的球員加上這些特質。現有特質會保留。",
-    removeHint: "從這支球隊中擁有所選特質的球員身上移除這些特質。其他特質不受影響。",
-    noneSelected: "此模式下尚未選擇特質",
+    addHint: "為這支球隊中沒有所選習慣的球員加上這些習慣。現有習慣會保留。",
+    removeHint: "從這支球隊中擁有所選習慣的球員身上移除這些習慣。其他習慣不受影響。",
+    noneSelected: "此模式下尚未選擇習慣",
     selectedCount: (count: number) => `已選擇 ${format(count)} 項`,
     deselectAll: "全部取消選取",
     oppositeModeNote: "已在另一模式中選取",
@@ -3686,7 +3686,7 @@ export const zhTW: Strings = {
       other: (place: number) => `球隊 ${place}`,
     },
     /** When the game lists no team for the club. */
-    noTeams: "這家俱樂部沒有球隊。",
+    noTeams: "這家球會沒有球隊。",
     loading: "正在讀取陣容…",
     /** The message under an empty table. */
     empty: "這支球隊中沒有球員。",
@@ -3716,9 +3716,9 @@ export const zhTW: Strings = {
     inspireAll: "激勵全隊",
     inspireAllTitle: "將每名球員的士氣設為最高值 20，並移除他們的不滿原因",
     maxCohesion: "凝聚力全滿",
-    maxCohesionTitle: "將每名球員對俱樂部的凝聚力設為最高值 100；遊戲推進後才會顯示",
-    cohesionNone: "無法讀取：尚未在此遊戲版本上驗證過，或沒有球員有這家俱樂部的凝聚力記錄",
-    cohesionWithout: (count: number) => `${format(count)} 名球員對俱樂部還沒有凝聚力`,
+    maxCohesionTitle: "將每名球員對球會的凝聚力設為最高值 100；遊戲推進後才會顯示",
+    cohesionNone: "無法讀取：尚未在此遊戲版本上驗證過，或沒有球員有這家球會的凝聚力記錄",
+    cohesionWithout: (count: number) => `${format(count)} 名球員對球會還沒有凝聚力`,
     maxTactics: "戰術全滿",
     customTactics: "設定戰術",
     customTacticsTitle: "按最高水準的百分比，設定這支球隊每名球員對球隊戰術的熟悉程度，涵蓋「戰術成效」畫面的八個方面",
@@ -3739,8 +3739,8 @@ export const zhTW: Strings = {
     tacticsUntrained: (count: number) => `${format(count)} 名球員沒有參加訓練（例如受傷），其訓練記錄保持不變`,
     refreshAll: "恢復全隊體能",
     refreshAllTitle: "將每名球員的體能和比賽敏銳度設為 100%，並完全消除疲勞（疲憊度 -500）",
-    batchTraits: "批次設定特質",
-    batchTraitsTitle: "為這支球隊的球員新增或移除特質",
+    batchTraits: "批次設定習慣",
+    batchTraitsTitle: "為這支球隊的球員新增或移除習慣",
     maxAll: "屬性全滿",
     maxAllTitle: "將每名球員的所有屬性設為最佳值：一律 20，受傷傾向和骯髒程度則為 1",
     atItsBest: "全隊最佳狀態",
@@ -3770,11 +3770,11 @@ export const zhTW: Strings = {
       does: [
         "士氣降到最低值 1；滿意度和上場時間滿意度降到 -100",
         "體能降到 0%，比賽敏銳度降到 35%，疲憊度升到 1000",
-        "對俱樂部的凝聚力降到 1（僅限有凝聚力記錄的球員）",
+        "對球會的凝聚力降到 1（僅限有凝聚力記錄的球員）",
         "戰術熟悉度降到最低（僅限由你選擇戰術的球隊）",
       ],
       keeps: "不會讓任何數值變得更好。屬性、傷病和禁賽保持不變。",
-      ownClub: "這是你自己俱樂部的球隊。",
+      ownClub: "這是你自己球會的球隊。",
       hint: "在遊戲推進之前，點一次「復原」即可全部撤回。",
       cancel: "取消",
     },
@@ -3891,11 +3891,11 @@ export const zhTW: Strings = {
     unrest: "隊內不滿",
     unrestTitle: (count: number) => `${format(count)} 名隊友對他不滿；在他的資料頁中按下「全部移除」，遊戲推進後即可化解`,
     onLoan: "外借中",
-    onLoanTitle: "外借至其他俱樂部",
+    onLoanTitle: "外借至其他球會",
     loanee: "租入",
-    loaneeTitle: "從其他俱樂部租借而來",
+    loaneeTitle: "從其他球會租借而來",
     elsewhere: "其他球隊",
-    elsewhereTitle: "效力於俱樂部的另一支球隊",
+    elsewhereTitle: "效力於球會的另一支球隊",
     boostedTag: "已強化",
     boostedTagTitle: "他的屬性會保持最佳值，直到遊戲日期改變",
     frozen: "已凍結",
@@ -3932,9 +3932,9 @@ export const zhTW: Strings = {
   /** The Scouting tab: an assistant scout who advises on signings, the squad's depth and who could go. */
   scouting: {
     nav: "球探",
-    reading: "正在讀取你的俱樂部…",
+    reading: "正在讀取你的球會…",
     refresh: "重新整理",
-    refreshTitle: "重新從遊戲讀取俱樂部資料",
+    refreshTitle: "重新從遊戲讀取球會資料",
     searching: "正在搜尋…",
     none: "—",
     perPeriod: {
@@ -3965,7 +3965,7 @@ export const zhTW: Strings = {
       tactic: "最佳十一人",
       depth: "陣容深度",
       departures: "可放走的球員",
-      wonderkids: "妖人",
+      wonderkids: "神童",
       youth: "青訓新人",
       quality: "青訓品質",
       watch: "觀察名單",
@@ -4049,7 +4049,7 @@ export const zhTW: Strings = {
     how: {
       label: "這份清單是怎麼產生的？",
       note: (rule: string, count: string) =>
-        `在此位置評分 10 以上（不含你和其他真人總教練的球員），且符合以下條件的球員：${rule}。依適合度（70%）和可能性（30%）列出最佳的 ${count} 名；「輪替」兩者各半，「未來」也會計入潛力。點擊欄位標題可排序。`,
+        `在此位置評分 10 以上（不含你和其他真人領隊的球員），且符合以下條件的球員：${rule}。依適合度（70%）和可能性（30%）列出最佳的 ${count} 名；「輪替」兩者各半，「未來」也會計入潛力。點擊欄位標題可排序。`,
     },
     purposeRules: {
       firstTeam: "比你在該位置上的最佳球員更適合",
@@ -4093,7 +4093,7 @@ export const zhTW: Strings = {
       value: "數值",
     },
     probabilityInfo:
-      "球員加盟你俱樂部的可能性，是根據他的身價、合約、所屬俱樂部和聲望所作的估算。",
+      "球員加盟你球會的可能性，是根據他的身價、合約、所屬球會和聲望所作的估算。",
     probabilityInfoLabel: "什麼是可能性？",
     /** The hover of the Gain column. */
     gainTitle: "他加入後，最佳十一人的總適合度會提高多少分",
@@ -4178,14 +4178,14 @@ export const zhTW: Strings = {
       empty: "沒有約定在之後日期的轉會。",
       emptyHere: "已約定的轉會中沒有符合條件的。",
       filter: "顯示哪些轉會",
-      filters: { all: "全部", mine: "我的俱樂部", editor: "在此安排" },
+      filters: { all: "全部", mine: "我的球會", editor: "在此安排" },
       view: "顯示方式",
       views: { list: "清單", calendar: "日曆" },
       columns: {
         day: "日期",
         player: "球員",
-        from: "原俱樂部",
-        to: "新俱樂部",
+        from: "原球會",
+        to: "新球會",
         fee: "轉會費",
         wage: "薪資",
         until: "合約到期",
@@ -4204,11 +4204,11 @@ export const zhTW: Strings = {
       more: (count: number) => `+${format(count)}`,
       dialog: {
         title: "更改已約定的轉會",
-        noClub: "無俱樂部",
+        noClub: "無球會",
         save: "儲存更改",
         working: "正在儲存…",
         callOff: "取消轉會",
-        callOffAsk: (name: string) => `${name} 留在原俱樂部，約定隨之取消。`,
+        callOffAsk: (name: string) => `${name} 留在原球會，約定隨之取消。`,
         keep: "保留",
       },
     },
@@ -4236,8 +4236,8 @@ export const zhTW: Strings = {
       expiring: (value: string) => `合約將在 ${value} 天後到期`,
       releaseClause: (value: string, against: string | null) =>
         against === null ? `解約金 ${value}` : `解約金 ${value}（身價 ${against}）`,
-      unhappy: (value: string) => (value === "1" ? "對所屬俱樂部不滿" : `對所屬俱樂部不滿（${value} 項原因）`),
-      inTheRed: (value: string) => `所屬俱樂部財政赤字（${value}）`,
+      unhappy: (value: string) => (value === "1" ? "對所屬球會不滿" : `對所屬球會不滿（${value} 項原因）`),
+      inTheRed: (value: string) => `所屬球會財政赤字（${value}）`,
       listed: () => "已列入轉會名單",
       loanListed: () => "已列入外借名單",
       wonderkid: (value: string) => `潛力 ${value}`,
@@ -4257,18 +4257,18 @@ export const zhTW: Strings = {
         bosman: "博斯曼",
         releaseClause: "解約金",
         unhappy: "心懷不滿",
-        inTheRed: "財政赤字的俱樂部",
+        inTheRed: "財政赤字的球會",
         listed: "轉會名單",
         loanListed: "外借名單",
-        wonderkid: "妖人",
+        wonderkid: "神童",
       } satisfies Record<OpportunityKind, string>,
       hints: {
         bosman: "自由球員，以及合約在六個月內到期的球員",
         releaseClause: "解約金低於他的身價",
-        unhappy: "對所屬俱樂部不滿",
-        inTheRed: "所屬俱樂部需要資金",
-        listed: "所屬俱樂部願意出售",
-        loanListed: "所屬俱樂部願意外借",
+        unhappy: "對所屬球會不滿",
+        inTheRed: "所屬球會需要資金",
+        listed: "所屬球會願意出售",
+        loanListed: "所屬球會願意外借",
         wonderkid: "19 歲或以下，前途無量",
       } satisfies Record<OpportunityKind, string>,
       countLabel: "此名單中的球員",
@@ -4284,10 +4284,10 @@ export const zhTW: Strings = {
         `${kind} · 能力 ${lowest}–${highest} 的球員，與你的陣容水準相當 · 共評估 ${pool} 人`,
       how: {
         label: "這些名單如何產生？",
-        note: "球員目前能力與你的最佳十一人相近（低 30 至高 45），不含你所在俱樂部和其他真人總教練的球員，並在每名球員最擅長的位置（或你選定的位置）上評估。每份名單都按適合度與可能性綜合排序。",
+        note: "球員目前能力與你的最佳十一人相近（低 30 至高 45），不含你所在球會和其他真人領隊的球員，並在每名球員最擅長的位置（或你選定的位置）上評估。每份名單都按適合度與可能性綜合排序。",
       },
       empty: "此名單中沒有符合這些篩選條件的球員。",
-      emptyWonderkids: "沒有符合這些篩選條件的妖人。",
+      emptyWonderkids: "沒有符合這些篩選條件的神童。",
       better: "在此位置強於你的主力",
       columns: { position: "位置", why: "原因" },
     },
@@ -4402,10 +4402,10 @@ export const zhTW: Strings = {
     },
     /** "Youth intake": the players the game made at a club's youth intakes, by the day they joined it, and their edits. */
     youth: {
-      intro: "遊戲在俱樂部青訓招收的新人中，目前仍在俱樂部的球員，按他們加入的日期分組。",
-      otherClub: "查看其他俱樂部",
-      searchLabel: "要查看的俱樂部",
-      mine: "返回我的俱樂部",
+      intro: "遊戲在球會青訓招收的新人中，目前仍在球會的球員，按他們加入的日期分組。",
+      otherClub: "查看其他球會",
+      searchLabel: "要查看的球會",
+      mine: "返回我的球會",
       intakesLabel: "青訓新人",
       /** A day nothing says. */
       noDay: "日期未知",
@@ -4415,12 +4415,12 @@ export const zhTW: Strings = {
       lent: (count: number) => `${format(count)} 人外借`,
       how: {
         label: "這份名單是怎麼產生的？",
-        note: "遊戲產生、17 歲及以下加入本俱樂部且沒有在其他俱樂部訓練過的球員，按加入當天歸為一批。外借中的會列出，已出售或被放走的不會。",
+        note: "遊戲產生、17 歲及以下加入本球會且沒有在其他球會訓練過的球員，按加入當天歸為一批。外借中的會列出，已出售或被放走的不會。",
       },
       unmarked:
-        "編輯器不清楚這個版本的遊戲如何標記它產生的球員，因此遊戲資料庫中屬於該俱樂部的年輕球員也會一併列出。",
+        "編輯器不清楚這個版本的遊戲如何標記它產生的球員，因此遊戲資料庫中屬於該球會的年輕球員也會一併列出。",
       empty: (club: string) => `${club} 目前沒有青訓新人。`,
-      emptyHint: "新人在俱樂部期間會顯示在這裡。查看其他俱樂部，即可看到其青訓新人。",
+      emptyHint: "新人在球會期間會顯示在這裡。查看其他球會，即可看到其青訓新人。",
       columns: {
         player: "球員",
         position: "位置",
@@ -4462,7 +4462,7 @@ export const zhTW: Strings = {
       failed: (reason: string) => `無法讀取青訓新人：${reason}`,
     },
     planner: {
-      eleven: "先發十一人 · 角色適合度",
+      eleven: "正選十一人 · 角色適合度",
       sides: { label: "顯示的陣容", now: "目前", after: "加入後" },
       hint: "在球場上選擇一個位置，查看可以簽下的人選。",
       candidates: (count: number) => `${format(count)} 名候選人`,
@@ -4476,11 +4476,11 @@ export const zhTW: Strings = {
       nonEu: "非歐盟",
       after: "簽約之後",
       instead: (name: string, replaced: string | null) =>
-        replaced === null ? `${name} 進入先發` : `${name} 取代 ${replaced}`,
+        replaced === null ? `${name} 進入正選` : `${name} 取代 ${replaced}`,
       rows: {
         place: (place: string) => `${place} 適合度`,
         phases: "持球時 / 無球時",
-        eleven: "先發平均適合度",
+        eleven: "正選平均適合度",
         budget: "剩餘轉會預算",
         wages: "剩餘薪資空間",
         cost: "3 年總成本（轉會費 + 薪資）",
@@ -4529,8 +4529,8 @@ export const zhTW: Strings = {
       minPotential: "最低 PA",
       nation: "國籍",
       anyNation: "不限",
-      club: "俱樂部",
-      anyClub: "所有俱樂部",
+      club: "球會",
+      anyClub: "所有球會",
       order: "排序",
       orders: {
         expected: "5 年後的 CA",
@@ -4546,7 +4546,7 @@ export const zhTW: Strings = {
       summary: (found: number, shown: number) => `找到 ${format(found)} 人 · 顯示 ${format(shown)} 人`,
       how: {
         label: "這是怎麼算出來的？",
-        note: "依據本遊戲球員六個賽季的成長情況：年齡、能力、成長空間、性格、訓練設施（以你的俱樂部為準），以及有記錄時他最近一年的自身成長。不計上場時間。",
+        note: "依據本遊戲球員六個賽季的成長情況：年齡、能力、成長空間、性格、訓練設施（以你的球會為準），以及有記錄時他最近一年的自身成長。不計上場時間。",
       },
       weigh: (count: number) => (count < 2 ? "比較" : `比較 ${format(count)} 人`),
       tick: "比較",
@@ -4604,12 +4604,12 @@ export const zhTW: Strings = {
         `${trait} ${format(value)} 為 ${name} 帶來約 ${points} 點。`,
     },
     quality: {
-      views: { label: "顯示", nations: "國家", clubs: "俱樂部" },
+      views: { label: "顯示", nations: "國家", clubs: "球會" },
       how: {
         label: "排名依據是什麼？",
-        note: "國家按遊戲自身的青訓評分（0–200）排序，俱樂部按青訓設施、青訓教練和青訓招募（各 1–20）排序。",
+        note: "國家按遊戲自身的青訓評分（0–200）排序，球會按青訓設施、青訓教練和青訓招募（各 1–20）排序。",
       },
-      columns: { nation: "國家", club: "俱樂部", talents: "新秀", best: "其中最佳" },
+      columns: { nation: "國家", club: "球會", talents: "新秀", best: "其中最佳" },
       talentsTitle: "19 歲及以下、潛力 140 以上的球員",
       find: (name: string) => `顯示新秀：${name}`,
     },
@@ -4648,7 +4648,7 @@ export const zhTW: Strings = {
       moreLabel: (name: string) => `${name} 的更多操作`,
       addToNew: "新增觀察名單…",
       newList: "新增觀察名單",
-      noCareer: "觀察名單需要一個有你操控的總教練的存檔。",
+      noCareer: "觀察名單需要一個有你操控的領隊的存檔。",
       putIn: (list: string) => `已加入 ${list}`,
       takenOut: (list: string) => `已從 ${list} 移除`,
       nav: "通知與名單",
@@ -4659,11 +4659,11 @@ export const zhTW: Strings = {
         hand: "我挑選的球員",
         contracts: "合約在一年內到期的我方球員",
         loans: "我外借的球員",
-        youth: "某家俱樂部的年輕球員（19 歲及以下）",
+        youth: "某家球會的年輕球員（19 歲及以下）",
       },
       names: { contracts: "合約即將到期", loans: "我外借的球員", youth: (club: string) => `${club}：年輕球員` },
       ideas: ["未來之星", "一月轉會目標"],
-      youthClub: "俱樂部",
+      youthClub: "球會",
       otherClub: "更換",
       name: "名稱",
       make: "建立",
@@ -4702,8 +4702,8 @@ export const zhTW: Strings = {
           amount: (points: string) => `+${points} CA`,
         },
         moved: {
-          one: (_: string, club: string) => (club === "" ? "離開了俱樂部" : `轉會至 ${club}`),
-          many: (count: string) => `${count} 名球員更換了俱樂部`,
+          one: (_: string, club: string) => (club === "" ? "離開了球會" : `轉會至 ${club}`),
+          many: (count: string) => `${count} 名球員更換了球會`,
           amount: () => "自由球員",
         },
         youth: {
@@ -4809,16 +4809,16 @@ export const zhTW: Strings = {
       freeAgent: () => "自由球員",
       expiring: (value: string) => `合約將在 ${value} 天後到期`,
       releaseClause: (value: string) => `解約金 ${value}`,
-      fringe: () => "在俱樂部並非固定先發",
-      keyPlayer: () => "俱樂部關鍵球員",
-      unwanted: () => "在俱樂部屬戰力外",
+      fringe: () => "在球會並非固定正選",
+      keyPlayer: () => "球會關鍵球員",
+      unwanted: () => "在球會屬戰力外",
       overBudget: (value: string) => `超出預算 ${value}`,
       stretch: (value: string) => `略超預算（+${value}）`,
       wageHigh: (value: string) => `薪資 ${value}，超出可用空間`,
-      biggerClub: () => "效力於更大的俱樂部",
-      smallerClub: () => "效力於規模較小的俱樂部",
-      reputationGap: () => "名氣遠超你的俱樂部",
-      ambitious: () => "有抱負：願意加盟更高水準的俱樂部",
+      biggerClub: () => "效力於更大的球會",
+      smallerClub: () => "效力於規模較小的球會",
+      reputationGap: () => "名氣遠超你的球會",
+      ambitious: () => "有抱負：願意加盟更高水準的球會",
       notForSale: () => "非賣品",
     } as Record<string, (value: string) => string>,
     /** Why a player could go, by code; `value` is the reason's value as text. */
@@ -4841,17 +4841,17 @@ export const zhTW: Strings = {
     button: "配方",
     buttonTitle: "現成的成套變更，寫入前先預覽",
     names: {
-      wonderkid: "打造妖人",
+      wonderkid: "打造神童",
       injuryProof: "不易受傷",
       longCareer: "延長職業生涯",
-      richClub: "讓俱樂部變富",
+      richClub: "讓球會變富",
       topFacilities: "頂級設施",
     },
     notes: {
       wonderkid: "21 歲或以下：潛力至少 180，目前能力和屬性與年齡相稱。更高的值保持不變。",
       injuryProof: "受傷傾向 1，先天體能 20，耐力至少 15，並治癒傷病。",
       longCareer: "取消計劃中的退役，合約再延長三年，先天體能 20，職業精神至少 18。",
-      richClub: "餘額、轉會預算和薪資預算提高到最富有俱樂部的水準。",
+      richClub: "餘額、轉會預算和薪資預算提高到最富有球會的水準。",
       topFacilities: "五項設施全部改為 20。",
     },
     command: (recipe: string) => `配方：${recipe}`,
@@ -4880,7 +4880,7 @@ export const zhTW: Strings = {
     edit: "編輯範本…",
     name: "名稱",
     for: "適用於",
-    kinds: { player: "球員", staff: "職員", club: "俱樂部" },
+    kinds: { player: "球員", staff: "職員", club: "球會" },
     actionsColumn: "操作",
     copy: "複製",
     copied: "已複製",
@@ -4948,7 +4948,7 @@ export const zhTW: Strings = {
     notFor: (name: string) => `不適用於 ${name}。`,
     unmet: (condition: string, value: string) => `${condition}（${value}）`,
     meet: (entity: Entity, matching: number, total: number) =>
-      `${format(total)} ${{ player: "名球員", staff: "名職員", club: "家俱樂部" }[entity]}中有 ${format(matching)} 個符合條件。`,
+      `${format(total)} ${{ player: "名球員", staff: "名職員", club: "家球會" }[entity]}中有 ${format(matching)} 個符合條件。`,
     tableLabel: "範本將作出的變更",
     leftLabel: "範本保持不變的項目",
     undo: "復原此範本",
@@ -5027,7 +5027,7 @@ export const zhTW: Strings = {
       "應用程式開啟期間，會按遊戲內時間每週一次記下所有球員的能力、身價和屬性。保持應用程式開啟並繼續遊戲，這名球員的成長就會顯示在這裡。",
     offTitle: "這個存檔沒有記錄",
     offText:
-      "只有存檔裡有你操控的總教練，並且遊戲版本的資料通過了應用程式的檢查時，應用程式才會儲存記錄。",
+      "只有存檔裡有你操控的領隊，並且遊戲版本的資料通過了應用程式的檢查時，應用程式才會儲存記錄。",
   },
 
   /** Development speed (see en.ts). */
@@ -5059,7 +5059,7 @@ export const zhTW: Strings = {
   palette: {
     button: "搜尋",
     title: "搜尋或執行命令",
-    placeholder: "搜尋球員、職員、俱樂部和命令",
+    placeholder: "搜尋球員、職員、球會和命令",
     placeholderCommands: "搜尋命令",
     commands: "命令",
     recent: "最近開啟",
@@ -5072,7 +5072,7 @@ export const zhTW: Strings = {
     showAll: (count: number, list: string) => `在${list}中顯示全部 ${format(count)} 項`,
     searching: "正在搜尋…",
     empty: (query: string) => `沒有與「${query}」符合的結果。`,
-    notConnected: "連線至遊戲後即可搜尋球員、職員和俱樂部。",
+    notConnected: "連線至遊戲後即可搜尋球員、職員和球會。",
     failed: (reason: string) => `搜尋失敗：${reason}`,
     hintMove: "移動",
     hintOpen: "開啟",
@@ -5095,24 +5095,24 @@ export const zhTW: Strings = {
 
   /** "My club", the page the app opens on (see en.ts). */
   home: {
-    nav: "我的俱樂部",
-    loading: "正在尋找你的俱樂部…",
-    failed: (reason: string) => `無法尋找你的俱樂部：${reason}`,
-    manager: (name: string) => `總教練：${name}`,
-    following: "你關注的俱樂部",
+    nav: "我的球會",
+    loading: "正在尋找你的球會…",
+    failed: (reason: string) => `無法尋找你的球會：${reason}`,
+    manager: (name: string) => `領隊：${name}`,
+    following: "你關注的球會",
     nextMatch: (date: string) => `下一場比賽：${date}`,
     atHome: "主",
     away: "客",
     atHomeTitle: "主場",
     awayTitle: "客場",
-    opponentTitle: "開啟該俱樂部的資料頁",
-    clubsLabel: "你的俱樂部",
-    openProfile: "俱樂部資料頁",
-    openProfileTitle: "在「俱樂部」分頁中開啟此俱樂部：設施、財務、球場等",
-    noClubTitle: "你在此存檔中沒有執教俱樂部",
-    noClubText: "可以改為在這裡選擇一家要關注的俱樂部：查看其陣容、需要留意的球員，以及對整支球隊的操作。",
-    chooseAnother: "選擇其他俱樂部",
-    searchLabel: "要關注的俱樂部",
+    opponentTitle: "開啟該球會的資料頁",
+    clubsLabel: "你的球會",
+    openProfile: "球會資料頁",
+    openProfileTitle: "在「球會」分頁中開啟此球會：設施、財務、球場等",
+    noClubTitle: "你在此存檔中沒有執教球會",
+    noClubText: "可以改為在這裡選擇一家要關注的球會：查看其陣容、需要留意的球員，以及對整支球隊的操作。",
+    chooseAnother: "選擇其他球會",
+    searchLabel: "要關注的球會",
     squad: "陣容",
     cards: {
       label: "需要留意的球員",
@@ -5134,7 +5134,7 @@ export const zhTW: Strings = {
       lowTactics: "戰術熟悉度低",
       growth: "成長空間",
       lowSharpnessHint: (below: string) => `比賽敏銳度低於 ${below} 的球員`,
-      lowCohesionHint: (below: string) => `對俱樂部的凝聚力低於 ${below} 的球員`,
+      lowCohesionHint: (below: string) => `對球會的凝聚力低於 ${below} 的球員`,
       lowTacticsHint: (below: string) => `戰術熟悉度低於 ${below} 的球員`,
       unrestHint: "部分隊友對其不滿的球員",
       growthHint: (points: number) => `潛力比目前能力至少高 ${points} 的球員`,
@@ -5161,23 +5161,23 @@ export const zhTW: Strings = {
       "0.6.2": [
         {
           title: "球探：",
-          text: "「轉會規劃」會在你簽人之前，顯示這筆簽約對最佳十一人、預算和陣容限制的影響。此外還有第二套十一人、附上兌現潛力機率的妖人、球員未來幾年可能的發展，以及會告訴你有何變化的觀察名單。",
+          text: "「轉會規劃」會在你簽人之前，顯示這筆簽約對最佳十一人、預算和陣容限制的影響。此外還有第二套十一人、附上兌現潛力機率的神童、球員未來幾年可能的發展，以及會告訴你有何變化的觀察名單。",
         },
         {
           title: "編輯更快：",
-          text: "在資料頁中點擊一個數值即可修改；按一下即可選取整個數字。在陣容中，能力、體能、比賽敏銳度、疲憊度和士氣可直接在儲存格中編輯。點擊資料頁中的俱樂部名稱可開啟該俱樂部。",
+          text: "在資料頁中點擊一個數值即可修改；按一下即可選取整個數字。在陣容中，能力、體能、比賽敏銳度、疲憊度和士氣可直接在儲存格中編輯。點擊資料頁中的球會名稱可開啟該球會。",
         },
         {
           title: "陣中地位：",
           text: "選單列出遊戲提供的所有上場時間選項，門將另有專屬清單。",
         },
         {
-          title: "我的俱樂部：",
-          text: "「職員」會列出在你俱樂部工作的所有人，「匯出」可將俱樂部的球員寫入檔案，球員那一列的選單可移除他的不滿。",
+          title: "我的球會：",
+          text: "「職員」會列出在你球會工作的所有人，「匯出」可將球會的球員寫入檔案，球員那一列的選單可移除他的不滿。",
         },
         {
           title: "其他新功能：",
-          text: "可在設定中選擇按週、按月或按年顯示薪資；介面也更清爽：顯示的按鈕更少，俱樂部使用各自的顏色。",
+          text: "可在設定中選擇按週、按月或按年顯示薪資；介面也更清爽：顯示的按鈕更少，球會使用各自的顏色。",
         },
         {
           title: "修正：",
@@ -5216,12 +5216,12 @@ export const zhTW: Strings = {
           text: "每次寫入後會立即跳出提示，提供「復原」。在「變更記錄」中，可以為變更加上備註、一次復原多項、重做已復原的變更、在記錄中加上標記，並把數值存為範本，寫入其他對象。",
         },
         {
-          title: "我的俱樂部與球探：",
-          text: "「我的俱樂部」會顯示下一場比賽、球隊的平均值和近期有成長的球員，你也可以選擇哪些全隊操作要顯示為按鈕。「球探」會依你使用的戰術列出最佳十一人，以及簽下某人能帶來的提升；球員的「戰術」分頁會列出他對每個角色的適合度。",
+          title: "我的球會與球探：",
+          text: "「我的球會」會顯示下一場比賽、球隊的平均值和近期有成長的球員，你也可以選擇哪些全隊操作要顯示為按鈕。「球探」會依你使用的戰術列出最佳十一人，以及簽下某人能帶來的提升；球員的「戰術」分頁會列出他對每個角色的適合度。",
         },
         {
           title: "其他新功能：",
-          text: "外觀設定（介面縮放、列高、屬性顏色、取自你俱樂部的強調色、新增三種主題）、可自訂的鍵盤快捷鍵、更多球員篩選，以及適用於國家隊的全隊操作和凍結。",
+          text: "外觀設定（介面縮放、列高、屬性顏色、取自你球會的強調色、新增三種主題）、可自訂的鍵盤快捷鍵、更多球員篩選，以及適用於國家隊的全隊操作和凍結。",
         },
         {
           title: "修正：",
@@ -5239,19 +5239,19 @@ export const zhTW: Strings = {
         },
         {
           title: "轉售分成條款：",
-          text: "球員合約會顯示其他俱樂部可從他下次轉售中分得的比例，俱樂部財務則會顯示該俱樂部應得的分成，以及旗下球員身上背負的分成。安排轉會時，可以讓賣方俱樂部分得下次轉售金額或利潤的一定比例。",
+          text: "球員合約會顯示其他球會可從他下次轉售中分得的比例，球會財務則會顯示該球會應得的分成，以及旗下球員身上背負的分成。安排轉會時，可以讓賣方球會分得下次轉售金額或利潤的一定比例。",
         },
         {
-          title: "俱樂部詳情：",
-          text: "俱樂部資料頁會顯示觀眾人數（可變更）、宿敵關係，以及逐項的收入和支出。",
+          title: "球會詳情：",
+          text: "球會資料頁會顯示觀眾人數（可變更）、宿敵關係，以及逐項的收入和支出。",
         },
         {
           title: "職員：",
-          text: "可以阻止遊戲為職員安排的退役，為其安排所在俱樂部青年隊的職務，或修改其出生日期。俱樂部「職員」分頁中的名字可開啟其資料頁，那裡的批次編輯涵蓋全部職員。",
+          text: "可以阻止遊戲為職員安排的退役，為其安排所在球會青年隊的職務，或修改其出生日期。球會「職員」分頁中的名字可開啟其資料頁，那裡的批次編輯涵蓋全部職員。",
         },
         {
           title: "球員清單：",
-          text: "內建「妖人」篩選、新生代球員篩選、可排序和篩選的身價欄，以及可比對第二國籍的國籍篩選。球員資料頁會顯示遊戲賦予他的性格。",
+          text: "內建「神童」篩選、新生代球員篩選、可排序和篩選的身價欄，以及可比對第二國籍的國籍篩選。球員資料頁會顯示遊戲賦予他的性格。",
         },
         {
           title: "其他新功能：",
@@ -5259,17 +5259,17 @@ export const zhTW: Strings = {
         },
         {
           title: "修正：",
-          text: "球探中的薪資空間改為遊戲中剩餘的薪資預算，評分使用所選語言的小數點符號；當租借會使球員在本賽季效力第三家俱樂部時（遊戲會取消該租借），「轉會」對話方塊會提示。",
+          text: "球探中的薪資空間改為遊戲中剩餘的薪資預算，評分使用所選語言的小數點符號；當租借會使球員在本賽季效力第三家球會時（遊戲會取消該租借），「轉會」對話方塊會提示。",
         },
       ],
       "0.5.6": [
         {
           title: "不可解僱：",
-          text: "可以讓你自己的總教練永遠不會被解僱：編輯他時，在他的資料頁勾選「不可解僱」。",
+          text: "可以讓你自己的領隊永遠不會被解僱：編輯他時，在他的資料頁勾選「不可解僱」。",
         },
         {
           title: "遊戲自己的圖片：",
-          text: "圖片包中沒有的俱樂部隊徽、頭像、國旗和賽事標誌，會直接取自遊戲本身。",
+          text: "圖片包中沒有的球會隊徽、頭像、國旗和賽事標誌，會直接取自遊戲本身。",
         },
         {
           title: "比賽強化：",
@@ -5289,13 +5289,13 @@ export const zhTW: Strings = {
         },
         {
           title: "修正：",
-          text: "在所有變更都被拒絕的存檔中，現在又能變更俱樂部資金；錯誤訊息會說明出了什麼問題；沒有陣容規則的賽事也會顯示在「賽事」分頁中。在遊戲中載入存檔後，「重新讀取資料」會將之前的變更列為先前的變更。",
+          text: "在所有變更都被拒絕的存檔中，現在又能變更球會資金；錯誤訊息會說明出了什麼問題；沒有陣容規則的賽事也會顯示在「賽事」分頁中。在遊戲中載入存檔後，「重新讀取資料」會將之前的變更列為先前的變更。",
         },
       ],
       "0.5.5": [
         {
           title: "FM 27.1.1：",
-          text: "已支援 11 月 24 日的更新，Game Pass、Steam 和 Mac 均可使用，一切照常。今後遊戲再更新時，在支援新版本的應用程式推出之前，仍會繼續讀取俱樂部財務和目前使用的戰術。",
+          text: "已支援 11 月 24 日的更新，Game Pass、Steam 和 Mac 均可使用，一切照常。今後遊戲再更新時，在支援新版本的應用程式推出之前，仍會繼續讀取球會財務和目前使用的戰術。",
         },
         {
           title: "「賽事」分頁：",
@@ -5303,11 +5303,11 @@ export const zhTW: Strings = {
         },
         {
           title: "租借：",
-          text: "「轉會」對話方塊新增「租借」，可把租借安排在遊戲中的隔天，轉會窗內外均可。你可以設定最後一天、對方俱樂部分擔的薪資比例、月租借費，以及可選的買斷選項。",
+          text: "「轉會」對話方塊新增「租借」，可把租借安排在遊戲中的隔天，轉會窗內外均可。你可以設定最後一天、對方球會分擔的薪資比例、月租借費，以及可選的買斷選項。",
         },
         {
           title: "配方：",
-          text: "為球員或俱樂部準備的現成變更組合：「打造妖人」「不易受傷」「延長職業生涯」「讓俱樂部變富」和「頂級設施」。每個配方都會先顯示將要變更的內容再寫入，一次「復原」即可還原。",
+          text: "為球員或球會準備的現成變更組合：「打造神童」「不易受傷」「延長職業生涯」「讓球會變富」和「頂級設施」。每個配方都會先顯示將要變更的內容再寫入，一次「復原」即可還原。",
         },
         {
           title: "成長：",
@@ -5315,7 +5315,7 @@ export const zhTW: Strings = {
         },
         {
           title: "B 隊：",
-          text: "俱樂部的「陣容」分頁會在自家球隊之後顯示其 B 隊（例如皇家馬德里的 Castilla），全隊操作同樣適用。",
+          text: "球會的「陣容」分頁會在自家球隊之後顯示其 B 隊（例如皇家馬德里的 Castilla），全隊操作同樣適用。",
         },
         {
           title: "更短的說明：",
@@ -5325,19 +5325,19 @@ export const zhTW: Strings = {
       "0.5.4": [
         {
           title: "轉會寫入球員履歷：",
-          text: "「轉會」現在是讓球員轉隊時的第一個選項，會把轉會安排在遊戲中的隔天。遊戲會像處理自己的轉會一樣辦理：支付轉會費，並把這次轉會記入他的生涯履歷，本賽季在原俱樂部的比賽則自成一列。「立即轉隊」仍會立刻讓他轉隊。",
+          text: "「轉會」現在是讓球員轉隊時的第一個選項，會把轉會安排在遊戲中的隔天。遊戲會像處理自己的轉會一樣辦理：支付轉會費，並把這次轉會記入他的生涯履歷，本賽季在原球會的比賽則自成一列。「立即轉隊」仍會立刻讓他轉隊。",
         },
         {
           title: "「全隊最佳狀態」與「摧毀全隊狀態」：",
-          text: "在俱樂部的「陣容」分頁，一鍵即可治癒、激勵全隊並恢復體能，把凝聚力和戰術提到最高；「摧毀全隊狀態」則會在確認後做相反的事。兩者都可以按一次「復原」撤回，單項操作在「更多操作」中。",
+          text: "在球會的「陣容」分頁，一鍵即可治癒、激勵全隊並恢復體能，把凝聚力和戰術提到最高；「摧毀全隊狀態」則會在確認後做相反的事。兩者都可以按一次「復原」撤回，單項操作在「更多操作」中。",
         },
         {
-          title: "批次設定特質：",
-          text: "在俱樂部「陣容」分頁的「更多操作」中，「批次設定特質」可為全隊每名球員加上或移除所選的特質，其他特質保持不變。按一次「復原」即可撤回。",
+          title: "批次設定習慣：",
+          text: "在球會「陣容」分頁的「更多操作」中，「批次設定習慣」可為全隊每名球員加上或移除所選的習慣，其他習慣保持不變。按一次「復原」即可撤回。",
         },
         {
           title: "調動全部職員：",
-          text: "在俱樂部的「職員」分頁，可一次把全部職員調到另一家俱樂部，每人職位不變；按一次「復原」即可全部調回。",
+          text: "在球會的「職員」分頁，可一次把全部職員調到另一家球會，每人職位不變；按一次「復原」即可全部調回。",
         },
         {
           title: "國家隊：",
@@ -5345,7 +5345,7 @@ export const zhTW: Strings = {
         },
         {
           title: "贊助合約：",
-          text: "俱樂部財務會以唯讀方式列出贊助合約：每份合約每賽季和總共支付的金額、期限，以及降級時的變化。",
+          text: "球會財務會以唯讀方式列出贊助合約：每份合約每賽季和總共支付的金額、期限，以及降級時的變化。",
         },
         {
           title: "修正：",
@@ -5355,15 +5355,15 @@ export const zhTW: Strings = {
       "0.5.3": [
         {
           title: "FM27 11 月 17 日的更新：",
-          text: "在 Windows 和 macOS 上，Game Pass 0.9.2524.0 和 Steam 組建 26620374 已是支援的版本；俱樂部財務和你球隊使用的戰術，在更新後的新位置也能重新讀取。",
+          text: "在 Windows 和 macOS 上，Game Pass 0.9.2524.0 和 Steam 組建 26620374 已是支援的版本；球會財務和你球隊使用的戰術，在更新後的新位置也能重新讀取。",
         },
         {
           title: "國家隊：",
-          text: "俱樂部清單上方的切換按鈕會顯示每個國家/地區的男子和女子國家隊：包括陣容、青年隊（U21、U20 等）及其陣容，以及每支球隊可編輯的聲望。",
+          text: "球會清單上方的切換按鈕會顯示每個國家/地區的男子和女子國家隊：包括陣容、青年隊（U21、U20 等）及其陣容，以及每支球隊可編輯的聲望。",
         },
         {
           title: "聯賽獎金：",
-          text: "俱樂部概覽會顯示其聯賽本賽季按最終排名和每場比賽支付的獎金，賽季結束前可為聯賽中所有俱樂部修改金額。",
+          text: "球會概覽會顯示其聯賽本賽季按最終排名和每場比賽支付的獎金，賽季結束前可為聯賽中所有球會修改金額。",
         },
         {
           title: "修正：",
@@ -5372,12 +5372,12 @@ export const zhTW: Strings = {
       ],
       "0.5.2": [
         {
-          title: "我的俱樂部：",
-          text: "應用程式開啟後會直接顯示你執教的俱樂部：需要留意的球員、資金和陣容操作都在同一處。如果沒有自己的俱樂部，可以關注一家。",
+          title: "我的球會：",
+          text: "應用程式開啟後會直接顯示你執教的球會：需要留意的球員、資金和陣容操作都在同一處。如果沒有自己的球會，可以關注一家。",
         },
         {
           title: "命令面板：",
-          text: "Ctrl+K（Mac 上為 ⌘K）可搜尋球員、職員、俱樂部或命令，快捷鍵可在各分頁之間切換。",
+          text: "Ctrl+K（Mac 上為 ⌘K）可搜尋球員、職員、球會或命令，快捷鍵可在各分頁之間切換。",
         },
         {
           title: "球探：",
@@ -5389,19 +5389,19 @@ export const zhTW: Strings = {
         },
         {
           title: "合約與職員：",
-          text: "一鍵將合約延長五年，或用批次編輯為多名球員增加年限。可以解約一名職員或俱樂部的全部職員，並按一次「復原」讓他們回來。",
+          text: "一鍵將合約延長五年，或用批次編輯為多名球員增加年限。可以解約一名職員或球會的全部職員，並按一次「復原」讓他們回來。",
         },
         {
           title: "戰術全滿：",
-          text: "在俱樂部的「陣容」分頁中，將球隊的戰術熟悉度提到最高。不滿的原因現在也按遊戲自己的措辭顯示。",
+          text: "在球會的「陣容」分頁中，將球隊的戰術熟悉度提到最高。不滿的原因現在也按遊戲自己的措辭顯示。",
         },
         {
           title: "保留你的變更：",
           text: "每個生涯的變更在重新啟動後仍保留在「變更記錄」分頁中，你可以搜尋、篩選並匯出。",
         },
         {
-          title: "俱樂部篩選：",
-          text: "國家/地區、聯賽和聲望；批次編輯和匯出會使用清單中顯示的俱樂部。",
+          title: "球會篩選：",
+          text: "國家/地區、聯賽和聲望；批次編輯和匯出會使用清單中顯示的球會。",
         },
         {
           title: "俄文和日文：",
@@ -5461,7 +5461,7 @@ export const zhTW: Strings = {
     removed: (name: string) => `已移除 ${name} 的規則`,
     listTitle: "凍結項目",
     listNote: "FMLibreEditor 開啟期間，在此存檔中維持不變的內容。",
-    filter: "按姓名或俱樂部篩選",
+    filter: "按姓名或球會篩選",
     kindLabel: "類型",
     allKinds: "全部",
     byAttributeKind: "按屬性",
@@ -5549,7 +5549,7 @@ export const zhTW: Strings = {
     replaceLayout: (name: string) => `已存在名為「${name}」的版面配置。要取代嗎？`,
     layoutsFull: (max: number) => `最多可儲存 ${max} 個版面配置。請先刪除一個，或以現有名稱取代其中一個。`,
     ready: {
-      wonderkids: "妖人搜尋",
+      wonderkids: "神童搜尋",
       contracts: "合約追蹤",
       hidden: "隱藏屬性",
       transfers: "轉會名單",
@@ -5587,17 +5587,17 @@ export const zhTW: Strings = {
     bandColour: (from: number, to: number) => `${from}–${to} 的顏色`,
     limit: (band: number) => `第 ${band} 級的最高值`,
     reset: "重設",
-    clubAccent: "強調色取自我的俱樂部",
-    clubAccentNote: "取自你俱樂部隊徽的顏色。",
-    clubTheme: "動態俱樂部主題",
-    clubThemeNote: "在俱樂部及其球員的資料頁中，顯示該俱樂部的顏色。",
+    clubAccent: "強調色取自我的球會",
+    clubAccentNote: "取自你球會隊徽的顏色。",
+    clubTheme: "動態球會主題",
+    clubThemeNote: "在球會及其球員的資料頁中，顯示該球會的顏色。",
     close: "關閉",
   },
 
   staffStyle: {
     playing: "比賽風格",
     running: "帶隊方式",
-    board: "經營俱樂部",
+    board: "經營球會",
     ratingField: (name: string) => `風格：${name}`,
     ratings: {
       attacking: "進攻",
@@ -5672,7 +5672,7 @@ export const zhTW: Strings = {
       discipline: "對違紀行為處罰的嚴厲程度",
       loyalty: "長年保留同一批球員",
       consistency: "堅持一套戰術而不頻繁更換",
-      domestic_players: "偏愛來自俱樂部所在國家/地區的球員",
+      domestic_players: "偏愛來自球會所在國家/地區的球員",
       hands_on: "親自處理事務，而非交給他人",
       media: "應對媒體的能力",
     },
@@ -5690,8 +5690,8 @@ export const zhTW: Strings = {
     tendencyGroups: {
       transfers: "轉會與合約",
       matches: "戰術與比賽",
-      club: "俱樂部與職員",
-      board: "董事會聘用的總教練",
+      club: "球會與職員",
+      board: "董事會聘用的領隊",
       touchline: "場邊",
     },
     tendencyNames: {
@@ -5710,13 +5710,13 @@ export const zhTW: Strings = {
       22: "為國家隊挑選在本國效力的球員",
       24: "簽約低級別聯賽球員",
       25: "使用租借市場",
-      27: "聘用經驗豐富的總教練",
-      31: "聘用外籍總教練",
-      33: "聘用俱樂部內部人士擔任總教練",
-      34: "聘用年輕總教練",
-      35: "聘用前球員擔任總教練",
-      36: "聘用本國總教練",
-      37: "聘用同胞擔任總教練",
+      27: "聘用經驗豐富的領隊",
+      31: "聘用外籍領隊",
+      33: "聘用球會內部人士擔任領隊",
+      34: "聘用年輕領隊",
+      35: "聘用前球員擔任領隊",
+      36: "聘用本國領隊",
+      37: "聘用同胞擔任領隊",
       38: "依賴定位球",
       39: "聘用足球總監負責一線隊轉會和合約",
       40: "聘用足球總監負責青年隊轉會和合約",
@@ -5728,7 +5728,7 @@ export const zhTW: Strings = {
       53: "衣著：西裝",
       54: "衣著：運動服",
       55: "衣著：便服",
-      57: "不設助理總教練",
+      57: "不設助理領隊",
       58: "轉會費一次付清",
       59: "鎖定大牌球員簽入",
       60: "提供較高的升級加薪百分比",
@@ -5799,8 +5799,8 @@ export const zhTW: Strings = {
     now: (wages: string, room: string | null) =>
       room === null ? `目前 ${wages}` : `目前 ${wages}，薪資預算還剩 ${room}`,
     invalid: "請輸入整數金額。",
-    employed: "包括其他俱樂部的職員",
-    employedTitle: "他們沿用現有合約加入，原俱樂部不會獲得任何補償",
+    employed: "包括其他球會的職員",
+    employedTitle: "他們沿用現有合約加入，原球會不會獲得任何補償",
     places: (count: number) => `職位（${format(count)}）`,
     placesOf: (job: string) => `人數：${job}`,
     finding: "正在尋找最佳職員…",
@@ -5813,11 +5813,11 @@ export const zhTW: Strings = {
     another: "換一個",
     anotherTitle: (name: string) => `推薦 ${name} 以外的人選`,
     staying: (count: number) => `${format(count)} 人留任`,
-    noClub: "無俱樂部",
+    noClub: "無球會",
     summary: (joins: number, leaves: number, wages: string) =>
       `加入 ${format(joins)} 人，離開 ${format(leaves)} 人 · ${wages}`,
     noChanges: "這已是該薪資上限內的最佳職員。",
-    hint: "被替換的人會立即解約。無俱樂部的人簽約至下賽季結束。",
+    hint: "被替換的人會立即解約。無球會的人簽約至下賽季結束。",
     apply: "進行變更",
     applying: "正在變更…",
     done: (count: number) => `已對職員進行 ${format(count)} 項變更`,
