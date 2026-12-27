@@ -247,6 +247,9 @@ function PeopleDialog({ entity, uid, name, person, onClose }: PeopleGroupProps &
   const bonds = (kind: Bond["kind"]) =>
     byLiking(person.bonds.filter((bond) => bond.kind === kind && !(kind === "person" && managers.has(bond.uid))));
   const spoken = new Set(person.languages.map((language) => language.id));
+  // Why he likes a human manager stays what it was; one he did not like before he likes as his manager.
+  const reasonFor = (manager: number) =>
+    person.bonds.find((bond) => bond.kind === "person" && bond.uid === manager)?.reason || AS_MANAGER;
 
   const add = (to: BondEnd, strength: number, reason: number) =>
     void write(async () => {
@@ -369,7 +372,7 @@ function PeopleDialog({ entity, uid, name, person, onClose }: PeopleGroupProps &
                       name={(typed) => `${manager.name} · ${feelingWord(typed)}`}
                       onSave={(strength) =>
                         void write(() =>
-                          setBond(entity, uid, { staff: manager.uid }, strength, strength > 0 ? AS_MANAGER : 0),
+                          setBond(entity, uid, { staff: manager.uid }, strength, strength > 0 ? reasonFor(manager.uid) : 0),
                         )
                       }
                     />

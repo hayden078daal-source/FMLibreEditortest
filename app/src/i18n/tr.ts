@@ -232,6 +232,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => `Artık böyle bir ilişkisi yok; ${reload}.`,
   "language.unknown": () => "Oyunda böyle bir dil yok.",
   "language.native": () => "Bu onun ana dili: düzeyi değiştirilemez.",
+  "person.layout": () => "Editör, oyunun bu sürümünde kişinin bu bölümünü okuyamıyor.",
   "promise.gone": () => `Bu söz artık oyunda yok; ${reload}.`,
   "promise.held": () => "Oyun bu sözü editörün bilmediği bir yerde de tutuyor, bu yüzden ona dokunulmadı.",
   "promise.day": (p) => `Söz ${dayText(p.earliest)} ile ${dayText(p.latest)} arasında bitebilir.`,

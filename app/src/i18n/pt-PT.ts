@@ -203,6 +203,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => "Já não tem esta relação; recarregue os dados e tente de novo.",
   "language.unknown": () => "O jogo não tem esse idioma.",
   "language.native": () => "É o seu idioma nativo: o nível não pode ser alterado.",
+  "person.layout": () => "O editor não consegue ler esta parte de uma pessoa nesta versão do jogo.",
   "promise.gone": () => "O jogo já não tem esta promessa; recarregue os dados e tente de novo.",
   "promise.held": () =>
     "O jogo guarda esta promessa também num sítio que o editor não conhece, por isso não foi alterada.",

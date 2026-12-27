@@ -387,6 +387,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => `Non ha più questo rapporto; ${reload}.`,
   "language.unknown": () => "Il gioco non ha questa lingua.",
   "language.native": () => "È la sua madrelingua: il livello non si può cambiare.",
+  "person.layout": () => "L'editor non può leggere questa parte di una persona in questa versione del gioco.",
   "promise.gone": () => `Il gioco non ha più questa promessa; ${reload}.`,
   "promise.held": () =>
     "Il gioco conserva questa promessa anche in un posto che l'editor non conosce, quindi non è stata toccata.",

@@ -145,11 +145,17 @@ function personSides(
     case "promise.until":
       return { from: formatDate(dateFromNumber(old)), to: formatDate(dateFromNumber(now)) };
     case "promise.kept":
-      return { from: promises.open, to: promises.kept };
+      return { from: promiseState(old), to: promises.kept };
     default:
       // A promise taken away.
-      return { from: promises.open, to: profileText.none };
+      return { from: promiseState(old - 1), to: profileText.none };
   }
+}
+
+/** How far a promise was before a change, by the number the change has for it. */
+function promiseState(state: number): string {
+  const { open, kept, broken } = peopleText.promises;
+  return [open, kept, broken][state] ?? open;
 }
 
 /** What such a change is about: the club, the person or the language, or what the promise is about. */

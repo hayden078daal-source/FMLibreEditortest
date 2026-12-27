@@ -210,6 +210,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => `他已不再有这段关系；${reload}。`,
   "language.unknown": () => "游戏中没有这种语言。",
   "language.native": () => "这是他的母语，水平无法更改。",
+  "person.layout": () => "编辑器无法在此版本的游戏中读取该人物的这部分数据。",
   "promise.gone": () => `游戏中已没有这项承诺；${reload}。`,
   "promise.held": () => "游戏还在编辑器不了解的地方保存着这项承诺，因此没有改动。",
   "promise.day": (p) => `承诺的截止日须在 ${dayText(p.earliest)} 至 ${dayText(p.latest)} 之间。`,

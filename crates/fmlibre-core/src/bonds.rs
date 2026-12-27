@@ -28,8 +28,8 @@ pub const MOST_STRENGTH: i16 = 100;
 /// The relation of someone retired from international football, which has no target.
 const RETIRED: (u8, u8) = (0, 10);
 
-/// The byte after the strength: as the ties of the game's own database have it. Those the game makes in a career have 0
-/// there, and fade.
+/// The byte after the strength, as the ties of the game's own database have it. Those the game makes in a career have 0
+/// there, and fade. A tie the editor sets lasts.
 const LASTING: u8 = 0x4F;
 
 /// The classes of the short records the game keeps of people who have left football: their names as entries of the tables
@@ -103,6 +103,8 @@ pub struct BondSet {
     pub person: Target,
     pub before: Option<Bond>,
     pub after: Option<Bond>,
+    /// The entry he had for it, as the game had it.
+    was: Option<Vec<u8>>,
 }
 
 /// A change of whether a player still plays for his country.
@@ -140,16 +142,32 @@ impl Session {
         self.put_bond(person, held.kind, held.at, bond)
     }
 
-    /// Puts the tie `done` changed back as it was, whatever the game made of it since.
+    /// Puts the tie `done` changed back as it was, whatever the game made of it since. Refused where the club or person
+    /// it was to is there no more.
     pub fn undo_bond(&self, done: &BondSet) -> Result<(), MoveError> {
-        let Some(bond) = done.before.as_ref().or(done.after.as_ref()) else {
-            return Ok(());
-        };
-        let before = done.before.as_ref().map(|bond| (bond.strength, bond.reason));
-        match self.put_bond(&done.person, bond.kind, bond.at, before) {
+        match self.bond_back(done) {
+            Ok(change) => self.write_relations(&change).map(|_| ()),
             // It is as it was already.
-            Ok(_) | Err(MoveError::SameRelation) => Ok(()),
+            Err(MoveError::SameRelation) => Ok(()),
             Err(err) => Err(err),
+        }
+    }
+
+    /// The change of his list that puts the tie `done` changed back.
+    fn bond_back(&self, done: &BondSet) -> Result<ListChange, MoveError> {
+        let bond = done.before.as_ref().or(done.after.as_ref()).ok_or(MoveError::SameRelation)?;
+        if done.before.is_some() && !self.still_there(bond) {
+            return Err(MoveError::GoneBond);
+        }
+        self.bond_change(&done.person, bond.kind, bond.at, done.was.clone()).map(|(change, _)| change)
+    }
+
+    /// Whether the club or the person of `bond` is still where it was. Someone who left football since is, as a short
+    /// record without a UID.
+    fn still_there(&self, bond: &Bond) -> bool {
+        match bond.kind {
+            BondKind::Club => self.process.read_u32(bond.at + self.layout.club.uid).is_ok_and(|uid| uid == bond.uid),
+            BondKind::Person => self.person_at(bond.at).is_some_and(|(uid, _)| uid == bond.uid || uid == u32::MAX),
         }
     }
 
@@ -193,18 +211,19 @@ impl Session {
         at: u64,
         bond: Option<(i16, u8)>,
     ) -> Result<BondSet, MoveError> {
-        let (change, done) = self.bond_change(person, kind, at, bond)?;
+        let entry = bond.map(|(strength, reason)| self.bond_entry(kind, at, strength, reason)).transpose()?;
+        let (change, done) = self.bond_change(person, kind, at, entry)?;
         self.write_relations(&change)?;
         Ok(done)
     }
 
-    /// The change of his list that makes the tie of `person` to what is at `at` be `bond`, and what it comes to.
+    /// The change of his list that gives `person` the tie of `entry` to what is at `at`, or none, and what it comes to.
     fn bond_change(
         &self,
         person: &Target,
         kind: BondKind,
         at: u64,
-        bond: Option<(i16, u8)>,
+        entry: Option<Vec<u8>>,
     ) -> Result<(ListChange, BondSet), MoveError> {
         let r = &self.layout.relation;
         let list = self.relations_of(person)?.ok_or(MoveError::RelationsFull)?;
@@ -212,13 +231,13 @@ impl Session {
             let bond = self.bond_at(entry)?;
             (bond.kind == kind && bond.at == at).then_some((index, bond))
         });
-        let entry = bond.map(|(strength, reason)| self.bond_entry(kind, at, strength, reason)).transpose()?;
+        let after = entry.as_deref().and_then(|entry| self.bond_at(entry));
         let change = match (&held, &entry) {
             (None, None) => return Err(MoveError::SameRelation),
             (Some((index, _)), None) => self.entry_removed(&list, *index),
             (None, Some(entry)) => self.entry_added(&list, entry)?,
             (Some((index, was)), Some(entry)) => {
-                if Some((was.strength, was.reason)) == bond {
+                if after.as_ref().is_some_and(|new| (new.strength, new.reason) == (was.strength, was.reason)) {
                     return Err(MoveError::SameRelation);
                 }
                 let from = r.count as usize;
@@ -228,8 +247,8 @@ impl Session {
                 ListChange::of(patches)
             }
         };
-        let after = entry.as_deref().and_then(|entry| self.bond_at(entry));
-        Ok((change, BondSet { person: *person, before: held.map(|(_, bond)| bond), after }))
+        let was = held.as_ref().map(|(index, _)| list.entries[*index].clone());
+        Ok((change, BondSet { person: *person, before: held.map(|(_, bond)| bond), after, was }))
     }
 
     /// The bytes of an entry that ties someone to what is at `at`.
@@ -287,21 +306,26 @@ impl Session {
             let named = first.is_some() || last.is_some() || common.is_some() || full.is_some();
             Some((uid, named.then(|| display_name(common, first, last, full.as_ref(), uid))))
         };
-        // Someone who has left football: a short record in his place, which holds his names alone.
-        let class = class_of(&self.process, &self.plugin, block).unwrap_or_default();
-        if let Some(l) = &self.layout.person {
+        if let (Some(l), Some(class)) = (&self.layout.person, self.left_football(block)) {
             let at = |offset: u64| pointer(block + offset);
-            if class == mangled(LEFT_WITH_ENTRIES) {
-                let entry = |offset: u64| read_name_entry(&self.process, at(offset)?);
-                return names(None, entry(l.left_first_name), entry(l.left_last_name), None);
-            }
-            if class == mangled(LEFT_WITH_TEXTS) {
-                let text = |offset: u64| read_fm_string(&self.process, at(offset)?);
-                return names(None, text(l.left_first_name), text(l.left_last_name), None);
-            }
+            let name = |offset: u64| {
+                if class == LEFT_WITH_ENTRIES {
+                    read_name_entry(&self.process, at(offset)?)
+                } else {
+                    read_fm_string(&self.process, at(offset)?)
+                }
+            };
+            return names(None, name(l.left_first_name), name(l.left_last_name), None);
         }
         let full = pointer(at(p.full_name)).and_then(|text| read_fm_string(&self.process, text));
         names(entry(p.common_name), entry(p.first_name), entry(p.last_name), full)
+    }
+
+    /// The class of the short record at `block` of someone who has left football, which holds his names alone; None for
+    /// a person of whom the game keeps more.
+    pub(crate) fn left_football(&self, block: u64) -> Option<&'static str> {
+        let class = class_of(&self.process, &self.plugin, block)?;
+        [LEFT_WITH_ENTRIES, LEFT_WITH_TEXTS].into_iter().find(|&left| class == mangled(left))
     }
 
     /// Where the entry is that says that he has retired from international football.
@@ -345,7 +369,7 @@ impl Session {
     }
 
     /// The list of relations of `person`, or None for one without a record of them.
-    fn relations_of(&self, person: &Target) -> Result<Option<RelationList>, MoveError> {
+    pub(crate) fn relations_of(&self, person: &Target) -> Result<Option<RelationList>, MoveError> {
         let p = &self.layout.player;
         self.relation_list_at(self.person_block(person)? + p.relations - p.person_block)
     }
@@ -399,9 +423,19 @@ mod tests {
         }
 
         fn set(&self, kind: BondKind, at: u64, bond: Option<(i16, u8)>) -> Result<BondSet, MoveError> {
-            let (change, done) = self.session.bond_change(&self.player(0), kind, at, bond)?;
+            let entry = bond.map(|(strength, reason)| self.session.bond_entry(kind, at, strength, reason));
+            let (change, done) = self.session.bond_change(&self.player(0), kind, at, entry.transpose()?)?;
             self.session.write_patches(&change.patches)?;
             Ok(done)
+        }
+
+        fn undo(&self, done: &BondSet) -> Result<(), MoveError> {
+            self.session.write_patches(&self.session.bond_back(done)?.patches)
+        }
+
+        /// The bytes of the entry at `index` in his list.
+        fn entry(&self, index: u64) -> Vec<u8> {
+            self.session.process.read_bytes(self.memory.at(4) + 16 * index, 16).expect("an entry")
         }
 
         /// Strength and reason of every tie, in the order of the list.
@@ -424,12 +458,36 @@ mod tests {
         let done = world.set(BondKind::Club, world.memory.at(2), Some((-60, 0))).expect("a change");
         assert_eq!(done.before.map(|bond| (bond.strength, bond.reason)), Some((80, 1)));
         assert_eq!(world.bonds()[0], (BondKind::Club, 1736, -60, 0));
-        let entry = world.session.process.read_bytes(world.memory.at(4), 16).expect("the entry");
-        assert_eq!(entry[8..], [0, 0, 1, 4, 60, LASTING, 0, 0xFF]);
+        assert_eq!(world.entry(0)[8..], [0, 0, 1, 4, 60, LASTING, 0, 0xFF]);
 
         world.set(BondKind::Club, world.memory.at(2), None).expect("taken away");
         assert_eq!(world.bonds(), [(BondKind::Person, 29_179_241, 75, 10)]);
         assert!(matches!(world.set(BondKind::Club, world.memory.at(2), None), Err(MoveError::SameRelation)));
+    }
+
+    #[test]
+    fn a_tie_goes_back_as_the_game_had_it() {
+        let world = World::new();
+        // One the game made in the career: it fades.
+        world.set(BondKind::Person, world.other(), Some((40, 5))).expect("a tie");
+        let fades = world.memory.at(4) + world.session.layout.relation.value + 1;
+        world.session.put(fades, &[0]);
+        let game_s = world.entry(0);
+        let done = world.set(BondKind::Person, world.other(), Some((80, 6))).expect("a change");
+        assert_eq!(world.entry(0)[13], LASTING);
+        world.undo(&done).expect("put back");
+        assert_eq!(world.entry(0), game_s);
+        assert!(matches!(world.undo(&done), Err(MoveError::SameRelation)));
+
+        let done = world.set(BondKind::Person, world.other(), None).expect("taken away");
+        assert_eq!(world.bonds(), []);
+        world.undo(&done).expect("put back");
+        assert_eq!(world.entry(0), game_s);
+
+        // Someone else is where he was.
+        let done = world.set(BondKind::Person, world.other(), None).expect("taken away");
+        world.session.put(world.memory.at(1) + world.session.layout.player.uid, &1u32.to_le_bytes());
+        assert!(matches!(world.undo(&done), Err(MoveError::GoneBond)));
     }
 
     #[test]
@@ -458,8 +516,7 @@ mod tests {
         set(true).expect("retired");
         assert!(world.session.retired_from_internationals(&me).expect("read"));
         // As the game writes it, and no tie to anyone.
-        let entry = world.session.process.read_bytes(world.memory.at(4) + 16, 16).expect("the entry");
-        assert_eq!(entry, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 100, 0xFF, 0, 0xFF]);
+        assert_eq!(world.entry(1), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 100, 0xFF, 0, 0xFF]);
         assert_eq!(world.bonds().len(), 1);
         set(false).expect("plays again");
         assert!(!world.session.retired_from_internationals(&me).expect("read"));

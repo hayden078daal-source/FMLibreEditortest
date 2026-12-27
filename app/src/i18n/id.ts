@@ -222,6 +222,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => `Dia tidak lagi punya hubungan ini; ${reload}.`,
   "language.unknown": () => "Game tidak punya bahasa itu.",
   "language.native": () => "Ini bahasa ibunya: kemampuannya tidak bisa diubah.",
+  "person.layout": () => "Editor tidak dapat membaca bagian ini dari seseorang di versi game ini.",
   "promise.gone": () => `Janji ini tidak ada lagi di game; ${reload}.`,
   "promise.held": () => "Game juga menyimpan janji ini di tempat yang tidak dikenal editor, jadi janji ini dibiarkan.",
   "promise.day": (p) => `Janji bisa berakhir antara ${dayText(p.earliest)} dan ${dayText(p.latest)}.`,

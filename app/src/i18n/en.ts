@@ -203,6 +203,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => "He no longer has this relationship; reload the data and try again.",
   "language.unknown": () => "The game has no such language.",
   "language.native": () => "This is his native language: how well he speaks it cannot be changed.",
+  "person.layout": () => "The editor cannot read this part of a person on this build of the game.",
   "promise.gone": () => "The game no longer holds this promise; reload the data and try again.",
   "promise.held": () => "The game also holds this promise somewhere the editor does not know, so it was left alone.",
   "promise.day": (p) => `The promise can end between ${dayText(p.earliest)} and ${dayText(p.latest)}.`,

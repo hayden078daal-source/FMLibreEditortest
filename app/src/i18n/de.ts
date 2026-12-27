@@ -398,6 +398,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => `Diese Beziehung hat er nicht mehr; ${reload}.`,
   "language.unknown": () => "Diese Sprache gibt es im Spiel nicht.",
   "language.native": () => "Das ist seine Muttersprache: Wie gut er sie spricht, lässt sich nicht ändern.",
+  "person.layout": () => "Der Editor kann diesen Teil einer Person in dieser Version des Spiels nicht lesen.",
   "promise.gone": () => `Dieses Versprechen gibt es im Spiel nicht mehr; ${reload}.`,
   "promise.held": () =>
     "Das Spiel hält dieses Versprechen auch an einer Stelle fest, die der Editor nicht kennt, deshalb blieb es unverändert.",

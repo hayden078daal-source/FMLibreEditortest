@@ -223,6 +223,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => `この関係はもうありません。${reload}。`,
   "language.unknown": () => "ゲームにその言語はありません。",
   "language.native": () => "母国語のため、レベルは変更できません。",
+  "person.layout": () => "このバージョンのゲームでは、人物のこの部分を読み取れません。",
   "promise.gone": () => `この約束はもうゲームにありません。${reload}。`,
   "promise.held": () => "ゲームはこの約束をエディターの知らない場所でも保持しているため、変更しませんでした。",
   "promise.day": (p) => `約束の期限は${dayText(p.earliest)}から${dayText(p.latest)}の間で指定できます。`,

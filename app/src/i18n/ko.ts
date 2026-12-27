@@ -371,6 +371,7 @@ const errors: ErrorTexts = {
   "relation.gone": () => `이 관계는 더 이상 없습니다. ${reload}.`,
   "language.unknown": () => "게임에 없는 언어입니다.",
   "language.native": () => "모국어라서 구사 수준을 바꿀 수 없습니다.",
+  "person.layout": () => "이 게임 버전에서는 인물의 이 부분을 읽을 수 없습니다.",
   "promise.gone": () => `이 약속은 더 이상 게임에 없습니다. ${reload}.`,
   "promise.held": () => "게임이 에디터가 모르는 곳에도 이 약속을 보관하고 있어 그대로 두었습니다.",
   "promise.day": (p) => `약속은 ${dayText(p.earliest)}부터 ${dayText(p.latest)} 사이에 끝나야 합니다.`,
