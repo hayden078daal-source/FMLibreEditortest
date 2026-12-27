@@ -188,7 +188,8 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
     setFailure(null);
   };
 
-  const run = async (what: "save" | "undo", task: () => Promise<void>) => {
+  /** Does `task` and reads the lists again; `then` is done with them. */
+  const run = async (what: "save" | "undo", task: () => Promise<void>, then?: () => void) => {
     setBusy(what);
     setFailure(null);
     try {
@@ -197,6 +198,7 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
       const now = await squadLists(club);
       if (alive.current) {
         setRead(now);
+        then?.();
       }
     } catch (e) {
       if (alive.current) {
@@ -209,16 +211,19 @@ export function RegistrationDialog({ club, player, onClose }: RegistrationDialog
   };
   const save = () =>
     list !== undefined &&
-    void run("save", async () => {
-      const changes = [...ticked].map(([uid, registered]) => ({ uid, registered }));
-      const report = await registerPlayers(club, list.team, list.kind, changes);
-      const failed = new Set(report.failed.map(({ uid }) => uid));
-      const wrote = (registered: boolean) =>
-        changes.filter((change) => change.registered === registered && !failed.has(change.uid)).length;
-      setUndone(null);
-      setDone({ report, message: text.saved(wrote(true), wrote(false)) });
-      setTicked(list, NO_TICKS);
-    });
+    void run(
+      "save",
+      async () => {
+        const changes = [...ticked].map(([uid, registered]) => ({ uid, registered }));
+        const report = await registerPlayers(club, list.team, list.kind, changes);
+        const failed = new Set(report.failed.map(({ uid }) => uid));
+        const wrote = (registered: boolean) =>
+          changes.filter((change) => change.registered === registered && !failed.has(change.uid)).length;
+        setUndone(null);
+        setDone({ report, message: text.saved(wrote(true), wrote(false)) });
+      },
+      () => setTicked(list, NO_TICKS),
+    );
   const undo = () =>
     done !== null &&
     void run("undo", async () => {

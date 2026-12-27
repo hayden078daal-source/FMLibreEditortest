@@ -146,6 +146,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Nenhuma das alterações selecionadas é um valor que um modelo possa guardar.",
   "template.mixed": () => "Um modelo guarda valores de um só tipo. Selecione só alterações de jogadores, de funcionários ou de clubes.",
   "template.full": () => "Não há espaço para outro modelo. Exclua um antes.",
+  "template.files": (p) => `Não foi possível ler ou salvar os modelos: ${p.reason}`,
   "template.taken": (p) => `Já existe um modelo chamado ${p.name}.`,
   "template.notOne": () => "Isto não é um modelo do FMLibreEditor.",
   "template.unknownPart": (p) => `Esta versão não conhece “${p.part}” no modelo. Ele pode ser de uma versão mais nova.`,
@@ -158,6 +159,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Os limites precisam estar em ordem e entre ${p.min} e ${p.max}.`,
   "freezer.until": () => `Esse dia já passou.`,
+  "freezer.within": (p) => `Limites de congelamento seguram ${field(p.field)}: o valor fica como está.`,
   "freezer.held": (p) => `Limites de congelamento seguram ${field(p.field)}. Retire-os antes de desfazer isto.`,
   "team.noTactics": () =>
     "O editor não consegue ler o quanto este time conhece a tática: esta versão do jogo ainda não foi verificada para isso, ou o time não joga com uma tática que você escolhe.",
@@ -186,6 +188,7 @@ const errors: ErrorTexts = {
       ? `A transferência pode ser em ${dayText(p.earliest)} ou depois.`
       : `A transferência deve ser entre ${dayText(p.earliest)} e ${dayText(p.latest)}: depois de hoje e enquanto ele tem contrato com o clube que deixa.`,
   "arrange.underWay": () => "O jogador já tem uma transferência combinada, ou uma proposta ainda sem resposta. Uma combinada pode ser cancelada em “Transferências futuras”.",
+  "arrange.leftClub": () => "Ele já deixou o clube com o qual esta transferência foi acertada.",
   "arrange.dayOver": (p) => `O dia dela, ${dayText(p.day)}, já passou: combine a transferência de novo.`,
   "move.noValue": () => "O jogo não dá a ele um valor: escolha o mesmo preço para cada um.",
   "arrange.notPending": () => "Esta transferência não espera mais o dia dela: o jogo já a fez, ou ela foi cancelada.",

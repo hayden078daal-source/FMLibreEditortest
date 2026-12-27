@@ -284,6 +284,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "Nessuna delle modifiche selezionate è un valore che un modello può contenere.",
   "template.mixed": () => "Un modello contiene valori di un solo tipo. Seleziona solo modifiche di giocatori, di staff o di club.",
   "template.full": () => "Non c'è posto per un altro modello. Eliminane prima uno.",
+  "template.files": (p) => `Impossibile leggere o salvare i modelli: ${p.reason}`,
   "template.taken": (p) => `Esiste già un modello chiamato ${p.name}.`,
   "template.notOne": () => "Questo non è un modello di FMLibreEditor.",
   "template.unknownPart": (p) => `Questa versione non conosce “${p.part}” nel modello. Potrebbe venire da una versione più recente.`,
@@ -296,6 +297,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `I limiti devono essere in ordine e tra ${p.min} e ${p.max}.`,
   "freezer.until": () => `Quel giorno è già passato.`,
+  "freezer.within": (p) => `Dei limiti di blocco tengono ${field(p.field)}: il valore resta com'è.`,
   "freezer.held": (p) => `Dei limiti di blocco tengono ${field(p.field)}. Toglili prima di annullare questa modifica.`,
   "team.noTactics": () =>
     "L'editor non riesce a leggere quanto questa squadra conosce la sua tattica: questa versione del gioco non è stata verificata, oppure la squadra non gioca una tattica scelta da te.",
@@ -369,6 +371,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Il trasferimento può essere al più presto il ${dayText(p.earliest)}.`
       : `Il trasferimento deve essere tra il ${dayText(p.earliest)} e il ${dayText(p.latest)}: dopo oggi e finché è sotto contratto con la società che lascia.`,
+  "arrange.leftClub": () => "Ha lasciato il club con cui era stato concordato questo trasferimento.",
   "arrange.dayOver": (p) => `Il suo giorno, ${dayText(p.day)}, è passato: concorda di nuovo lo spostamento.`,
   "move.noValue": () => "Il gioco non gli dà un valore: scegli invece la stessa cifra per ciascuno.",
   "arrange.notPending": () =>

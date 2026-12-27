@@ -48,24 +48,31 @@ enum Entry {
     Unread(serde_json::Value),
 }
 
+/// Why the templates' file could not be read or written.
+fn no_file(reason: impl std::fmt::Display) -> Failure {
+    Failure::new("template.files", format!("The templates could not be read or saved: {reason}")).with("reason", reason)
+}
+
 impl Templates {
     /// What the file at `path` holds, or the one before it while it is not there: nothing when neither is. One that is
-    /// no list of templates (cut short, or changed by hand) is put aside under another name first, as the next save
-    /// would write over it. Refused where a file that is there cannot be read.
+    /// no list of templates (cut short, or changed by hand) is put aside under another name for an empty one, as the
+    /// next save would write over it. Refused where a file that is there cannot be read.
     fn read(path: Option<&Path>) -> Result<Self, Failure> {
         let Some(path) = path else { return Ok(Self::default()) };
         let held = |path: &Path| match std::fs::read(path) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(err) => Err(Failure::new("template.files", err.to_string())),
+            Err(err) => Err(no_file(err)),
         };
         if let Some(bytes) = held(path)? {
             if let Ok(read) = serde_json::from_slice(&bytes) {
                 return Ok(read);
             }
             let aside = path.with_extension("unreadable.json");
-            std::fs::rename(path, aside).map_err(|err| Failure::new("template.files", err.to_string()))?;
-            return Ok(Self::default());
+            std::fs::rename(path, aside).map_err(no_file)?;
+            let none = Self::default();
+            none.write(Some(path))?;
+            return Ok(none);
         }
         let earlier = held(&path.with_file_name(EARLIER_FILE))?;
         Ok(earlier.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default())
@@ -73,15 +80,14 @@ impl Templates {
 
     /// Writes it whole to `path`, through a file beside it.
     fn write(&self, path: Option<&Path>) -> Result<(), Failure> {
-        let path = path.ok_or_else(|| Failure::new("template.files", "The app has no data folder."))?;
-        let failed = |err: std::io::Error| Failure::new("template.files", err.to_string());
+        let path = path.ok_or_else(|| no_file("The app has no data folder."))?;
         if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(failed)?;
+            std::fs::create_dir_all(folder).map_err(no_file)?;
         }
         let part = path.with_extension("json.part");
-        let bytes = serde_json::to_vec_pretty(self).map_err(|err| Failure::new("template.files", err.to_string()))?;
-        std::fs::write(&part, bytes).map_err(failed)?;
-        std::fs::rename(&part, path).map_err(failed)
+        let bytes = serde_json::to_vec_pretty(self).map_err(no_file)?;
+        std::fs::write(&part, bytes).map_err(no_file)?;
+        std::fs::rename(&part, path).map_err(no_file)
     }
 
     /// Those this version reads.
@@ -329,9 +335,11 @@ impl Connection {
 
     /// Works out `template` for `uid`, from the values the game holds now, and keeps the plan for `apply_template`.
     fn preview_template(&mut self, template: &Template, uid: u32) -> Result<TemplatePreview, Failure> {
+        template.check(&self.session.fields(template.entity))?;
         let subject = self.subject(template.entity, uid)?;
         let ready = self.session.ready_template(template)?;
-        let plan = self.session.plan_template(&ready, subject)?;
+        let mut plan = self.session.plan_template(&ready, subject)?;
+        self.plan_within_limits(plan.entity, &mut plan.planned)?;
         let id = self.fresh_id();
         let preview = TemplatePreview {
             id,
@@ -584,7 +592,8 @@ pub(crate) fn plan_mass_edit(
         return Err(Failure::new("mass.tooMany", message).with("count", count).with("limit", MASS_LIMIT));
     }
     let plan = session.plan_template_for(&ready, selected.into_iter())?;
-    let MassPlan { matching, planned, skipped, unchanged, heals, keeps_playing, left } = plan;
+    let MassPlan { matching, mut planned, skipped, unchanged, heals, keeps_playing, left } = plan;
+    let unchanged = unchanged + connection.plan_within_limits(entity, &mut planned)?;
     let id = connection.fresh_id();
     let preview = MassPreview {
         id,
@@ -720,6 +729,11 @@ mod tests {
         // The new file holds none now, and the one before is as it was.
         assert!(Templates::read(Some(&path)).expect("read").templates.is_empty());
         assert_eq!(std::fs::read_to_string(folder.join(EARLIER_FILE)).expect("read"), earlier);
+        // Nor does it come back for a new one that cannot be read, whose place an empty one takes.
+        std::fs::write(&path, "{").expect("written");
+        for _ in 0..2 {
+            assert!(Templates::read(Some(&path)).expect("read").templates.is_empty());
+        }
         let _ = std::fs::remove_dir_all(folder);
     }
 

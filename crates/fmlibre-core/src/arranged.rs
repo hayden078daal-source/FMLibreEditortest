@@ -42,6 +42,8 @@
 //! game's C runtime (see `heap.rs`): the game gives some of them back to the runtime's `free()`. Until the day, an undo
 //! takes it all back and gives those blocks back; once the game has made the move, nothing is left to undo.
 
+use std::time::{Duration, Instant};
+
 use fmlibre_mem::is_user_pointer;
 
 use crate::clubs::ClubSummary;
@@ -59,6 +61,19 @@ use crate::transfer::{
 
 /// The most offers the editor takes the manager's list to hold.
 const MOST_OFFERS: u64 = 200_000;
+
+/// How long after a search for the transfer manager that did not find it the next one is made: until then, what needs
+/// it is refused at once rather than after another pass over the game's memory.
+const LOOK_AGAIN: Duration = Duration::from_secs(60);
+
+/// What the search for the game's transfer manager came to (see `Session::transfer_manager`).
+#[derive(Debug, Default)]
+pub(crate) struct TransferManager {
+    /// The manager and its vtable.
+    found: Option<(u64, u64)>,
+    /// When it was last looked for and not found.
+    missed: Option<Instant>,
+}
 
 /// The flags of the agreed transfers the game makes most, and the states of an offer: still to be answered by the club
 /// (0) or by the player (8), called off (16), agreed (19), made (20).
@@ -118,7 +133,7 @@ const SHORTEST_SEASON_LOAN: i64 = 30;
 
 /// The fewest days the contract he signs once a loan with a mandatory fee ends runs: about a season. His own may run out
 /// a day after the loan, as most of the game's end on 30 June, and the loan on day 181, 29 June in a leap year.
-const BOUGHT_FOR: i64 = 300;
+pub(crate) const BOUGHT_FOR: i64 = 300;
 
 /// A date the game has not set: day 1 of 1900.
 pub(crate) const UNSET_DATE: [u8; 4] = [0x01, 0x00, 0x6C, 0x07];
@@ -1027,22 +1042,34 @@ impl Session {
         Ok(links.0)
     }
 
+    /// Looks for the transfer manager where it is not known yet, which takes a second or more: for a caller that others
+    /// wait for to do beforehand (see `transfer_manager`).
+    pub fn find_transfer_manager(&self) {
+        if let Some(t) = &self.layout.transfers {
+            let _ = self.transfer_manager(t);
+        }
+    }
+
     /// The transfer manager: the one object of its class. Found once, in a pass over the game's memory, and kept while
-    /// it is still there: the game makes another when it loads a save.
+    /// it is still there: the game makes another when it loads a save. One not found is not looked for again at once.
     pub(crate) fn transfer_manager(&self, t: &TransfersLayout) -> Result<u64, MoveError> {
         let mut kept = self.transfer_manager.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((manager, vtable)) = *kept
+        if let Some((manager, vtable)) = kept.found
             && self.process.read_u64(manager).ok() == Some(vtable)
         {
             return Ok(manager);
         }
+        if kept.missed.is_some_and(|at| at.elapsed() < LOOK_AGAIN) {
+            return Err(MoveError::NoTransfers);
+        }
+        *kept = TransferManager { found: None, missed: Some(Instant::now()) };
         let vtables = rtti::vtables(&self.process, &self.plugin, &t.manager_class);
         let objects = rtti::objects(&self.process, &self.plugin, &vtables)?;
         let managers: Vec<(u64, u64)> =
             objects.into_iter().flat_map(|(vtable, at)| at.into_iter().map(move |manager| (manager, vtable))).collect();
         match managers[..] {
             [found] => {
-                *kept = Some(found);
+                *kept = TransferManager { found: Some(found), missed: None };
                 Ok(found.0)
             }
             _ => Err(MoveError::NoTransfers),
@@ -1121,12 +1148,14 @@ impl Session {
             [buffer, buffer + len * size, buffer + room * size].iter().flat_map(|w| w.to_le_bytes()).collect();
         self.process.write_bytes(made, &words)?;
         patches.push(at, 0u64.to_le_bytes(), made.to_le_bytes());
+        // An undo gives both blocks back: only while nothing of another deal is in them.
+        patches.0.extend([Patch::kept(buffer, elements.as_flattened()), Patch::kept(made, &words)]);
         Ok(())
     }
 
     /// Adds `elements` (one or more, of 4 or 8 bytes each) at the end of the list `(begin, end, capacity)` at `header`: in
     /// the room it has, or in a block of the game's heap half as large again, which the list then points at. The old
-    /// block stays as it was, for the undo.
+    /// block stays as it was, for an undo while the new one holds the same.
     pub(crate) fn add_to_list<const N: usize>(
         &self,
         header: u64,
@@ -1167,6 +1196,7 @@ impl Session {
             .flat_map(|w| w.to_le_bytes())
             .collect();
         patches.push(header, words, after);
+        patches.0.push(Patch::kept(buffer, &bytes));
         Ok(())
     }
 
