@@ -1,8 +1,8 @@
-// What a club keeps in lists of its own (Windows), where the build's layout places them: its debts, its affiliated
-// clubs, what its board and supporters ask of it, its kits, and beside them its sponsorship deals. Each is read as the
-// probe reads it, and the club's profile lists it. With --writes, something is added to each, changed and taken away
-// through the commands, and some of it in the profile's dialogs; the probe reads each back, and after the undo it prints
-// what it printed before, address by address.
+// What a club keeps in lists of its own, where the build's layout places them: its debts, its affiliated clubs, what
+// its board and supporters ask of it, its kits, and beside them its sponsorship deals. Each is read as the probe reads
+// it, and the club's profile lists it. With --writes, something is added to each, changed and taken away through the
+// commands, and some of it in the profile's dialogs; the probe reads each back, and after the undo it prints what it
+// printed before, address by address.
 import { sleep, VIS } from "../lib/app.mjs";
 import { topClubs } from "../lib/witness.mjs";
 

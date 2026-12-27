@@ -140,6 +140,24 @@ The Club Profile page draws changed kits at once and the club's pages take its n
 the game has goes on wearing those. A save keeps the upper five bits of each channel of a kit's colour, `#FFFFFF` coming
 back as `#F8F8F8`, so that is what the editor writes; the club's own two are kept whole.
 
+## On the Mac
+
+Read with the probe on Steam build 27314995 for Apple silicon, on a save of 19 July 2027. The lists, the records in
+them, the prices, the supporters and next season's money stand where Windows has them, but for two:
+
+| Where | Windows | Mac |
+| --- | --- | --- |
+| The day an objective was made on, in its record | `+0x30` | `+0x2E`, right after how much it matters |
+| The list of every affiliation, from the pointer to the table of clubs | `+0x840` | `+0x8F8` (`+0x580F8C0` in the Apple silicon half) |
+
+Over the save's 23,606 clubs the probe read 11,316 affiliated clubs of 6,106, 303 debts of 192, 3,401 objectives of 248,
+158,394 parts of kits of 21,062 and 14,665 deals of 4,285, and no club's lists failed to read. The list of every
+affiliation held 8,637, the same as the clubs' own lists between them.
+
+`tools/smoke`'s `clublists` with `--writes`, run through a local test hook, added, changed and took away a debt, a deal,
+an affiliate, an objective and a kit's colours, read back by the probe and undone each time. What the game's pages make
+of them was not looked at on the Mac.
+
 ## Not done
 
 - A new owner, or a club put up for sale.
