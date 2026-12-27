@@ -61,10 +61,14 @@ Empoli's income this month on Game Pass, 3,102,423 pounds in memory, is the 3,61
 save's rate (1.1641), row by row: TV revenue 504,175 (586,911 euros), merchandising 16,109 (18,753), interest 5,076
 (5,909), players sold 736 (857, which the page leaves out of its turnover).
 
-The places no row is known for yet hold amounts at some clubs: `+0x04` among the expenditure (Arsenal, Bradford), `+0xAC`
-and `+0xC0` among the income (Arsenal). The game's unnamed rows are League Fines, Dividends, Loan Repayments and Interest
-and Affiliate Club under expenditure, Investments, Fund Raising and Affiliate Club under income; the editor shows what is
-at those places as one "other items" row, so each side still adds up to the page's total.
+`+0x04` among the expenditure is Loan Repayments and Interest: on 1 August 2027 the game booked 2,036,162 there for West
+Ham, the monthly payments of its three debts (`fm27-club-debts.md`), and it had 1,697,278 for the month before, when it
+had to pay the three as they were then.
+
+The places no row is known for yet hold amounts at some clubs: `+0xAC` and `+0xC0` among the income (Arsenal). The game's
+unnamed rows are League Fines, Dividends and Affiliate Club under expenditure, Investments, Fund Raising and Affiliate
+Club under income; the editor shows what is at those places as one "other items" row, so each side still adds up to the
+page's total.
 
 ## On the Mac
 

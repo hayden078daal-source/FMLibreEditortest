@@ -126,7 +126,7 @@ const NEW_LIST_ROOM: u64 = 4;
 /// one, or, when the pool has none free, a block of the game's heap taken as the transfer is written, which the pool
 /// takes as its own once the game lets go of it.
 #[derive(Debug, Clone)]
-enum Placement {
+pub(crate) enum Placement {
     Slot { slot: u64, was: Vec<u8>, pool: Patch },
     Heap,
 }
@@ -1040,7 +1040,12 @@ impl Session {
     /// Where an object of `size` bytes of the class `model` is one of goes (see [`Placement`]). The model may be in no
     /// pool: one the editor put in a block of the heap when its pool was full, as the offer of a transfer it arranged
     /// before, which can be the best model, or the contract a player has once the game has made such a move.
-    fn placement(&self, model: u64, size: u64, pools: &crate::profile::PoolLayout) -> Result<Placement, MoveError> {
+    pub(crate) fn placement(
+        &self,
+        model: u64,
+        size: u64,
+        pools: &crate::profile::PoolLayout,
+    ) -> Result<Placement, MoveError> {
         let pool = match self.pool_holding(model, size) {
             Err(MoveError::NoPool) => self.pool_of_class(model, size)?,
             found => found?,
@@ -1054,7 +1059,7 @@ impl Session {
 
     /// The writes that place `bytes` where `placement` says, and where that is: a block of the game's heap is taken
     /// now.
-    fn place(
+    pub(crate) fn place(
         &self,
         placement: &Placement,
         bytes: &[u8],

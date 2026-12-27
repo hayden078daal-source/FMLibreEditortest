@@ -49,6 +49,7 @@ const WAGE_FIELDS: ReadonlySet<string> = new Set([
   "contract.wage",
   "finance.wage_budget",
   "finance.total_wage_budget",
+  "finance.next_wage_budget",
 ]);
 
 /** Whether `key` names a field the game stores as pounds per week. */

@@ -10,7 +10,7 @@ import {
   type MouseEventHandler,
   type ReactNode,
 } from "react";
-import { valueText, type Pending } from "./editDraft";
+import { isPercentage, valueText, type Pending } from "./editDraft";
 import { isoFromNumber, isStoredFiner } from "./editing";
 import { currencySymbol } from "./format";
 import { selectOnClick, startOnClick } from "./inputFocus";
@@ -98,7 +98,12 @@ export function EditInput({ field, inFact = false }: { field: string; inFact?: b
   // empty, which here would stand for "none".
   const clearable = spec.blank !== null;
   // As wide as the longest value it takes, a minus sign included; an input that may be empty has room for its hint.
-  const digits = Math.max(String(range.min).length, String(range.max).length, clearable ? editText.none.length : 0);
+  const price = spec.kind === "pence";
+  const digits = Math.max(
+    String(range.min).length,
+    String(range.max).length + (price ? ".00".length : 0),
+    clearable ? editText.none.length : 0,
+  );
   const control = (
     <input
       type={date ? "date" : clearable ? "text" : "number"}
@@ -108,7 +113,7 @@ export function EditInput({ field, inFact = false }: { field: string; inFact?: b
       style={date ? undefined : ({ "--digits": digits } as CSSProperties)}
       min={date ? isoFromNumber(range.min) : range.min}
       max={date ? isoFromNumber(range.max) : range.max}
-      step={date ? undefined : 1}
+      step={date ? undefined : price ? 0.01 : 1}
       placeholder={clearable ? editText.none : undefined}
       value={text}
       readOnly={session.busy}
@@ -121,7 +126,7 @@ export function EditInput({ field, inFact = false }: { field: string; inFact?: b
       onWheel={(e) => e.currentTarget.blur()}
     />
   );
-  if (spec.kind === "i32") {
+  if (spec.kind === "i32" || price) {
     return (
       <span className="edit-money">
         <span className="edit-unit" aria-hidden="true">
@@ -131,7 +136,7 @@ export function EditInput({ field, inFact = false }: { field: string; inFact?: b
       </span>
     );
   }
-  if (spec.scale === "percent") {
+  if (isPercentage(spec)) {
     return (
       <span className="edit-percent">
         {control}

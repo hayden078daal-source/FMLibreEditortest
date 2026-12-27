@@ -1,10 +1,10 @@
-// A club's league prize money (#123), in the Overview of its profile, under its finances: what the league its first
+// A club's league prize money (#123), in the Finances tab of its profile: what the league its first
 // team plays in pays this season, by final position and per match, as the app reads it in one pass over the game's
 // memory, against the probe's `prizes`, which reads it on its own; the group in the club's profile with the league's
 // name, every place and the amounts per match, its Change amounts button turning them into inputs (Cancel, nothing is
 // saved: the change itself is in the `edit` test), and Read again; a club whose league pays nothing saying so. Writes
 // nothing. On a build whose profile does not turn the prize money on, the group's note saying why.
-import { SHOWN, VIS } from "../lib/app.mjs";
+import { VIS } from "../lib/app.mjs";
 import { humanClubs, topClubs } from "../lib/witness.mjs";
 
 export const name = "prizes";
@@ -57,13 +57,12 @@ export async function leagueWitnesses(app, count = 120) {
 }
 
 /**
- * Opens `club`'s profile on its Overview, where a club's profile may open on the tab another test left it on, and
+ * Opens `club`'s profile on its Finances tab, where a club's profile may open on the tab another test left it on, and
  * waits for its league prize money group to be read.
  */
 export async function openGroup(app, club) {
   await app.openClub(club.name, club.uid);
-  const tab = `[...document.querySelectorAll(".profile-tabs [role=tab]")].filter(${SHOWN}).find((t) => t.textContent.trim() === "Overview")`;
-  await app.click(tab, "the Overview tab");
+  await app.profileTab("Finances");
   await app.waitFor(`${GROUP} && ${GROUP}.getAttribute("aria-busy") === "false"`, `${club.name}'s league prize money`, 120000);
 }
 

@@ -149,6 +149,7 @@ const CHOICE_NAMES = new Map<string, (code: number) => string>([
   ["state_of_development", (code) => strings.national.settings.stateOfDevelopment[code] ?? formatNumber(code)],
   ["coaching_licence", licenceName],
   ["coaching_focus", (code) => strings.staffStyle.focusNames[code] ?? formatNumber(code)],
+  ["finance.backing", (code) => strings.clubProfile.backingNames[code] ?? formatNumber(code)],
   ["nation", (address) => NATION_NAMES.get(address) ?? editText.unknownNation],
   ["city_of_birth", (address) => CITY_NAMES.get(address) ?? editText.unknownCity],
 ]);
@@ -213,6 +214,9 @@ export const clubListText = strings.clubList;
 export const leaguePrizesText = strings.leaguePrizes;
 /** A club's sponsorship deals, in its finances: each deal by its kind, what it pays and its term. */
 export const sponsorshipsText = strings.sponsorships;
+
+/** What a club keeps in lists of its own: its deals, debts, affiliated clubs, objectives and kits (see `RecordDialog`). */
+export const clubRecordText = strings.clubRecords;
 /** The Clubs tab's national teams: the list, the profile of a national team and why there may be none. */
 export const nationalText = strings.national;
 /** The Competitions tab: the competitions the game plays, and the squad rules of the one picked, season by season. */
@@ -404,6 +408,10 @@ export function fieldLabel(entity: EditEntity, key: string): string {
       return staffStyleText.tendencyField(staffStyleText.tendencyNames[Number(name)] ?? name);
     case "promise":
       return peopleText.promises.field;
+    case "supporters":
+      return clubProfileText.supporterField(clubProfileText.supporters, labelIn(SUPPORTER_TRAIT_LABELS, name) ?? name);
+    case "supporter_mix":
+      return clubProfileText.supporterField(clubProfileText.supporterMix, labelIn(SUPPORTER_MIX_LABELS, name) ?? name);
     case "position": {
       const position = labelIn(POSITION_LABELS, name);
       return position === undefined ? key : editText.positionRating(position);

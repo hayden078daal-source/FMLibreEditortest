@@ -60,6 +60,11 @@ pub enum Kind {
     I32,
     /// A count, such as a stadium's capacity.
     U32,
+    /// An `f32` of pounds, such as a ticket's price. Values are its pence: 4,150 for £41.50.
+    Pence,
+    /// An `f32` share of a usual amount, 1 for all of it. Values are its ten-thousandths, as [`Scale::Percent`] takes
+    /// them: 7,900 for 0.79.
+    Share,
     /// A `u16` day of the year (flags above bit 8) and a `u16` year. Values are numbers
     /// like 20290630; 0 is a date the game has not set.
     Date,
@@ -75,7 +80,7 @@ impl Kind {
         match self {
             Kind::U8 | Kind::I8 | Kind::Flag => 1,
             Kind::U16 | Kind::I16 => 2,
-            Kind::I32 | Kind::U32 | Kind::Date => 4,
+            Kind::I32 | Kind::U32 | Kind::Pence | Kind::Share | Kind::Date => 4,
             Kind::Pointer => 8,
         }
     }
@@ -83,6 +88,11 @@ impl Kind {
     /// The value in `bytes`; a flag's whole byte, as only its field knows which bit is meant.
     pub(crate) fn decode(self, bytes: &[u8]) -> i64 {
         let u16_at = |i: usize| u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+        // What is no number, or none the field can hold, comes out as one no field takes for its own.
+        let parts = |of_one: f64| {
+            let value = f64::from(f32::from_le_bytes(bytes[..4].try_into().expect("4 bytes")));
+            if value.is_finite() { (value * of_one).round() as i64 } else { i64::MIN }
+        };
         match self {
             Kind::U8 | Kind::Flag => i64::from(bytes[0]),
             Kind::I8 => i64::from(bytes[0] as i8),
@@ -90,6 +100,8 @@ impl Kind {
             Kind::I16 => i64::from(u16_at(0) as i16),
             Kind::I32 => i64::from(i32::from_le_bytes(bytes[..4].try_into().expect("4 bytes"))),
             Kind::U32 => i64::from(u32::from_le_bytes(bytes[..4].try_into().expect("4 bytes"))),
+            Kind::Pence => parts(100.0),
+            Kind::Share => parts(10_000.0),
             Kind::Date => FmDate::from_raw(u16_at(0), u16_at(2)).map_or(0, FmDate::to_number),
             Kind::Pointer => i64::from_le_bytes(bytes[..8].try_into().expect("8 bytes")),
         }
@@ -106,6 +118,8 @@ impl Kind {
             Kind::I16 => i16::try_from(value).expect(FITS).to_le_bytes().to_vec(),
             Kind::I32 => i32::try_from(value).expect(FITS).to_le_bytes().to_vec(),
             Kind::U32 => u32::try_from(value).expect(FITS).to_le_bytes().to_vec(),
+            Kind::Pence => ((value as f64 / 100.0) as f32).to_le_bytes().to_vec(),
+            Kind::Share => ((value as f64 / 10_000.0) as f32).to_le_bytes().to_vec(),
             Kind::Date => {
                 let date = FmDate::from_number(value).expect(FITS);
                 let flags = u16::from_le_bytes([old[0], old[1]]) & !0x1FF;
@@ -140,13 +154,15 @@ pub enum Scale {
     Attribute,
     /// Stored 0–10000, shown as a percentage 0–100.
     Percent,
+    /// As stored, and a percentage.
+    WholePercent,
 }
 
 impl Scale {
     /// The value the game shows for `stored`.
     pub fn shown(self, stored: i64) -> i64 {
         match self {
-            Scale::Plain => stored,
+            Scale::Plain | Scale::WholePercent => stored,
             Scale::Attribute => ((stored + 2) / 5).clamp(1, 20),
             Scale::Percent => (stored + 50) / 100,
         }
@@ -155,7 +171,7 @@ impl Scale {
     /// A stored value the game shows as `shown`: the middle of the values it rounds to it.
     pub fn stored(self, shown: i64) -> i64 {
         match self {
-            Scale::Plain => shown,
+            Scale::Plain | Scale::WholePercent => shown,
             Scale::Attribute => shown * 5,
             Scale::Percent => shown * 100,
         }
@@ -277,6 +293,11 @@ impl Field {
 
     fn percent(mut self) -> Self {
         self.scale = Scale::Percent;
+        self
+    }
+
+    fn whole_percent(mut self) -> Self {
+        self.scale = Scale::WholePercent;
         self
     }
 
@@ -744,6 +765,15 @@ fn club_fields(layout: &Layout) -> Vec<Field> {
     let money = |key: &str, offset: u64, range: RangeInclusive<i64>| {
         field(key, offset, Kind::I32, range, Place::ClubFinance).plausible(i64::from(i32::MIN)..=i64::from(i32::MAX))
     };
+    // Shown as they are stored, 1 to 20; the mix is six shares of a hundred, one club at a time.
+    let traits = crate::SUPPORTER_TRAITS
+        .iter()
+        .enumerate()
+        .map(|(place, key)| facility(&format!("supporters.{key}"), i.supporter_traits + place as u64, Place::ClubInfo));
+    let mix = crate::SUPPORTER_MIX.iter().enumerate().map(|(place, key)| {
+        let offset = i.supporter_mix + place as u64;
+        field(&format!("supporter_mix.{key}"), offset, Kind::U8, 0..=100, Place::ClubInfo).whole_percent().single()
+    });
     let mut fields = vec![
         field("reputation", layout.team.reputation, Kind::U16, 0..=10_000, Place::SeniorTeam),
         facility("facilities.training", i.training, Place::ClubInfo),
@@ -755,7 +785,39 @@ fn club_fields(layout: &Layout) -> Vec<Field> {
         money("finance.transfer_budget", f.transfer_budget, 0..=2_000_000_000),
         money("finance.wage_budget", f.wage_budget, 0..=100_000_000),
         money("finance.total_wage_budget", f.total_wage_budget, 0..=100_000_000),
+        field("season_tickets", i.season_tickets, Kind::U32, 0..=250_000, Place::ClubInfo).single(),
+        // The game has no count of them for most clubs outside the biggest leagues.
+        field("social_media", i.social_media, Kind::U32, 0..=2_000_000_000, Place::ClubInfo)
+            .plausible(0..=i64::from(u32::MAX))
+            .blank(i64::from(u32::MAX))
+            .single(),
+        // As a record that looks real has it (see `crate::clubs::finances_look_real`).
+        field("finance.ticket_price", f.ticket_price, Kind::Pence, 100..=100_000, Place::ClubFinance).single(),
     ];
+    fields.extend(traits);
+    fields.extend(mix);
+    if let Some(p) = &f.plans {
+        fields.extend([
+            money("finance.next_transfer_budget", p.next_transfer_budget, 0..=2_000_000_000).single(),
+            // -1 until the board has set it, near the season's end.
+            money("finance.next_wage_budget", p.next_wage_budget, 0..=100_000_000).blank(-1).single(),
+            field("finance.transfer_revenue", p.transfer_revenue, Kind::U32, 0..=100, Place::ClubFinance)
+                .whole_percent()
+                .single(),
+            // What the game itself takes; outside it, it goes back to 1.
+            field(
+                "finance.season_ticket_price",
+                p.season_ticket_price,
+                Kind::Share,
+                2_900..=30_000,
+                Place::ClubFinance,
+            )
+            .plausible(0..=100_000)
+            .percent()
+            .single(),
+            field("finance.backing", p.backing, Kind::U8, 0..=4, Place::ClubFinance).choices(&[0, 1, 2, 3, 4]).single(),
+        ]);
+    }
     // Capacities, as stored. The biggest stadium of the test save held 115,109.
     if let Some(s) = &layout.stadium {
         let seats = |key: &str, offset: u64| {
@@ -2123,10 +2185,26 @@ mod tests {
             assert_eq!(field.encode(0, &[0x83]), [0x81]);
         }
         let clubs = fields(&layout, Entity::Club);
-        // Reputation, the 5 facilities and the 4 amounts of money; the 4 capacities of the stadium where the layout
-        // knows it (Windows so far), and the attendance, least and most attendance where it places their record.
+        // Reputation, the 5 facilities, the 4 amounts of money, the ticket price and the holders and followers; the
+        // supporters' 6 traits and 6 kinds; next season's money and the other plans, the 4 capacities of the stadium
+        // where the layout knows them (Windows so far), and the attendance, least and most attendance where it places
+        // their record.
         let attendance = if layout.club.attendance_record.is_some() { 3 } else { 0 };
-        assert_eq!(clubs.len(), 10 + if layout.stadium.is_some() { 4 } else { 0 } + attendance);
+        let plans = if layout.club_finance.plans.is_some() { 5 } else { 0 };
+        assert_eq!(clubs.len(), 13 + 12 + plans + if layout.stadium.is_some() { 4 } else { 0 } + attendance);
+        let mix = key(&clubs, "supporter_mix.casual");
+        assert_eq!((mix.offset, mix.scale, mix.mass), (layout.club_info.supporter_mix + 5, Scale::WholePercent, false));
+        assert_eq!(key(&clubs, "supporters.expectations").offset, layout.club_info.supporter_traits + 5);
+        let price = key(&clubs, "finance.ticket_price");
+        assert!(price.takes(4_150) && !price.takes(99) && price.decode(&41.5f32.to_le_bytes()) == 4_150);
+        if plans > 0 {
+            // The share of the usual price a season ticket costs: 0.79 of it is 79%.
+            let share = key(&clubs, "finance.season_ticket_price");
+            assert_eq!((share.decode(&0.79f32.to_le_bytes()), share.scale.shown(7_900)), (7_900, 79));
+            assert_eq!(share.encode(8_500, &[0; 4]), 0.85f32.to_le_bytes());
+            let budget = key(&clubs, "finance.next_wage_budget");
+            assert!(budget.takes(-1) && budget.takes(0) && !budget.takes(-2));
+        }
         if attendance > 0 {
             assert_eq!(key(&clubs, "max_attendance").place, Place::ClubContainerRecord);
             assert_eq!(key(&clubs, "max_attendance").kind, Kind::U32);

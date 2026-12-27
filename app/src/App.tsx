@@ -246,7 +246,7 @@ function App() {
   // game is read again.
   useEffect(() => updateClubAccent(connected), [connected, readings]);
   // The colours of the clubs, for the shirts, the badges and the dynamic club theme: read with the game.
-  useEffect(() => updateClubColours(connected), [connected, readings]);
+
   // What a lazily loaded list shows while its code is loaded: the skeleton of a list if its tab is on show.
   const loadingList = (id: Pane) =>
     pane === id ? (
@@ -257,6 +257,10 @@ function App() {
   // The players picked for a comparison: in the player list's profiles and in those opened from a club's squad.
   const comparison = useComparison();
   const { log, error: logError, reload: reloadLog } = useChangeLog();
+
+  // The window draws the clubs in their colours: read with the game, and again after a change of a club's, or its undo.
+  const recoloured = log.filter((change) => change.record?.list === "kits").map((c) => `${c.id}:${c.undoneAt}`).join();
+  useEffect(() => updateClubColours(connected), [connected, readings, recoloured]);
   // The search and the filters of the Changes view stay when another view is shown, as a list's search does.
   const [changeFilter, setChangeFilter] = useChangeFilter();
   // The Changes tab counts what this connection wrote: the earlier changes of the history are not news.

@@ -253,6 +253,8 @@ pub struct Session {
     /// The vtables of the game's transfer offers and loan offers, found by their class names the first time they are
     /// needed (see `arranged.rs`).
     pub(crate) offer_classes: OnceLock<crate::arranged::OfferClasses>,
+    /// Where the plugin points at the list of every affiliation of two clubs, once found (see `affiliates.rs`).
+    pub(crate) affiliations_at: OnceLock<u64>,
     /// The game's names for the kinds of squad rule, read from its table the first time they are needed (see
     /// `rules.rs`): empty where the layout does not place the rules or the table is not found.
     pub(crate) rule_kinds: OnceLock<Arc<std::collections::HashMap<u16, String>>>,
@@ -328,6 +330,7 @@ impl Session {
             runtime: OnceLock::new(),
             transfer_manager: Mutex::new(None),
             offer_classes: OnceLock::new(),
+            affiliations_at: OnceLock::new(),
             rule_kinds: OnceLock::new(),
             league_terms: Mutex::default(),
             health: Mutex::new(None),
@@ -805,6 +808,7 @@ impl Session {
             runtime: OnceLock::new(),
             transfer_manager: Mutex::new(None),
             offer_classes: OnceLock::new(),
+            affiliations_at: OnceLock::new(),
             rule_kinds: OnceLock::new(),
             league_terms: Mutex::default(),
             health: Mutex::new(None),

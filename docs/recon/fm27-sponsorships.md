@@ -1,7 +1,7 @@
 # A club's sponsorship deals
 
 Where FM27 keeps them and what each field is, as found in #114 and read by the editor (`crates/fmlibre-core/src/sponsorship.rs`).
-The app shows them, read only, in a club's finances. Writing to them is not done.
+The app shows them in a club's finances, changes them, takes them away and adds new ones (`sponsorship.rs`).
 
 ## Layout
 
@@ -55,5 +55,16 @@ Kinds 6 and 17 are in the entries of clubs and are not on the screen; 2 was seen
 - The end date of a club membership deal read 12.6.2029 where the screen showed 28.5.2029.
 - The screen's amount per season for one youth team deal was the total divided by its years, not the entry's `+0x0C`.
 - What the screen shows, and what the game pays each season, for a deal that keeps no amount per season.
-- Adding a deal needs a longer list: its capacity always equals its count, so the game's own list would have to be
-  reallocated. Not tried.
+## Changing them
+
+Checked on Windows (Steam 27314995, West Ham, July 2027) on the game's Sponsorship screen, which shows a change a day
+later, and through a save and a load:
+
+- An entry's amounts, dates and kind can be written in place. The total is written with the amount per season, as the
+  screen shows both.
+- A new entry is 24 bytes from the game's own heap; the list never has room to spare, so it is grown (see
+  [object pools](fm27-object-pools.md)). A club without deals (25,297 of 29,737) has a null pointer at `+0x130`
+  instead of an empty list; its first deal comes with a list of its own, and its last one leaves with it.
+- A new deal starts from the club's reputation, no percentage, and the last three bytes of the club's other deals: they
+  are the same for all of one club's.
+- 82 deals at 57 clubs end before they start; all are long over, and the editor leaves them out.

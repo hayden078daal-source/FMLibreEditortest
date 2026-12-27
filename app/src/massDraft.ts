@@ -421,7 +421,7 @@ const GROUP_ORDER: Record<Entity, readonly FieldGroupId[]> = {
     "reputation", "international", "contract", "health", "traits", "other",
   ],
   staff: ["ability", "coaching", "mental", "knowledge", "medical", "personality", "reputation", "contract", "other"],
-  club: ["reputation", "facilities", "finances", "stadium", "other"],
+  club: ["reputation", "facilities", "finances", "supporters", "stadium", "other"],
 };
 
 /**
@@ -485,6 +485,7 @@ function groupOf(entity: Entity, key: string): FieldGroupId {
     case "international":
     case "contract":
     case "facilities":
+    case "supporters":
       id = prefix;
       break;
     case "finance":

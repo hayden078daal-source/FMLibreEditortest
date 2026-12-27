@@ -3,6 +3,7 @@
 // change it is (a name, a UID), the field it changed, and the names the change involves (the clubs of a move, the
 // names of a rename) and the note the user wrote about it; it ignores case and accents, as the lists' searches do.
 
+import { recordNotes } from "./clubRecordText";
 import { fold } from "./format";
 import { fieldLabel } from "./labels";
 import { isRecord } from "./restore";
@@ -78,6 +79,7 @@ function searchTextOf(change: LoggedChange): string {
     objects?.from,
     objects?.to,
     change.person?.name,
+    ...(change.record ? recordNotes(change.record) : []),
     change.note,
   ];
   return fold(parts.filter((part) => part !== undefined && part !== null && part !== "").join("\n"));

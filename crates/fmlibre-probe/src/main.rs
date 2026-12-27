@@ -13,15 +13,16 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use fmlibre_core::{
     ATTRIBUTE_GROUPS, ArrayCandidate, ArrayRvas, ArraySource, AttributeBound, BackroomRequest, BondTo, BuildProfile,
-    Buyer, CaptainRole, ClubIndex, Entity, ExportFormat, ExportHeader, Exported, Field, FmDate, Found, GAME_EXE,
-    GAME_PLUGIN, GameInfo, GamePictures, GraphicsIndex, Kind, LimitCount, LoadedSave, Loan, LoanDeal, MANAGER, Manager,
-    MoveTerms, NameKind, NationKnowledge, PERSONALITY, POSITIONS, PermitState, PersonDetails, PersonNames, Picture,
-    PlanRequest, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort, PrizeAmount, PrizeMoney, PrizeStage, ProfileNotes,
-    PromiseEdit, Prospect, Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions,
-    ScoutOrder, ScoutRequest, Season, Session, SessionError, SponsorshipReadError, SquadLimits, SquadRule, StaffIndex,
-    StrongFoot, Target, Tie, TieTarget, ValueModel, WonderkidOrder, WonderkidRequest, date_line, diagnostics_report,
-    finance_line, find_game, future_profile, job_name, layout_line, manager_line, nations, profile_text,
-    retirement_line, saves_loaded_line, scan_object_arrays, secondary_nation_names, sort_players, trained_names,
+    Buyer, CaptainRole, ClubIndex, ClubSummary, Entity, ExportFormat, ExportHeader, Exported, Field, FmDate, Found,
+    GAME_EXE, GAME_PLUGIN, GameInfo, GamePictures, GraphicsIndex, InLeague, Kind, LimitCount, LoadedSave, Loan,
+    LoanDeal, MANAGER, Manager, MoveTerms, NameKind, NationKnowledge, PERSONALITY, POSITIONS, PermitState,
+    PersonDetails, PersonNames, Picture, PlanRequest, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort, PrizeAmount,
+    PrizeMoney, PrizeStage, ProfileNotes, PromiseEdit, Prospect, Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX,
+    SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season, Session, SessionError,
+    SponsorshipReadError, SquadLimits, SquadRule, StaffIndex, StrongFoot, Target, Tie, TieTarget, ValueModel,
+    WonderkidOrder, WonderkidRequest, date_line, diagnostics_report, finance_line, find_game, future_profile, job_name,
+    layout_line, manager_line, nations, profile_text, retirement_line, saves_loaded_line, scan_object_arrays,
+    secondary_nation_names, sort_players, trained_names,
 };
 use fmlibre_core::{
     Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, PendingMove, TransferClauses, TransferDeal,
@@ -567,6 +568,12 @@ enum Command {
     Sponsorships {
         /// The club's UID.
         club: u32,
+    },
+    /// Show what a club keeps in lists of its own: its debts, its affiliated clubs, what its board and its supporters
+    /// want of it and its kits. Without a club, read those of every club and say how many could be. Only reads
+    ClubRecords {
+        /// The club's UID.
+        club: Option<u32>,
     },
     /// Show the name of the stadium a club plays at and the names it can take in place; with NAME, rename it in the
     /// running game. Without a club, how many stadiums' names the editor can change, by the size of their blocks.
@@ -1946,6 +1953,7 @@ fn run(cli: Cli) -> Result<()> {
             rename(&connect(process, ArraySource::ProfileFirst)?, uid, staff, &wanted, restore)
         }
         Command::Sponsorships { club } => sponsorships(&connect(process, ArraySource::ProfileFirst)?, club),
+        Command::ClubRecords { club } => club_records(&connect(process, ArraySource::ProfileFirst)?, club),
         Command::Substitutes { text, set, restore, hold } => {
             let session = connect(process, ArraySource::ProfileFirst)?;
             substitutes(&session, text.as_deref(), set, restore.then_some(hold))
@@ -5797,6 +5805,7 @@ fn shown(field: &Field, stored: i64) -> String {
         Scale::Plain => stored.to_string(),
         Scale::Attribute => format!("{stored} ({})", field.scale.shown(stored)),
         Scale::Percent => format!("{stored} ({}%)", field.scale.shown(stored)),
+        Scale::WholePercent => format!("{stored}%"),
     }
 }
 
@@ -7319,6 +7328,148 @@ fn sponsorships(session: &Session, club: u32) -> Result<()> {
             deal.reputation,
             if deal.ended == Some(true) { "  ended" } else { "" }
         );
+    }
+    Ok(())
+}
+
+/// The league a club plays in, with how many clubs play there.
+fn in_league(clubs: &ClubIndex, club: &ClubSummary) -> InLeague {
+    let teams = clubs.iter().filter(|other| other.league_uid.is_some() && other.league_uid == club.league_uid).count();
+    InLeague { uid: club.league_uid, teams }
+}
+
+/// What a club keeps in lists of its own (see `club_records.rs`), or how many clubs' lists could be read.
+fn club_records(session: &Session, uid: Option<u32>) -> Result<()> {
+    let clubs = ClubIndex::new(session.clubs()?);
+    let Some(uid) = uid else {
+        return all_club_records(session, &clubs);
+    };
+    let club = clubs.get(uid).with_context(|| format!("no club with UID {uid}"))?;
+    let target = club.target();
+    println!("{} ({uid})", club.name);
+    let debts = session.club_debts(&target).map_err(|err| anyhow!("{err}"))?;
+    println!("  {} debt(s)", debts.len());
+    for debt in debts {
+        println!(
+            "    {:#x} kind {:>2}  £{} left of £{}  £{} a month  {:.1}% a year  {} to {}{}",
+            debt.id,
+            debt.kind,
+            debt.left,
+            debt.original,
+            debt.payment,
+            f64::from(debt.interest) / 100.0,
+            iso_date(debt.start),
+            iso_date(debt.end),
+            if debt.monthly { "" } else { "  repaid at once" }
+        );
+    }
+    let affiliations = session.club_affiliations(&target).map_err(|err| anyhow!("{err}"))?;
+    let every = session.affiliations_listed().map_err(|err| anyhow!("{err}"))?;
+    println!("  {} affiliated club(s), of {} affiliations in the game", affiliations.len(), every.len());
+    for tie in affiliations {
+        println!(
+            "    {:#x} {} {} ({})  kind {:#x}  £{} a year  with {:?}  from {} to {}{}",
+            tie.id,
+            if tie.main { "of" } else { "has" },
+            tie.name.as_deref().unwrap_or("?"),
+            tie.club,
+            tie.kind,
+            tie.fee,
+            tie.benefits,
+            iso_date(tie.start),
+            iso_date(tie.end),
+            if every.contains(&tie.id) { "" } else { "  not in the game's list" }
+        );
+    }
+    let league = in_league(&clubs, club);
+    match session.club_objectives(club, league).map_err(|err| anyhow!("{err}"))? {
+        None => println!("  no vision"),
+        Some(objectives) => {
+            println!("  {} objective(s), in a league of {}", objectives.len(), league.teams);
+            for objective in objectives {
+                let target = objective.target.map_or_else(String::new, |target| {
+                    format!("  {} {} ({:?})", target.what, target.name.as_deref().unwrap_or("?"), target.uid)
+                });
+                println!(
+                    "    {:#x} {:#04x}{}  importance {}{}{}{}{}",
+                    objective.id,
+                    objective.kind,
+                    objective.number.map_or_else(String::new, |number| format!(" {number}")),
+                    objective.importance,
+                    if objective.supporters { "  supporters" } else { "" },
+                    if objective.culture { "  culture" } else { "" },
+                    objective.year.map_or_else(String::new, |year| format!("  by {year}")),
+                    target
+                );
+            }
+        }
+    }
+    match session.club_kits(&target).map_err(|err| anyhow!("{err}"))? {
+        None => println!("  no kits"),
+        Some(kits) => {
+            if let Some(colours) = kits.colours {
+                println!("  colours #{:06x} on #{:06x}", colours.foreground, colours.background);
+            }
+            for part in kits.parts {
+                println!(
+                    "    {:#x} {} {:<6} {:<10} #{:06x} with #{:06x}, number #{:06x}",
+                    part.id,
+                    ["home ", "away ", "third"][usize::from(part.kit)],
+                    match part.part {
+                        1 => "shirt",
+                        4 => "shorts",
+                        _ => "socks",
+                    },
+                    if part.goalkeeper { "goalkeeper" } else { "outfield" },
+                    part.main,
+                    part.second,
+                    part.number
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Reads the lists of every club, and says how many could be, how much is in them, and which could not.
+fn all_club_records(session: &Session, clubs: &ClubIndex) -> Result<()> {
+    let mut seen: BTreeMap<&str, (usize, usize, usize, Vec<String>)> = BTreeMap::new();
+    let mut note = |what: &'static str, club: &ClubSummary, read: std::result::Result<usize, String>| {
+        let (clubs, records, failed, examples) = seen.entry(what).or_default();
+        match read {
+            Ok(0) => {}
+            Ok(count) => {
+                *clubs += 1;
+                *records += count;
+            }
+            Err(err) => {
+                *failed += 1;
+                if examples.len() < 5 {
+                    examples.push(format!("{} ({}): {err}", club.name, club.uid));
+                }
+            }
+        }
+    };
+    let started = Instant::now();
+    for club in clubs.iter() {
+        let target = club.target();
+        note("debts", club, session.club_debts(&target).map(|list| list.len()).map_err(|err| err.to_string()));
+        let ties = session.club_affiliations(&target);
+        note("affiliations", club, ties.map(|list| list.len()).map_err(|err| err.to_string()));
+        let kits = session.club_kits(&target).map(|kits| kits.map_or(0, |kits| kits.parts.len()));
+        note("parts of kits", club, kits.map_err(|err| err.to_string()));
+        let league = InLeague { uid: club.league_uid, teams: 20 };
+        let vision = session.club_objectives(club, league).map(|vision| vision.map_or(0, |vision| vision.len()));
+        note("objectives", club, vision.map_err(|err| err.to_string()));
+        let deals = session.sponsorships(club).map(|deals| deals.len());
+        note("sponsorship deals", club, deals.map_err(|err| format!("{err:?}")));
+    }
+    println!("{} clubs in {:.1} s", clubs.len(), started.elapsed().as_secs_f64());
+    for (what, (clubs, records, failed, examples)) in seen {
+        println!("  {records:>7} {what} of {clubs} clubs; {failed} clubs could not be read");
+        for example in examples {
+            println!("          {example}");
+        }
     }
     Ok(())
 }

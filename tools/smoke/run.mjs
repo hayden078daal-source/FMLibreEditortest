@@ -20,6 +20,7 @@ import * as destroy from "./tests/destroy.mjs";
 import * as development from "./tests/development.mjs";
 import * as centre from "./tests/centre.mjs";
 import * as changes from "./tests/changes.mjs";
+import * as clublists from "./tests/clublists.mjs";
 import * as clubs from "./tests/clubs.mjs";
 import * as connect from "./tests/connect.mjs";
 import * as contract from "./tests/contract.mjs";
@@ -68,7 +69,8 @@ import * as whatsnew from "./tests/whatsnew.mjs";
 
 /** In the order they run: the ones that only read first. */
 const TESTS = [
-  connect, home, dialog, palette, favourites, scouting, planner, prospects, watch, clubs, nationals, prizes, rules, registration, backroom, recipes, shape, whatsnew, progress,
+  connect, home, dialog, palette, favourites, scouting, planner, prospects, watch, clubs, clublists, nationals, prizes, rules, registration, backroom, recipes, shape, whatsnew,
+  progress,
   ability, substitutes, timing,
   edit, history, mass, templates, changes, centre,
   contract, move, arrange, lend, pending, sign, medical, recipesapply, loan, stadium, names, staffnames, unsackable, ties, people,

@@ -4,6 +4,7 @@
 #![cfg(any(windows, target_os = "macos"))]
 
 mod addressables;
+mod affiliates;
 mod arranged;
 mod backroom;
 mod best_eleven;
@@ -12,6 +13,7 @@ mod bonds;
 pub mod bridge_setup;
 mod calibrate;
 mod clauses;
+mod club_records;
 mod clubs;
 mod coded;
 mod cohesion;
@@ -19,6 +21,7 @@ mod columns;
 mod competitions;
 mod concerns;
 mod date;
+mod debts;
 mod details;
 mod diagnostics;
 mod edit;
@@ -33,6 +36,7 @@ mod graphics;
 mod health;
 mod heap;
 mod index;
+mod kits;
 mod knowledge;
 mod languages;
 mod loans;
@@ -88,12 +92,14 @@ mod transfer_plan;
 mod tree;
 mod typical;
 mod unity;
+mod vision;
 mod watch;
 mod windows;
 mod wonderkids;
 mod work_permit;
 mod youth_intake;
 
+pub use affiliates::{AFFILIATIONS, Affiliation, AffiliationTerms, BENEFITS, MOST_PAID};
 pub use arranged::{Arranged, ArrangedPlan, LoanDeal, TransferDeal, season_loan_end};
 pub use backroom::{BACKROOM_JOBS, BackroomPick, BackroomPlace, BackroomPlan, BackroomRequest, usual_places};
 pub use best_eleven::{
@@ -106,10 +112,11 @@ pub use clauses::{
     ClausePlan, ClauseSet, MOST_CLAUSE_AMOUNT, MOST_CLAUSE_CONDITION, RELEASE_CLAUSE, RELEASE_CLAUSES,
     release_clause_expiry, release_clause_never_expires,
 };
+pub use club_records::{ClubList, ClubRecordSet};
 pub use clubs::{
-    Attendance, ClubColours, ClubDetails, ClubIndex, ClubSummary, FIERCE_RIVALRY, FINANCE_ITEMS, FINANCE_PERIODS,
-    FinanceItem, FinancePeriod, Finances, League, RIVAL, Rival, SHOWN_RIVALRY, SUPPORTER_MIX, SUPPORTER_TRAITS,
-    finance_period, leagues, read_club_details, read_clubs,
+    Attendance, BACKING, ClubColours, ClubDetails, ClubIndex, ClubPlans, ClubSummary, FIERCE_RIVALRY, FINANCE_ITEMS,
+    FINANCE_PERIODS, FinanceItem, FinancePeriod, Finances, League, RIVAL, Rival, SHOWN_RIVALRY, SUPPORTER_MIX,
+    SUPPORTER_TRAITS, finance_period, leagues, read_club_details, read_clubs,
 };
 
 pub use coded::Coded;
@@ -117,6 +124,7 @@ pub use cohesion::{COHESION_RANGE, CohesionPlan, CohesionSet};
 pub use columns::{ColumnValue, PlayerColumn, StaffColumn, player_extra, staff_extra};
 pub use concerns::{ABOUT_A_TEAMMATE, People};
 pub use date::FmDate;
+pub use debts::{Debt, DebtTerms, MOST_INTEREST, MOST_OWED, NEW_DEBTS};
 pub use details::{
     ATTRIBUTE_GROUPS, Attribute, Clause, Concern, ConcernSubject, Contract, International, PERSONALITY, POSITIONS,
     PlayerDetails, Reputation, read_player_details,
@@ -141,6 +149,7 @@ pub use game_pictures::GamePictures;
 pub use graphics::{GraphicsCounts, GraphicsIndex, Picture, logo_accent};
 pub use health::{Check, CheckResult, DateEvidence, DateFit, Health, Lock, STRUCTURE};
 pub use index::{Listed, SearchIndex};
+pub use kits::{ClubKits, KitColours, KitEdit, KitPart};
 pub use knowledge::{KnowledgeSet, MOST_KNOWLEDGE, NationKnowledge};
 pub use languages::{Language, LanguageSet, MOST_LEVEL, Spoken};
 pub use loans::{LastClub, LoanDetails, LoanEnd, LoanTerms};
@@ -208,7 +217,10 @@ pub use session::{
     ArraySource, FinanceClass, IGNORE_PROFILES, SaveVouched, Session, SessionError, find_game, profiles_ignored,
 };
 pub use signing::NewContract;
-pub use sponsorship::{Sponsorship, SponsorshipReadError, SponsorshipUnavailable, kind_name as sponsorship_kind_name};
+pub use sponsorship::{
+    DealTerms, MOST_PER_SEASON, NEW_DEALS, Sponsorship, SponsorshipReadError, SponsorshipUnavailable,
+    kind_name as sponsorship_kind_name,
+};
 pub use squad::{CaptainPlan, CaptainRole, CaptainSet, ClubTeam, LinkedTeam, Loan, SquadMember};
 pub use squad_limits::{LimitCount, LimitScope, Passport, SquadLimit, SquadLimits};
 pub use squad_report::{Departure, DepartureAction, DepartureReason, DepthLine, DepthPlayer, DepthStatus, SquadReport};
@@ -244,6 +256,7 @@ pub use transfer_plan::{
 };
 pub use tree::Tree;
 pub use typical::{Typical, TypicalAttribute, TypicalRequest, typical_player};
+pub use vision::{InLeague, MOST_IMPORTANT, NewObjective, Objective, ObjectiveTarget, ObjectiveTerms, new_objectives};
 pub use watch::{
     Keeps, MOST_LISTS, MOST_NOTICES, MOST_WATCHED, Notice, NoticeKind, OwnClub, Told, Watch, WatchList, Watched,
     WatchedRow, World,

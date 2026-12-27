@@ -2,6 +2,7 @@ mod backroom;
 mod boost;
 mod bridge;
 mod careers;
+mod club_records;
 mod development;
 mod freezer;
 mod people;
@@ -53,6 +54,7 @@ use tauri::{Manager, State};
 
 use crate::boost::{Boost, Seen, Settle};
 use crate::careers::{Career, Careers};
+use crate::club_records::{ClubNote, UndoRecord};
 use crate::development::{Pace, day_number};
 use crate::freezer::Rules;
 use crate::people::PersonNote;
@@ -737,6 +739,8 @@ struct StoredChange {
     window: Option<WindowNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     person: Option<PersonNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    record: Option<ClubNote>,
 }
 
 impl StoredChange {
@@ -769,6 +773,7 @@ impl StoredChange {
             registration: logged.registration.clone(),
             window: logged.window.clone(),
             person: logged.person.clone(),
+            record: logged.record.clone(),
         }
     }
 
@@ -799,6 +804,7 @@ impl StoredChange {
             registration: self.registration,
             window: self.window,
             person: self.person,
+            record: self.record,
             substitutes,
             note: None,
             redoable: false,
@@ -2643,6 +2649,7 @@ impl Connection {
             registration: None,
             window: None,
             person: None,
+            record: None,
             substitutes: None,
             note: None,
             redoable: false,
@@ -3597,6 +3604,7 @@ impl Connection {
             Some(Undo::Promise(done)) => self.session.undo_promise(&done)?,
             Some(Undo::Tendency(done)) => self.session.undo_tendency(&done)?,
             Some(Undo::Knowledge(done)) => self.session.undo_nation_knowledge(&done)?,
+            Some(Undo::ClubRecord(undo)) => self.undo_club_record(entry.change.uid, &undo)?,
             None => {
                 let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
                 // A squad number a team-mate has been given since is refused, naming him.
@@ -3652,7 +3660,6 @@ impl Connection {
         Ok(())
     }
 
-    /// Marks the change `id` undone now, in the log and in the history of the career.
     /// Writes `edits` to the player, member of staff, club or national team `uid`, each a value of one field: a value
     /// the game holds already writes nothing, one written is logged (in the batch `batch`, when it is part of one), and
     /// one refused is said with why.
@@ -3807,6 +3814,7 @@ impl Connection {
         Ok(report)
     }
 
+    /// Marks the change `id` undone now, in the log and in the history of the career.
     fn mark_undone(&mut self, id: usize) -> LoggedChange {
         let at = now_ms();
         let logged = self.log.iter_mut().find(|logged| logged.id == id).expect("in the log");
@@ -4063,6 +4071,10 @@ struct LoggedChange {
     /// `bond.person`, `language`, `knowledge`, `promise.until`, `promise.kept` or `promise.held`: what it is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     person: Option<PersonNote>,
+    /// For a change of a club's sponsorship deals, debts, affiliated clubs, objectives or kits, logged as a change of the
+    /// club's field `record.deals` and so on (see `Connection::log_club_record`): what was changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record: Option<ClubNote>,
     #[serde(skip_serializing_if = "Option::is_none")]
     substitutes: Option<SubstitutionNote>,
     /// What the user wrote about the change: a name for it, or why it was made.
@@ -4210,6 +4222,8 @@ enum Undo {
     /// How much a member of staff tends to do something, and how well he knows a nation: set back likewise.
     Tendency(TendencySet),
     Knowledge(KnowledgeSet),
+    /// Something a club keeps in one of its lists: put back, taken out again or changed back.
+    ClubRecord(UndoRecord),
 }
 
 /// A member of staff's move, new job or signing as the log keeps it: the writes to undo, and what his list row said
@@ -8762,6 +8776,8 @@ pub fn run() {
             backroom::backroom,
             backroom::plan_backroom,
             backroom::build_backroom,
+            club_records::club_records,
+            club_records::change_club_record,
             national_status,
             search_national_teams,
             national_squad,
@@ -9265,6 +9281,7 @@ mod tests {
             registration: None,
             window: None,
             person: None,
+            record: None,
             substitutes: None,
             note: None,
             redoable: false,

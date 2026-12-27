@@ -13,6 +13,7 @@ import {
   type PersonChange,
   personOf,
 } from "./mockPeople";
+import { changeRecord, mockDeals, mockRecords } from "./mockClubRecords";
 import {
   type GrowthFixtures,
   placePlan,
@@ -110,10 +111,11 @@ import type {
   SquadRule,
   League,
   LeaguePrizes,
+  ClubRecordEdit,
   ClubSponsorships,
   ClubSaleShares,
   SaleShare,
-  Sponsorship,
+
   LeaguePrizesSet,
   PrizeInput,
   ClubPage,
@@ -1608,6 +1610,18 @@ function fieldTable(entity: EditEntity): EditField[] {
       field("finance.transfer_budget", "i32", 0, 2_000_000_000),
       field("finance.wage_budget", "i32", 0, 100_000_000),
       field("finance.total_wage_budget", "i32", 0, 100_000_000),
+      ...[
+        field("finance.ticket_price", "pence", 100, 100_000),
+        field("finance.next_transfer_budget", "i32", 0, 2_000_000_000),
+        { ...field("finance.next_wage_budget", "i32", 0, 100_000_000), blank: -1 },
+        field("finance.transfer_revenue", "u32", 0, 100, "wholePercent"),
+        field("finance.season_ticket_price", "share", 2_900, 30_000, "percent"),
+        { ...field("finance.backing", "u8", 0, 4), choices: [0, 1, 2, 3, 4] },
+        ...SUPPORTER_KINDS.map((key) => field(`supporter_mix.${key}`, "u8", 0, 100, "wholePercent")),
+        field("season_tickets", "u32", 0, 250_000),
+        { ...field("social_media", "u32", 0, 2_000_000_000), blank: 4_294_967_295 },
+      ].map((one) => ({ ...one, mass: false })),
+      ...SUPPORTER_TRAITS.map((key) => field(`supporters.${key}`, "u8", 1, 20)),
       ...["capacity", "seating", "used", "expansion"].map((key) => field(`stadium.${key}`, "u32", 0, 250_000)),
       ...["attendance", "min_attendance", "max_attendance"].map((key) => field(key, "u32", 0, 1_000_000)),
     ];
@@ -1687,7 +1701,16 @@ const FINANCE = {
   transfer_budget: "transferBudget",
   wage_budget: "wageBudget",
   total_wage_budget: "totalWageBudget",
+  ticket_price: "ticketPrice",
+  next_transfer_budget: "nextTransferBudget",
+  next_wage_budget: "nextWageBudget",
+  transfer_revenue: "transferRevenue",
+  season_ticket_price: "seasonTicketPrice",
+  backing: "backing",
 } as const;
+
+/** What one of a club's amounts is stored times: pence, and hundredths of a percent. */
+const FINANCE_SCALES: Partial<Record<string, number>> = { ticketPrice: 100, seasonTicketPrice: 100 };
 
 /**
  * Values written through the editor that the generated profiles would not show, by `entity:uid` and field key.
@@ -1885,6 +1908,7 @@ const isPlainChange = (change: LoggedChange): boolean =>
   !change.rule &&
   !change.substitutes &&
   !change.recall &&
+  !change.record &&
   !["injuries", "bans", "retirement", "cohesion", "tactics"].includes(change.field);
 
 /** `change` as `change_log` lists it: an undone change of a plain field can be written again. */
@@ -2245,7 +2269,16 @@ function withWrittenClub(d: ClubDetails): ClubDetails {
     if (group === "facilities") {
       d.facilities[name] = value;
     } else if (group === "finance" && d.finances) {
-      d.finances[FINANCE[name as keyof typeof FINANCE]] = value;
+      const kept = FINANCE[name as keyof typeof FINANCE];
+      d.finances[kept] = value / (FINANCE_SCALES[kept] ?? 1);
+    } else if (group === "supporters") {
+      d.supporterTraits[name] = value;
+    } else if (group === "supporter_mix") {
+      d.supporterMix[name] = value;
+    } else if (key === "season_tickets") {
+      d.seasonTickets = value;
+    } else if (key === "social_media") {
+      d.socialMedia = value;
     } else if (group === "stadium" && d.stadium) {
       d.stadium[name as "capacity" | "seating" | "used" | "expansion"] = value;
     } else if (d.attendance && key in ATTENDANCE) {
@@ -2406,8 +2439,20 @@ function currentValues(entity: EditEntity, uid: number): FieldValues {
       }
       case "facilities":
         return club.facilities[name];
-      case "finance":
-        return club.finances?.[FINANCE[name as keyof typeof FINANCE]];
+      case "finance": {
+        const kept = FINANCE[name as keyof typeof FINANCE];
+        const amount = club.finances?.[kept];
+        // A wage budget not set yet is -1.
+        return amount === null ? -1 : amount === undefined ? undefined : Math.round(amount * (FINANCE_SCALES[kept] ?? 1));
+      }
+      case "supporters":
+        return club.supporterTraits[name];
+      case "supporter_mix":
+        return club.supporterMix[name];
+      case "season_tickets":
+        return club.seasonTickets;
+      case "social_media":
+        return club.socialMedia;
       case "stadium":
         return club.stadium?.[name as "capacity" | "seating" | "used" | "expansion"];
     }
@@ -5645,42 +5690,40 @@ function mockClubSaleShares(club: number): ClubSaleShares {
   };
 }
 
-/** `club_sponsorships`: made-up deals, as the game's Sponsorship screen names them; the first club's list is empty. */
-function mockSponsorships(uid: number): ClubSponsorships {
-  if (clubs[0]?.uid === uid) {
-    return { unavailable: null, deals: [] };
+/** `change_club_record`: a change of a fixture club's deals, debts, affiliated clubs, objectives or kits, logged. */
+function changeClubRecord(uid: number, edit: ClubRecordEdit): ApplyReport {
+  const club = mockClub(uid);
+  const { note, back } = changeRecord(club, clubs, GAME_DATE, edit);
+  const pay = (by: number) =>
+    writeValue("club", uid, "finance.balance", (currentValues("club", uid)["finance.balance"] ?? 0) + by);
+  const paid = edit.list === "debts" && edit.id === null && edit.paid ? (edit.terms?.left ?? 0) : 0;
+  if (note.list === "debts" && paid > 0) {
+    note.paid = paid;
+    pay(paid);
   }
-  const deal = (
-    kind: number,
-    name: string | null,
-    start: [number, number, number],
-    end: [number, number, number],
-    perSeason: number,
-    years: number,
-    percent = 0,
-  ): Sponsorship => ({
-    kind,
-    name,
-    start: { year: start[0], month: start[1], day: start[2] },
-    end: { year: end[0], month: end[1], day: end[2] },
-    years,
-    total: perSeason * years,
-    perSeason,
-    percent,
-    rises: kind === 22,
-    reputation: 6000,
-    ended: end[0] <= 2026,
-  });
-  return {
-    unavailable: null,
-    deals: [
-      deal(22, "Kit Manufacturer", [2021, 7, 1], [2027, 6, 30], 143_171, 6, 15),
-      deal(17, null, [2025, 7, 2], [2028, 6, 30], 0, 3),
-      deal(1, "Main Kit", [2026, 6, 1], [2027, 6, 30], 257_709, 1),
-      deal(11, "Back of Shirt", [2026, 7, 1], [2027, 6, 30], 42_951, 1, 35),
-      deal(12, "Shorts", [2025, 7, 1], [2026, 6, 30], 73_017, 1),
-    ],
+  const change: LoggedChange = {
+    id: changes.length + 1,
+    at: Date.now(),
+    name: club.name,
+    entity: "club",
+    uid,
+    field: `record.${edit.list}`,
+    old: note.before === null ? 0 : 1,
+    new: note.after === null ? 0 : note.before === null ? 1 : 2,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
+    record: note,
   };
+  changes.push(change);
+  ruleUndo.set(change.id, () => {
+    back();
+    if (paid > 0) {
+      pay(-paid);
+    }
+  });
+  return { applied: [listed(change)], failed: [] };
 }
 
 /** `league_prizes`: what the league of the club `uid` pays. */
@@ -6084,6 +6127,10 @@ function mockLeagues(filter: ClubFilter): League[] {
  */
 const TRANSFER_BUDGETS: Record<number, number> = { 528: -1, 535: -1_250_000 };
 
+/** The kinds of a club's supporters and what they are rated for. */
+const SUPPORTER_KINDS = ["hardcore", "core", "family", "fair_weather", "corporate", "casual"];
+const SUPPORTER_TRAITS = ["loyalty", "passion", "patience", "affluence", "temperament", "expectations"];
+
 /** Made-up but self-consistent profile for a fixture club; women's clubs have no finances. */
 function clubDetails(club: ClubSummary): ClubDetails {
   const next = random(club.uid);
@@ -6093,10 +6140,8 @@ function clubDetails(club: ClubSummary): ClubDetails {
     ...club,
     seasonTickets: Math.round(5000 + next() * 45000),
     socialMedia: Math.round(next() * 9_000_000),
-    supporterMix: Object.fromEntries(["hardcore", "core", "family", "fair_weather", "corporate", "casual"].map((k, n) => [k, mix[n]])),
-    supporterTraits: Object.fromEntries(
-      ["loyalty", "passion", "patience", "affluence", "temperament", "expectations"].map((k) => [k, rating()]),
-    ),
+    supporterMix: Object.fromEntries(SUPPORTER_KINDS.map((k, n) => [k, mix[n]])),
+    supporterTraits: Object.fromEntries(SUPPORTER_TRAITS.map((k) => [k, rating()])),
     facilities: Object.fromEntries(
       ["training", "youth_facilities", "youth_coaching", "youth_recruitment", ...(club.women ? [] : ["corporate"])].map((k) => [k, rating()]),
     ),
@@ -6107,7 +6152,13 @@ function clubDetails(club: ClubSummary): ClubDetails {
           transferBudget: TRANSFER_BUDGETS[club.uid] ?? Math.round(next() * 60_000_000),
           wageBudget: Math.round(1_000_000 + next() * 3_000_000),
           totalWageBudget: Math.round(1_200_000 + next() * 3_200_000),
-          ticketPrice: Math.round(20 + next() * 60),
+          ticketPrice: Math.round(20 + next() * 60) + 0.8,
+          nextTransferBudget: Math.round(next() * 60_000_000),
+          nextTransferAdded: -Math.round(next() * 9_000_000),
+          nextWageBudget: null,
+          transferRevenue: 40,
+          seasonTicketPrice: 100,
+          backing: 1,
         },
     stadium: stadiumOf(club, next),
     attendance: club.women ? null : attendanceOf(next),
@@ -6133,7 +6184,7 @@ function rivalsOf(club: ClubSummary): ClubDetails["rivals"] {
 
 /** The items of the mock finance periods, as the real command names them. */
 const MOCK_INCOME = ["gate_receipts", "season_tickets", "tv_revenue", "merchandising", "players_sold", "prize_money", "interest", "sponsorship", "match_day_income", "corporate_facilities", "grants", "solidarity_payments", "loan_income", "other_income"];
-const MOCK_EXPENDITURE = ["player_wages", "staff_wages", "bonuses", "loyalty_bonuses", "transfer_expenditure", "tax", "ground_maintenance", "match_day_expenses", "director_emoluments", "non_football_costs", "agent_fees", "youth_setup", "scouting_costs", "travel_costs", "insurance", "loan_fees", "other_expenditure"];
+const MOCK_EXPENDITURE = ["player_wages", "staff_wages", "bonuses", "loyalty_bonuses", "transfer_expenditure", "tax", "ground_maintenance", "match_day_expenses", "director_emoluments", "non_football_costs", "agent_fees", "youth_setup", "scouting_costs", "travel_costs", "insurance", "loan_fees", "loan_repayments", "other_expenditure"];
 
 /** Made-up income and expenditure for the four periods: a season about ten months, some items left at 0. */
 function financePeriodsOf(next: () => number): ClubDetails["financePeriods"] {
@@ -7098,8 +7149,14 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return nationalProfile(Number(args?.uid), args?.kind === undefined || args?.kind === null ? null : Number(args.kind)) as T;
     case "club_leagues":
       return mockLeagues((args?.filter ?? {}) as ClubFilter) as T;
-    case "club_sponsorships":
-      return mockSponsorships(Number(args?.club)) as T;
+    case "club_sponsorships": {
+      const deals = structuredClone(mockDeals(mockClub(Number(args?.club)), clubs, GAME_DATE));
+      return { unavailable: null, deals } satisfies ClubSponsorships as T;
+    }
+    case "club_records":
+      return mockRecords(mockClub(Number(args?.club)), clubs, GAME_DATE) as T;
+    case "change_club_record":
+      return changeClubRecord(Number(args?.club), args?.edit as ClubRecordEdit) as T;
     case "club_sale_shares":
       return mockClubSaleShares(Number(args?.club)) as T;
     case "league_prizes":
