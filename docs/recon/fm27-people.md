@@ -24,8 +24,8 @@ A relation in the person's list (`fm27-nationality.md` has the list and its 16-b
 - **Reason**: `i16` at `+0x08`, 0 for a dislike. For a club: 1 as a supporter, 2 as a player, 3 as a manager, 4 as a
   member of staff. For a person: 1 parent, 2 sibling, 3 child, 4 relative, 5 team-mate, 6 manager, 7 player, 8 staff,
   9 idol, 10 friend, 11 youth staff.
-- **Origin**: `u8` at `+0x0D`, `0x4F` for one of the database, 0 for one the game made in the career. The editor writes
-  0.
+- **Origin**: `u8` at `+0x0D`, `0x4F` for one of the database, 0 for one the game made in the career, which fades. The
+  editor writes `0x4F`, so that a tie it sets lasts; an undo puts the game's own byte back.
 - Nobody of 78,569 people holds two likes or two dislikes of the same club or person. A liking is mirrored in the other
   person's list for about 70% of the friends and team-mates; the editor writes his side only.
 - The most one person likes is 61 others, the most he dislikes 27.
@@ -61,9 +61,9 @@ football" with it, and his country calls him up again without it.
 ## The jobs he would like, and his coaching licence
 
 - **Interest in jobs**: person `+0xD0` points at a record of 15 bytes, one per job, 1 to 20 each, in this order: manager,
-  assistant, coach, goalkeeping coach, fitness coach, set piece coach, scout, performance analyst, physio, sports
-  scientist, director of football, technical director, head of youth development, loan manager, chairperson. Everyone of
-  29 and up has it, and hardly anyone younger: the game makes it, and only then has "plans for the future".
+  assistant, coach, physio, scout, goalkeeping coach, fitness coach, set piece coach, chairperson, director of football,
+  head of youth development, loan manager, analyst, sports scientist, technical director. Everyone of 29 and up has it,
+  and hardly anyone younger: the game makes it, and only then has "plans for the future".
 - **Coaching licence**: `i8` at `+0x13C`: 1 Continental Pro, 2 Continental A, 3 B, 4 C, 5 National A, 6 B, 7 C, 0 and 8
   none, and the same below 0 while he studies for it. A player may be sent on a course while he has some interest in a
   coaching job, and not the highest licence yet.

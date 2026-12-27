@@ -3,8 +3,8 @@
 //! the window reads and changes of them.
 
 use fmlibre_core::{
-    BACKROOM_JOBS, BackroomPlan, BackroomRequest, ClubSummary, Entity, KnowledgeSet, MoveError, MoveTerms, StaffPlan,
-    Tendency, TendencySet, usual_places,
+    BACKROOM_JOBS, BackroomPlan, BackroomRequest, ClubSummary, Entity, KnowledgeSet, MoveError, MoveTerms, StaffChange,
+    StaffPlan, Tendency, TendencySet, usual_places,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -73,54 +73,65 @@ impl Connection {
     }
 
     /// Works out how the member of staff `uid` joins `club` as `job`: signed for `wage` when he has no club, moved on
-    /// his contract when he has.
+    /// his contract when he has. Refused where he works elsewhere by now, or for another wage than the team was put
+    /// together with.
     fn plan_joining(&self, uid: u32, club: &ClubSummary, job: u8, wage: Option<i64>) -> Result<StaffPlan, MoveError> {
         let member = self.staff.get(uid).ok_or(MoveError::Moved { uid })?;
-        match member.club_uid {
-            None => self.session.plan_staff_signing(member, club, job, MoveTerms { wage, expires: None }),
-            Some(_) => self.session.plan_staff_move(member, club, Some(job)),
+        let Some(from) = member.club_uid else {
+            return self.session.plan_staff_signing(member, club, job, MoveTerms { wage, expires: None });
+        };
+        let plan = self.session.plan_staff_move(member, club, Some(job))?;
+        let paid = self.session.field(Entity::Staff, "contract.wage");
+        let paid = paid.and_then(|field| self.session.read_field(&member.target(), &field)).ok();
+        if plan.from_club != from || (wage.is_some() && wage != paid) {
+            return Err(MoveError::Moved { uid });
         }
+        Ok(plan)
+    }
+
+    /// Releases the member of staff `uid` of `club`: refused where he works elsewhere by now.
+    fn release_from(&self, uid: u32, club: &ClubSummary) -> Result<StaffChange, MoveError> {
+        let member = self.staff.get(uid).ok_or(MoveError::Moved { uid })?;
+        let plan = self.session.plan_staff_release(member)?;
+        if plan.from_club != club.uid {
+            return Err(MoveError::Moved { uid });
+        }
+        self.session.apply_staff_plan(&plan)
     }
 
     /// Makes one change of the team of `club` and logs it in `batch`: who leaves goes first, as some places hold one
-    /// alone, and stays after all when the one to follow him cannot come. How many were moved; or who could not be, and
+    /// alone, and stays after all when the one to follow him cannot come. How many were moved, and who could not be, with
     /// why.
     fn change_backroom(
         &mut self,
         club: &ClubSummary,
         change: &BackroomChange,
         batch: u32,
-    ) -> Result<usize, (u32, MoveError)> {
-        let session = &self.session;
-        let left = match change.leaves {
-            None => None,
-            Some(uid) => {
-                let member = self.staff.get(uid).filter(|member| member.club_uid == Some(club.uid));
-                let left = member.ok_or(MoveError::Moved { uid }).and_then(|member| {
-                    session.plan_staff_release(member).and_then(|plan| session.apply_staff_plan(&plan))
-                });
-                Some(left.map_err(|err| (uid, err))?)
-            }
+    ) -> (usize, Option<(u32, MoveError)>) {
+        let left = match change.leaves.map(|uid| self.release_from(uid, club).map_err(|err| (uid, err))).transpose() {
+            Ok(left) => left,
+            Err(refused) => return (0, Some(refused)),
         };
-        let joined = match change.joins {
-            None => None,
-            Some(uid) => {
-                let plan = self.plan_joining(uid, club, change.job, change.wage);
-                let joined = plan.and_then(|plan| Ok((session.apply_staff_plan(&plan)?, plan.contract)));
-                if let (Err(_), Some(left)) = (&joined, &left) {
-                    session.undo_staff_change(left).map_err(|err| (left.member, err))?;
-                }
-                Some(joined.map_err(|err| (uid, err))?)
-            }
-        };
-        let moved = usize::from(left.is_some()) + usize::from(joined.is_some());
+        let mut moved = 0;
+        let joined = change.joins.map(|uid| {
+            let plan = self.plan_joining(uid, club, change.job, change.wage);
+            plan.and_then(|plan| Ok((self.session.apply_staff_plan(&plan)?, plan.contract))).map_err(|err| (uid, err))
+        });
         if let Some(left) = left {
-            self.log_staff(left, None, Some(batch));
+            // One who could not be taken back has left, and is in the log for it.
+            if !matches!(joined, Some(Err(_))) || self.session.undo_staff_change(&left).is_err() {
+                self.log_staff(left, None, Some(batch));
+                moved += 1;
+            }
         }
-        if let Some((joined, contract)) = joined {
-            self.log_staff(joined, contract, Some(batch));
+        match joined {
+            None => (moved, None),
+            Some(Ok((joined, contract))) => {
+                self.log_staff(joined, contract, Some(batch));
+                (moved + 1, None)
+            }
+            Some(Err(refused)) => (moved, Some(refused)),
         }
-        Ok(moved)
     }
 }
 
@@ -206,7 +217,7 @@ pub(crate) fn plan_backroom(
     let guard = state.lock()?;
     let connection = guard.as_ref().ok_or_else(not_connected)?;
     let club = connection.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
-    Ok(connection.session.best_staff(club, connection.staff.iter(), &request))
+    Ok(connection.session.best_staff(club, &connection.clubs, connection.staff.iter(), &request))
 }
 
 /// Makes the changes `changes` of `plan_backroom`'s team at the club `club`, one after another, each worked out from the
@@ -228,13 +239,12 @@ pub(crate) fn build_backroom(
     let batch = connection.fresh_id();
     let mut report = MassReport { batch, applied: 0, failed: Vec::new() };
     for change in &changes {
-        match connection.change_backroom(&club, change, batch) {
-            Ok(moved) => report.applied += moved,
-            Err((uid, err)) => {
-                let name = connection.staff_name(uid);
-                let error = connection.with_names(err.into());
-                report.failed.push(MassFailure { uid, name, field: "club".to_owned(), error });
-            }
+        let (moved, refused) = connection.change_backroom(&club, change, batch);
+        report.applied += moved;
+        if let Some((uid, err)) = refused {
+            let name = connection.staff_name(uid);
+            let error = connection.with_names(err.into());
+            report.failed.push(MassFailure { uid, name, field: "club".to_owned(), error });
         }
     }
     Ok(report)

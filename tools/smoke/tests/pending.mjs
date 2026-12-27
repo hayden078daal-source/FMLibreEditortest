@@ -1,6 +1,8 @@
 // Moves agreed for a later day: a transfer with every clause (instalments, bonuses, a buy-back price, a part of his wage
 // paid on), arranged for a day ten days on, is listed among the moves the game is to make, changed, called off and
-// brought back, by the commands and in the window (Scouting › Transfers › Future transfers); then three players at once.
+// brought back, by the commands and in the window (Scouting › Transfers › Future transfers); two moves are undone out of
+// order, each from the list as it is by then; one of the game's own keeps its player where he is; then three players at
+// once.
 // Everything is undone before the end, and the game is not moved on: what it does on the day is checked in the game (see
 // docs/recon/fm27-transfer-offers.md).
 import { sleep } from "../lib/app.mjs";
@@ -23,6 +25,90 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The names of the terms a change says it changed. */
 const terms = (change) => (change.moved?.revised?.changed ?? []).map(({ term }) => term);
+
+/**
+ * Two moves arranged, changed and called off in turn, and undone in another order than they were made in: the game keeps
+ * one list of the moves due for all of them, so each undo goes by that list as it is by then.
+ */
+async function outOfOrder({ app, report, from, to, other, deal, player, listed, today }) {
+  const plans = (uid) => app.invoke("plan_arranged_transfer", { uid, club: other.uid, deal });
+  let second = null;
+  for (const candidate of (await clubPlayers(app, from, 20)).slice(3)) {
+    if (candidate.uid !== player.uid && (await plans(candidate.uid)).ok) {
+      second = candidate;
+      break;
+    }
+  }
+  if (second === null) {
+    report.skip("undoes two moves out of order", "one player alone can go");
+    return;
+  }
+  const arrange = (who, club) => app.must("arrange_transfer", { uid: who.uid, club: club.uid, deal });
+  const undo = (change) => app.invoke("undo_change", { id: change.id });
+  const waiting = async () => (await app.must("pending_moves")).filter((row) => row.byEditor).map((row) => row.uid).sort();
+  const both = [player.uid, second.uid].sort();
+  const numberOf = async (who) => (await app.must("pending_moves")).find((row) => row.uid === who.uid).number;
+  const undoneAt = async (change) => (await app.must("change_log")).find((entry) => entry.id === change.id).undoneAt;
+
+  const first = await arrange(player, to);
+  const off = await app.must("call_off_pending_move", { uid: player.uid, number: await numberOf(player) });
+  // He is agreed with another club in the meantime: the first move cannot wait beside it.
+  const elsewhere = await arrange(player, other);
+  const clash = await undo(off);
+  report.check(
+    "a move called off does not come back while another waits for him",
+    !clash.ok && clash.error.code === "arrange.underWay",
+    clash.ok ? "undone" : clash.error.code,
+  );
+  const gone = await undo(elsewhere);
+  const arranged = await arrange(second, other);
+  const back = await undo(off);
+  report.check(
+    "it comes back beside one arranged since",
+    gone.ok && back.ok && same(await waiting(), both),
+    `${JSON.stringify(gone.error ?? back.error)} ${await waiting()}`,
+  );
+  const changed = await app.must("change_pending_move", {
+    uid: player.uid,
+    number: await numberOf(player),
+    change: { day: dayAfter(today, 14) },
+  });
+  const taken = await undo(first);
+  report.check(
+    "undoing the first takes it back, with what was changed of it, and leaves the other",
+    taken.ok && same(await waiting(), [second.uid]) && (await undoneAt(changed)) !== null,
+    `${JSON.stringify(taken.error)} ${await waiting()}`,
+  );
+  // Between the two, the wage and the day are held against what the clubs agreed.
+  const terms = { uid: second.uid, number: await numberOf(second) };
+  const refused = async (what, change, code) => {
+    const plan = await app.invoke("change_pending_move", { ...terms, change });
+    report.check(`${what} is refused`, !plan.ok && plan.error.code === code, plan.ok ? "changed" : plan.error.code);
+    if (plan.ok) await undo(plan.value);
+  };
+  await refused("a wage below the part the selling club pays", { wage: 500 }, "move.outOfRange");
+  const last = await undo(arranged);
+  const left = await app.must("pending_moves");
+  report.check("with both undone the list is as it was", last.ok && same(left, listed), `${listed.length} → ${left.length} moves`);
+}
+
+/** A player the game is to move on a day of its own stays where he is until then: no move now, and no release. */
+async function theGamesOwn({ app, report, listed, clubs }) {
+  for (const row of listed.filter((move) => !move.byEditor)) {
+    const club = clubs.find(({ uid }) => uid !== row.from?.uid && uid !== row.to?.uid);
+    const found = await app.invoke("player_details", { uid: row.uid });
+    if (!found.ok || !club) continue;
+    const now = await app.invoke("plan_club_move", { uid: row.uid, club: club.uid, terms: {} });
+    const release = await app.invoke("plan_release", { uid: row.uid });
+    report.check(
+      "a player the game itself is to move cannot be moved or released before that",
+      [now, release].every((plan) => !plan.ok && plan.error.code === "arrange.underWay"),
+      `${row.name}: ${[now, release].map((plan) => plan.error?.code ?? "planned").join(", ")}`,
+    );
+    return;
+  }
+  report.skip("holds a player the game itself is to move", "the game has none agreed");
+}
 
 export async function run({ app, report }) {
   const connection = await app.must("current_connection");
@@ -179,6 +265,9 @@ export async function run({ app, report }) {
   }
   const left = await app.must("pending_moves");
   report.check("with everything undone the list is as it was", same(left, listed), `${listed.length} → ${left.length} moves`);
+
+  await outOfOrder({ app, report, from, to, other, deal, player, listed, today: connection.gameDate });
+  await theGamesOwn({ app, report, listed, clubs: [to, other] });
 
   // Three players to one club at once, each for half of his value.
   const uids = (await clubPlayers(app, from, 20)).slice(3).map(({ uid }) => uid);

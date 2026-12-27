@@ -16,7 +16,7 @@ use serde::Serialize;
 use crate::date::FmDate;
 use crate::profile::{RulesLayout, WindowsLayout};
 use crate::records::{Records, Traits, key};
-use crate::rules::{CompetitionRules, RuleError};
+use crate::rules::{CompetitionRules, RuleError, SeasonTurn};
 use crate::session::Session;
 use crate::transfer::{Patch, Patches};
 
@@ -89,12 +89,15 @@ pub struct TransferWindow {
     pub next_closes: Option<FmDate>,
     /// Whether it is open today.
     pub open: bool,
-    /// Whether the nation's rules hold it where a change of its days has to be written: one the game made itself is
-    /// left alone.
+    /// Whether the nation's rules hold its days where a change of them has to be written: a window the game made itself
+    /// is left alone, and so is one whose days they count.
     pub changeable: bool,
     /// The year this season began in.
     #[serde(skip)]
     season: u16,
+    /// The last day of the season, by the day the nation's seasons turn on; none where that is not known.
+    #[serde(skip)]
+    season_ends: Option<FmDate>,
     /// Where it is, and what it held.
     #[serde(skip)]
     at: u64,
@@ -129,8 +132,9 @@ struct Day {
     count: u16,
     day: u8,
     month: u8,
-    /// 0 for the season's first year, 1 for its second.
-    year: u8,
+    /// 0 for the season's first year, 1 for its second, -1 for the one before (Chile's open in December for the year to
+    /// come).
+    year: i8,
 }
 
 impl Day {
@@ -140,7 +144,7 @@ impl Day {
             count: u16::from_le_bytes([at(layout.day_count_from), at(layout.day_count_from + 1)]),
             day: at(layout.day_of_month),
             month: at(layout.day_month),
-            year: at(layout.day_year),
+            year: at(layout.day_year) as i8,
         }
     }
 
@@ -150,7 +154,7 @@ impl Day {
         bytes[count..count + 2].copy_from_slice(&self.count.to_le_bytes());
         bytes[layout.day_of_month as usize] = self.day;
         bytes[layout.day_month as usize] = self.month;
-        bytes[layout.day_year as usize] = self.year;
+        bytes[layout.day_year as usize] = self.year as u8;
     }
 
     /// The date it is in the season that began in `season`.
@@ -164,18 +168,32 @@ impl Day {
         FmDate::from_number(year * 10_000 + i64::from(self.month) * 100 + i64::from(self.day))
     }
 
-    /// The day `date` is for a season that began in `season`; none for a date in neither of its two years.
+    /// The day `date` is for a season that began in `season`; none for a date in neither of its two years nor in the
+    /// one before.
     fn of(date: FmDate, season: u16) -> Option<Self> {
-        let year = u8::try_from(date.year.checked_sub(season)?).ok().filter(|&year| year <= 1)?;
+        let year =
+            i8::try_from(i32::from(date.year) - i32::from(season)).ok().filter(|year| (-1..=1).contains(year))?;
         Some(Day { count: 0, day: date.day, month: date.month, year })
     }
 }
 
 impl TransferWindow {
-    /// The days a window may be given: from the first of the year this season began in to the last of the year after.
+    /// The days a window may be given: from the first of the year this season began in to the last day of the season, and
+    /// as far beyond them as its own days are. The next season has the same days a year later: one after this season's
+    /// end would come a year late from then on.
     pub fn bounds(&self) -> (FmDate, FmDate) {
-        (FmDate { year: self.season, month: 1, day: 1 }, FmDate { year: self.season + 1, month: 12, day: 31 })
+        let first = FmDate { year: self.season, month: 1, day: 1 };
+        let last = self.season_ends.unwrap_or(FmDate { year: self.season + 1, month: 12, day: 31 });
+        (self.opens.map_or(first, |opens| first.min(opens)), self.closes.map_or(last, |closes| last.max(closes)))
     }
+}
+
+/// The last day of the season that is on `today` in a nation whose seasons turn on `turn`.
+fn season_end(turn: SeasonTurn, today: FmDate) -> Option<FmDate> {
+    let turns =
+        |year: u16| FmDate::from_number(i64::from(year) * 10_000 + i64::from(turn.month) * 100 + i64::from(turn.day));
+    let next = turns(today.year).filter(|&turns| today < turns).or_else(|| turns(today.year + 1))?;
+    Some(next.plus_days(-1))
 }
 
 impl Session {
@@ -222,6 +240,7 @@ impl Session {
         let files: Vec<Vec<u64>> =
             files.map(|files| records.records_of(&files).into_iter().filter_map(of).collect()).unwrap_or_default();
         let today = self.game_date();
+        let season_ends = rules.season_turn.zip(today).and_then(|(turn, today)| season_end(turn, today));
         let mut found = Vec::new();
         for (index, at) in self.pointers_at(held_by + windows.list, MOST_WINDOWS)?.into_iter().enumerate() {
             let Some(held) =
@@ -262,6 +281,15 @@ impl Session {
             };
             let together = together.as_ref().and_then(record);
             let files: Vec<u64> = files.iter().filter_map(record).collect();
+            // Tried with a day like any other: nothing is written.
+            let any = Day { count: 0, day: 1, month: 1, year: 0 };
+            let takes_days = |&record: &u64| {
+                let mut tried = Patches::default();
+                [(FIRST_DAY, FIRST_FROM), (LAST_DAY, LAST_FROM)]
+                    .into_iter()
+                    .all(|(key, from)| recorded_day(&records, record, key, from, any, &mut tried).is_some())
+            };
+            let changeable = together.is_some() && !files.is_empty() && together.iter().chain(&files).all(takes_days);
             let uid = i32::from_le_bytes(held[windows.competition as usize..][..4].try_into().expect("4 bytes"));
             let window = TransferWindow {
                 index,
@@ -275,8 +303,9 @@ impl Session {
                 open: today.is_some_and(|today| {
                     opens.is_some_and(|opens| opens <= today) && closes.is_some_and(|closes| today <= closes)
                 }),
-                changeable: together.is_some() && !files.is_empty(),
+                changeable,
                 season,
+                season_ends,
                 at,
                 held,
                 together,
@@ -300,12 +329,10 @@ impl Session {
         let layout = self.layout.windows.as_ref().ok_or(RuleError::NotInLayout)?;
         let (first, last) = window.bounds();
         let days = (Day::of(opens, window.season), Day::of(closes, window.season));
-        let (Some(first_day), Some(last_day)) = days else {
+        let (true, (Some(first_day), Some(last_day))) = (first <= opens && opens <= closes && closes <= last, days)
+        else {
             return Err(RuleError::WindowDays { first, last });
         };
-        if opens > closes {
-            return Err(RuleError::WindowDays { first, last });
-        }
         let (Some(together), false) = (window.together, window.files.is_empty()) else {
             return Err(RuleError::WindowFixed);
         };
@@ -434,6 +461,8 @@ mod tests {
         // Counted from 1 January: Finland's 6 September, and a 29 January of the year after.
         assert_eq!(read([0xf9, 0, 0, 0, 0, 0]).in_season(2033), Some(date(20330906)));
         assert_eq!(read([0x8a, 1, 0, 0, 0, 0]).in_season(2033), Some(date(20340129)));
+        // Chile's summer: from 5 December of the year before.
+        assert_eq!(read([0, 0, 5, 0, 12, 0xff]).in_season(2027), Some(date(20261205)));
         // Neither: no day.
         assert_eq!(read([0; 6]).in_season(2033), None);
     }
@@ -446,7 +475,48 @@ mod tests {
         assert_eq!(bytes, [0, 0, 1, 0, 11, 0]);
         Day::of(date(20340630), 2033).expect("in the season").write(&layout, &mut bytes);
         assert_eq!(bytes, [0, 0, 30, 0, 6, 1]);
-        assert_eq!(Day::of(date(20321231), 2033), None);
+        Day::of(date(20321205), 2033).expect("in the year before").write(&layout, &mut bytes);
+        assert_eq!(bytes, [0, 0, 5, 0, 12, 0xff]);
+        assert_eq!(Day::of(date(20311231), 2033), None);
         assert_eq!(Day::of(date(20350101), 2033), None);
+    }
+
+    #[test]
+    fn a_window_s_days_lie_in_its_season() {
+        let turn = |month, day| SeasonTurn { month, day };
+        let ends = |turn, today| season_end(turn, date(today)).map(FmDate::to_number);
+        // England's seasons turn on 25 June, Norway's on 13 January, Finland's on 25 December.
+        assert_eq!(ends(turn(6, 25), 20270813), Some(20280624));
+        assert_eq!(ends(turn(6, 25), 20280610), Some(20280624));
+        assert_eq!(ends(turn(6, 25), 20280625), Some(20290624));
+        assert_eq!(ends(turn(1, 13), 20270813), Some(20280112));
+        assert_eq!(ends(turn(12, 25), 20270813), Some(20271224));
+
+        let bounds = |season_ends, opens, closes| {
+            let window = TransferWindow {
+                index: 0,
+                kind: WindowKind::Transfers,
+                highest_level: None,
+                lowest_level: None,
+                opens: Some(date(opens)),
+                closes: Some(date(closes)),
+                next_opens: None,
+                next_closes: None,
+                open: false,
+                changeable: true,
+                season: 2027,
+                season_ends: Some(date(season_ends)),
+                at: 0,
+                held: Vec::new(),
+                together: None,
+                files: Vec::new(),
+            };
+            let (first, last) = window.bounds();
+            (first.to_number(), last.to_number())
+        };
+        assert_eq!(bounds(20280624, 20270615, 20270901), (20270101, 20280624));
+        // The Republic of Ireland's winter window goes on past the turn, and Chile's summer one opens before its year.
+        assert_eq!(bounds(20280101, 20271201, 20280222), (20270101, 20280222));
+        assert_eq!(bounds(20271231, 20261205, 20270218), (20261205, 20271231));
     }
 }

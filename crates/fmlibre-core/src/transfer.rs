@@ -148,6 +148,8 @@ pub struct ClubMove {
     numbers: Vec<ReturnedNumber>,
     /// The work permits it gave.
     permits: Vec<PermitSet>,
+    /// The UIDs of those who need one where they went, and could not be given it.
+    pub no_permit: Vec<u32>,
 }
 
 /// A squad number the undo of a move gives back: the player at `object`, out of the list of `team` while the move
@@ -457,6 +459,10 @@ pub enum MoveError {
     },
     /// The move is no longer agreed and waiting for its day: the game made it, or it was called off.
     NotPending,
+    /// The day an undo would give an agreed move back, a number like 20280629, is over.
+    DayOver {
+        day: i64,
+    },
     /// A loan must end after the day he joins, and no later than his contract: between these days, as numbers like
     /// 20280629.
     LoanEnd {
@@ -668,6 +674,7 @@ impl fmt::Display for MoveError {
             MoveError::NotPending => {
                 f.write_str("the move is no longer waiting for its day: the game made it, or it was called off")
             }
+            MoveError::DayOver { day } => write!(f, "the day the move goes back to, {day}, is over"),
             MoveError::LoanEnd { earliest, latest } => write!(
                 f,
                 "the loan must end between {earliest} and {latest}: after the day he joins, and no later than his \
@@ -775,6 +782,7 @@ impl Coded for MoveError {
             MoveError::DealUnderWay => "arrange.underWay",
             MoveError::MoveDay { .. } => "arrange.day",
             MoveError::NotPending => "arrange.notPending",
+            MoveError::DayOver { .. } => "arrange.dayOver",
             MoveError::LoanEnd { .. } => "loan.end",
             MoveError::NoLoanModel => "loan.noModel",
             MoveError::NoGameMemory => "arrange.noMemory",
@@ -828,6 +836,7 @@ impl Coded for MoveError {
             }
             MoveError::NoCompetition { uid } => vec![("uid", uid.to_string())],
             MoveError::BuyBackDays { earliest } => vec![("earliest", earliest.to_string())],
+            MoveError::DayOver { day } => vec![("day", day.to_string())],
             MoveError::Locked(lock) => lock.params(),
             MoveError::Memory(err) => err.params(),
             _ => Vec::new(),
@@ -1615,8 +1624,26 @@ impl Session {
         let MovePlan { player, from_club, to_club, other, released, .. } = *plan;
         let numbers = plan.numbers.clone();
         let grew = plan.grow.len();
-        let permits = plan.permits.iter().filter_map(|permit| self.grant(permit).ok()).collect();
-        Ok(ClubMove { player, from_club, to_club, other, released, grew, patches, selections, numbers, permits })
+        let (mut permits, mut no_permit) = (Vec::new(), Vec::new());
+        for permit in &plan.permits {
+            match self.grant(permit) {
+                Ok(given) => permits.push(given),
+                Err(_) => no_permit.push(permit.player()),
+            }
+        }
+        Ok(ClubMove {
+            player,
+            from_club,
+            to_club,
+            other,
+            released,
+            grew,
+            patches,
+            selections,
+            numbers,
+            permits,
+            no_permit,
+        })
     }
 
     /// Moves the player back as he was, provided memory still holds everything the move
@@ -1980,6 +2007,7 @@ mod tests {
             selections: Vec::new(),
             numbers: vec![ReturnedNumber { object: mover, team: old, number: 7 }],
             permits: Vec::new(),
+            no_permit: Vec::new(),
         };
         let plays_for = || session.process.read_u64(mover + p.team).expect("his team");
         let wears = || session.process.read_bytes(number, 1).expect("his number")[0];

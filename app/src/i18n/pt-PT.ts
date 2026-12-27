@@ -148,6 +148,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Não há espaço para outro modelo. Apague um primeiro.",
   "template.taken": (p) => `Já existe um modelo chamado ${p.name}.`,
   "template.notOne": () => "Isto não é um modelo do FMLibreEditor.",
+  "template.unknownPart": (p) => `Esta versão não conhece «${p.part}» no modelo. Pode ser de uma versão mais recente.`,
   "template.step": (p) => `Não é possível ler a alteração ${p.number} do modelo.`,
   "template.condition": (p) =>
     `A condição de ${p.field === "age" ? "Idade" : field(p.field)} precisa de um mínimo ou um máximo, o menor primeiro.`,
@@ -157,6 +158,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Os limites têm de estar por ordem e entre ${p.min} e ${p.max}.`,
   "freezer.until": () => `Esse dia já passou.`,
+  "freezer.held": (p) => `Limites de congelamento mantêm ${field(p.field)}. Retira-os antes de anular isto.`,
   "team.noTactics": () =>
     "O editor não consegue ler o grau de familiaridade desta equipa com a tática: esta versão do jogo ainda não foi verificada para isso, ou a equipa não joga com uma tática escolhida por si.",
   "edit.unknownField": (p) => `Não existe um campo editável “${p.field}” aqui.`,
@@ -183,6 +185,9 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `A transferência pode ser em ${dayText(p.earliest)} ou depois.`
       : `A transferência tem de ser entre ${dayText(p.earliest)} e ${dayText(p.latest)}: depois de hoje e enquanto ele tem contrato com o clube que deixa.`,
+  "arrange.underWay": () => "O jogador já tem uma transferência acordada, ou uma proposta ainda sem resposta. Uma acordada pode ser cancelada em “Transferências futuras”.",
+  "arrange.dayOver": (p) => `O dia dela, ${dayText(p.day)}, já passou: combine a transferência de novo.`,
+  "move.noValue": () => "O jogo não lhe dá um valor: escolha antes o mesmo preço para cada um.",
   "arrange.notPending": () => "Esta transferência já não espera o dia dela: o jogo já a fez, ou foi cancelada.",
   "arrange.clauseLayout": () =>
     "Esta versão do jogo não permite prestações, bónus, preço de recompra nem contribuição para o salário.",
@@ -200,6 +205,7 @@ const errors: ErrorTexts = {
   "tendency.unknown": () => "O jogo não tem esta tendência, ou não com esta força.",
   "knowledge.unknown": () => "Ninguém pode conhecer este país, ou não tão bem.",
   "language.native": () => "É o seu idioma nativo: o nível não pode ser alterado.",
+  "person.layout": () => "O editor não consegue ler esta parte de uma pessoa nesta versão do jogo.",
   "promise.gone": () => "O jogo já não tem esta promessa; recarregue os dados e tente de novo.",
   "promise.held": () =>
     "O jogo guarda esta promessa também num sítio que o editor não conhece, por isso não foi alterada.",
@@ -2113,8 +2119,8 @@ export const ptPT: Strings = {
       goalkeepersOver: (age: number) => `Guarda-redes com mais de ${format(age)} anos`,
       outfieldOver: (age: number) => `Jogadores de linha com mais de ${format(age)} anos`,
       /** Trained at the club, in the nation, or at either, between two ages. */
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `formados entre ${format(fromAge)} e ${format(toAge)} anos`;
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `formados entre ${format(fromAge)} e ${format(toAge)} anos${butLoans ? ", sem empréstimos" : ""}`;
         if (from === "club") {
           return `Formado no clube (${ages})`;
         }
@@ -2572,6 +2578,7 @@ export const ptPT: Strings = {
     /** Under a move that released a player of the new club to make room: that player. */
     released: (name: string) => `${name} dispensado`,
     workPermit: (name: string) => `Licença de trabalho dada a ${name}`,
+    noWorkPermit: (name: string) => `${name} precisa de uma licença de trabalho, que não pôde ser dada`,
     /** Under a transfer that had a fee: the amount, written out. */
     fee: (amount: string) => `Valor: ${amount}`,
     /** Under a transfer arranged for the game to make: the day it moves him (and pays the fee). */
@@ -5043,6 +5050,7 @@ export const ptPT: Strings = {
     buildMenu: "Construir um jogador…",
     buildTitle: "Construir um jogador",
     buildNote: "Novos atributos para posição, função, capacidade e tipo de jogador",
+    others: (count: number) => `Outros valores que mudam (${format(count)})`,
     buildIntro: "Distribui novos atributos como os têm os jogadores do jogo nessa posição.",
     written: (count: number) => (count === 1 ? "1 valor escrito" : `${format(count)} valores escritos`),
     search: "Jogador a copiar",

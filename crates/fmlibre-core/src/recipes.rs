@@ -63,7 +63,7 @@ static RECIPES: LazyLock<Vec<Recipe>> = LazyLock::new(|| {
                 Step::group("goalkeeping", Who::Goalkeepers, young()),
                 Step::group("mental", Who::Anyone, young()),
                 Step::group("physical", Who::Anyone, young()),
-                // After the groups: a later step for a field takes the place of an earlier one.
+                // More than the groups before ask for.
                 at_least("attribute.determination", 16),
                 at_least("attribute.consistency", 15),
                 at_least("attribute.important_matches", 15),
@@ -156,17 +156,23 @@ mod tests {
         Facts { age: Some(age), goalkeeper, today: FmDate::from_number(20260718) }
     }
 
-    /// What the recipe `key` does to someone, field by field, with what cannot be worked out.
+    /// What the recipe `key` does to someone, field by field and step by step, with what cannot be worked out.
     fn operations(key: &str, facts: Facts) -> Vec<(Field, Result<Operation, &'static str>)> {
         let template = recipe_template(key).expect(key);
         let ready = Ready::new(template, &all(template.entity), facts.today, |_| None).expect("ready");
         assert!(ready.closed().is_empty(), "{key} names a field the layout does not have");
         let found = ready.operations(&facts).into_iter();
-        found.map(|(field, operation)| (field.clone(), operation.map_err(|err| err.code()))).collect()
+        found
+            .flat_map(|(field, steps)| match steps {
+                Ok(steps) => steps.into_iter().map(|operation| (field.clone(), Ok(operation))).collect(),
+                Err(err) => vec![(field.clone(), Err(err.code()))],
+            })
+            .collect()
     }
 
+    /// The last step for the field `key`.
     fn operation(operations: &[(Field, Result<Operation, &'static str>)], key: &str) -> Option<Operation> {
-        let found = operations.iter().find(|(field, _)| field.key == key);
+        let found = operations.iter().rfind(|(field, _)| field.key == key);
         found.map(|(_, operation)| operation.expect("an operation"))
     }
 
@@ -227,7 +233,7 @@ mod tests {
         // Attributes are stored five to a point: 11 is 55, 14 is 70.
         assert_eq!(operation(&young, "attribute.passing"), Some(Operation::AtLeast { value: 55 }));
         assert_eq!(operation(&older, "attribute.passing"), Some(Operation::AtLeast { value: 70 }));
-        // The step for determination comes after its group's, and takes its place.
+        // The step for determination comes after its group's, and asks for more.
         assert_eq!(operation(&young, "attribute.determination"), Some(Operation::AtLeast { value: 80 }));
         assert_eq!(operation(&young, "attribute.injury_proneness"), Some(Operation::AtMost { value: 30 }));
         assert_eq!(operation(&young, "personality.professionalism"), Some(Operation::AtLeast { value: 17 }));

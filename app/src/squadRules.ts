@@ -72,13 +72,13 @@ const PATTERNS: readonly (readonly [RegExp, (found: RegExpExecArray) => string])
   [/^over_(\d+)_(?:keepers|goalkeepers)$/, (m) => text.who.goalkeepersOver(Number(m[1]))],
   [/^over_(\d+)_outfield_players$/, (m) => text.who.outfieldOver(Number(m[1]))],
   [
-    /^homegrown_players_(\d+)_(\d+)(?:_ignore_loans)?_from_(club|nation|club_or_nation)$/,
-    (m) => text.who.homegrown(FROM[m[3] as keyof typeof FROM], Number(m[1]), Number(m[2])),
+    /^homegrown_players_(\d+)_(\d+)(_ignore_loans)?_from_(club|nation|club_or_nation)$/,
+    (m) => text.who.homegrown(FROM[m[4] as keyof typeof FROM], Number(m[1]), Number(m[2]), m[3] !== undefined),
   ],
   // One that names no ages: the same words without them.
   [
     /^homegrown_players_from_(club|nation|club_or_nation)$/,
-    (m) => shortWho(text.who.homegrown(FROM[m[1] as keyof typeof FROM], 0, 21)),
+    (m) => shortWho(text.who.homegrown(FROM[m[1] as keyof typeof FROM], 0, 21, false)),
   ],
   [
     /^u(\d+)_homegrown_players_(\d+)_(\d+)_from_nation$/,

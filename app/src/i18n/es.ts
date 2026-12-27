@@ -264,6 +264,7 @@ const errors: ErrorTexts = {
   "template.full": () => "No caben más plantillas. Elimina una primero.",
   "template.taken": (p) => `Ya hay una plantilla llamada ${p.name}.`,
   "template.notOne": () => "Esto no es una plantilla de FMLibreEditor.",
+  "template.unknownPart": (p) => `Esta versión no conoce «${p.part}» en la plantilla. Puede ser de una versión posterior.`,
   "template.step": (p) => `No se puede leer el cambio ${p.number} de la plantilla.`,
   "template.condition": (p) =>
     `La condición de ${p.field === "age" ? "Edad" : field(p.field)} necesita un mínimo o un máximo, el menor primero.`,
@@ -273,6 +274,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Los límites deben estar en orden y entre ${p.min} y ${p.max}.`,
   "freezer.until": () => `Ese día ya ha pasado.`,
+  "freezer.held": (p) => `Unos límites de congelación mantienen ${field(p.field)}. Quítalos antes de deshacer esto.`,
   "team.noTactics": () =>
     "El editor no puede leer cuánto conoce este equipo su táctica: esta versión del juego no se ha comprobado, o el " +
     "equipo no juega una táctica que elijas tú.",
@@ -327,7 +329,7 @@ const errors: ErrorTexts = {
     "El juego no tiene sitio para otro contrato hasta que haga uno él mismo, como hace al pasar los días: avanza un " +
     "día en el juego y vuelve a intentarlo.",
   "arrange.unknown": () => "El editor no encuentra dónde guarda el juego sus traspasos en esta versión del juego.",
-  "arrange.underWay": () => "El jugador ya tiene un movimiento acordado, o una oferta sin responder.",
+  "arrange.underWay": () => "El jugador ya tiene un movimiento acordado, o una oferta sin responder. Uno acordado se puede cancelar en «Futuros traspasos».",
   "arrange.noMemory": () =>
     "El editor no pudo reservar memoria en el juego para esto: el sistema no le dejó ejecutar por él las propias " +
     "funciones del juego.",
@@ -341,6 +343,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `El movimiento puede ser como pronto el ${dayText(p.earliest)}.`
       : `El movimiento debe ser entre el ${dayText(p.earliest)} y el ${dayText(p.latest)}: después de hoy y mientras tenga contrato con el club que deja.`,
+  "arrange.dayOver": (p) => `Su día, el ${dayText(p.day)}, ya ha pasado: vuelve a acordar el movimiento.`,
+  "move.noValue": () => "El juego no le da un valor del que tomar un porcentaje: elige la misma cantidad para cada uno.",
   "arrange.notPending": () => "Este movimiento ya no espera su día: el juego lo hizo o se canceló.",
   "arrange.clauseLayout": () =>
     "Esta versión del juego no admite plazos, primas, precio de recompra ni contribución al sueldo.",
@@ -358,6 +362,7 @@ const errors: ErrorTexts = {
   "tendency.unknown": () => "El juego no tiene esa tendencia, o no con esa fuerza.",
   "knowledge.unknown": () => "Nadie puede conocer ese país, o no tan bien.",
   "language.native": () => "Es su idioma nativo: su nivel no se puede cambiar.",
+  "person.layout": () => "El editor no puede leer esta parte de una persona en esta versión del juego.",
   "promise.gone": () => `El juego ya no tiene esta promesa; ${reload}.`,
   "promise.held": () =>
     "El juego guarda esta promesa también en un sitio que el editor no conoce, así que no se ha tocado.",
@@ -2008,8 +2013,8 @@ export const es: Strings = {
       foreignOver: (age) => `Jugadores extranjeros de más de ${format(age)} años`,
       goalkeepersOver: (age) => `Porteros de más de ${format(age)} años`,
       outfieldOver: (age) => `Jugadores de campo de más de ${format(age)} años`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `formados entre los ${format(fromAge)} y los ${format(toAge)} años`;
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `formados entre los ${format(fromAge)} y los ${format(toAge)} años${butLoans ? ", sin cesiones" : ""}`;
         if (from === "club") {
           return `Formados en el club (${ages})`;
         }
@@ -2368,6 +2373,7 @@ export const es: Strings = {
     swappedWith: (name) => `Intercambiado por ${name}`,
     released: (name) => `Contrato rescindido: ${name}`,
     workPermit: (name) => `Permiso de trabajo para ${name}`,
+    noWorkPermit: (name) => `${name} necesita un permiso de trabajo que no se pudo dar`,
     fee: (amount) => `Traspaso: ${amount}`,
     arranged: (date) => `El juego hace el movimiento el ${date}`,
     arrangedLoan: (day, until) => `El juego hace la cesión el ${day}, hasta el ${until}`,
@@ -4753,6 +4759,7 @@ export const es: Strings = {
     buildMenu: "Diseñar un jugador…",
     buildTitle: "Diseñar un jugador",
     buildNote: "Atributos nuevos según posición, rol, calidad y tipo de jugador",
+    others: (count) => `Otros valores que cambian (${format(count)})`,
     buildIntro: "Reparte atributos nuevos como los tienen los jugadores del juego en ese puesto.",
     written: (count: number) => (count === 1 ? "1 valor escrito" : `${format(count)} valores escritos`),
     search: "Jugador del que copiar",

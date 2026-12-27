@@ -47,6 +47,9 @@ const JOBS = [
   "technical_director",
 ];
 
+/** What has become of a promise, in the order of the numbers a change has for it. */
+const STATES: readonly PersonPromise["state"][] = ["open", "kept", "broken"];
+
 /** The age from which the fixture's players have plans for the time after, as the game's have. */
 const PLANS_FROM = 29;
 
@@ -258,9 +261,9 @@ export function changePromise(
         );
   const [field, old, now] =
     edit === "remove"
-      ? ["promise.held", 1, 0]
+      ? ["promise.held", STATES.indexOf(promise.state) + 1, 0]
       : edit === "keep"
-        ? ["promise.kept", 0, 1]
+        ? ["promise.kept", STATES.indexOf(promise.state), 1]
         : ["promise.until", promise.until ? number(promise.until) : 0, edit.until];
   return {
     field: field as string,

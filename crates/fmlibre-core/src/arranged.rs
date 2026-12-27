@@ -116,6 +116,10 @@ const SEASON_LOAN_ENDS: u16 = 181;
 /// next.
 const SHORTEST_SEASON_LOAN: i64 = 30;
 
+/// The fewest days the contract he signs once a loan with a mandatory fee ends runs: about a season. His own may run out
+/// a day after the loan, as most of the game's end on 30 June, and the loan on day 181, 29 June in a leap year.
+const BOUGHT_FOR: i64 = 300;
+
 /// A date the game has not set: day 1 of 1900.
 pub(crate) const UNSET_DATE: [u8; 4] = [0x01, 0x00, 0x6C, 0x07];
 
@@ -281,7 +285,8 @@ pub struct ArrangedPlan {
 pub struct Arranged {
     pub player: u32,
     pub move_day: FmDate,
-    /// Where the offer and the contract went.
+    /// The offer's number, and where the offer and the contract went.
+    pub number: u32,
     pub offer: u64,
     pub contract: u64,
     /// What the clubs agree besides the fee, read back from the offer after it was written.
@@ -811,12 +816,12 @@ impl Session {
         };
 
         // The contract he is to have with the club he joins, made from his own, from `start`. It keeps its end unless the
-        // terms give another, as a move made now keeps it; one that ends by then runs to the end of next season, as a
-        // new contract does.
-        let full_contract = |terms: MoveTerms, start: FmDate| -> Result<Vec<u8>, MoveError> {
+        // terms give another, as a move made now keeps it; one that ends less than `left` days after that runs to the
+        // end of next season, as a new contract does.
+        let full_contract = |terms: MoveTerms, start: FmDate, left: i64| -> Result<Vec<u8>, MoveError> {
             let model = process.read_bytes(leaving.contract, contract_size as usize)?;
             let own_end = field(&model, c.expires, Kind::Date);
-            let kept = (own_end > start.to_number()).then_some(own_end);
+            let kept = (own_end >= start.plus_days(left).to_number()).then_some(own_end);
             let terms = MoveTerms { expires: terms.expires.or(kept), ..terms };
             let signs = if start == next_day { today } else { start };
             Ok(self.new_contract(model, leaving.object, joining.senior, terms, signs, start, None))
@@ -828,7 +833,7 @@ impl Session {
                 let template = process.read_bytes(model_offer, t.offer_size as usize)?;
                 let fee = u32::try_from(deal.fee).expect("checked against MAX_FEE");
                 let offer = offer_bytes(t, &template, agreed, fee);
-                let contract = full_contract(deal.terms, move_day)?;
+                let contract = full_contract(deal.terms, move_day, 1)?;
                 let made = NewContract {
                     wage: field(&contract, c.wage, Kind::I32),
                     expires: field(&contract, c.expires, Kind::Date),
@@ -867,7 +872,7 @@ impl Session {
                 // A mandatory fee signs him for good on the loan's last day, on his own wage.
                 let later = match FmDate::from_number(loan.until).filter(|_| loan.buys()) {
                     Some(last) => {
-                        let contract = full_contract(MoveTerms::default(), last)?;
+                        let contract = full_contract(MoveTerms::default(), last, BOUGHT_FOR)?;
                         Some((contract, self.placement(leaving.contract, contract_size, pools)?))
                     }
                     None => None,
@@ -924,6 +929,7 @@ impl Session {
                 let mut done = Arranged {
                     player: plan.player,
                     move_day: plan.move_day,
+                    number: plan.offer_number,
                     offer: placed.0,
                     contract: placed.1,
                     clauses: TransferClauses::default(),
@@ -954,12 +960,23 @@ impl Session {
         }
     }
 
-    /// Takes an arranged transfer back, provided the game still holds everything it wrote: until the day of the move.
-    /// The blocks of the game's heap it took are given back.
+    /// Takes an arranged transfer back, until the day of the move. While the game holds everything it wrote, that goes,
+    /// and the blocks of the game's heap it took are given back. The lists it is in are every deal's, though: once
+    /// another has been agreed, made or called off, or this one was changed, it is called off instead, as the game calls
+    /// one off (see `pending.rs`).
     pub fn undo_arranged_transfer(&self, done: &Arranged) -> Result<(), MoveError> {
-        self.undo_patches(&done.patches)?;
-        self.give_back(&done.blocks);
-        Ok(())
+        let changed = match self.undo_patches(&done.patches) {
+            Ok(()) => {
+                self.give_back(&done.blocks);
+                return Ok(());
+            }
+            Err(MoveError::Changed { address }) => MoveError::Changed { address },
+            Err(err) => return Err(err),
+        };
+        match self.plan_call_off(done.player, done.number) {
+            Ok(plan) if plan.is_of(done.offer) => self.apply_pending_change(&plan).map(|_| ()),
+            _ => Err(changed),
+        }
     }
 
     /// The writes of an arranged transfer: the offer and the contract placed, the entry and the move due made in blocks
@@ -1115,7 +1132,7 @@ impl Session {
     /// Adds `elements` (one or more, of 4 or 8 bytes each) at the end of the list `(begin, end, capacity)` at `header`: in
     /// the room it has, or in a block of the game's heap half as large again, which the list then points at. The old
     /// block stays as it was, for the undo.
-    fn add_to_list<const N: usize>(
+    pub(crate) fn add_to_list<const N: usize>(
         &self,
         header: u64,
         elements: &[[u8; N]],

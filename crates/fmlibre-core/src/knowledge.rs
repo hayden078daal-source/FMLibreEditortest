@@ -9,11 +9,12 @@
 //! (docs/recon/fm27-staff.md). What a club knows of the world is what its staff know.
 //!
 //! A level is changed where it is. A nation he did not know gets a record in a block of the game's heap, put into the
-//! list at its place, and one he is to know nothing of leaves the list; its record stays where it is.
+//! list at its place, and one he is to know nothing of leaves the list; its record stays where it is, for the undo.
 
 use fmlibre_mem::is_user_pointer;
 use serde::Serialize;
 
+use crate::date::FmDate;
 use crate::edit::{Kind, Target};
 use crate::own_memory::CAN_ALLOCATE;
 use crate::players::{Nation, nation_name, nation_uid};
@@ -57,6 +58,8 @@ pub struct KnowledgeSet {
     pub women: bool,
     pub before: Option<u8>,
     pub after: Option<u8>,
+    /// Where the record of a nation he knows no more is, and what it holds.
+    left: Option<(u64, Vec<u8>)>,
 }
 
 /// The record of a nation someone knows, as the game has it.
@@ -103,19 +106,34 @@ impl Session {
         women: Option<bool>,
         level: Option<u8>,
     ) -> Result<KnowledgeSet, MoveError> {
-        let today = self.game_date().map_or(0, crate::FmDate::to_number);
-        let mut blocks = Vec::new();
-        self.knowledge_change(member, nation, women, level, today, &mut blocks)
-            .and_then(|(patches, done)| self.apply_patches(&patches.0).map(|()| done))
-            .inspect_err(|_| self.give_back(&blocks))
+        // The game's own go down to nothing; one is taken away instead.
+        if level == Some(0) {
+            return Err(MoveError::UnknownKnowledge);
+        }
+        self.write_knowledge(member, nation, women, level, None)
     }
 
     /// Puts back how well someone knew the nation `done` changed.
     pub fn undo_nation_knowledge(&self, done: &KnowledgeSet) -> Result<(), MoveError> {
-        match self.set_nation_knowledge(&done.member, &done.nation, Some(done.women), done.before) {
+        match self.write_knowledge(&done.member, &done.nation, Some(done.women), done.before, done.left.as_ref()) {
             Ok(_) | Err(MoveError::SameRelation) => Ok(()),
             Err(err) => Err(err),
         }
+    }
+
+    fn write_knowledge(
+        &self,
+        member: &Target,
+        nation: &Nation,
+        women: Option<bool>,
+        level: Option<u8>,
+        left: Option<&(u64, Vec<u8>)>,
+    ) -> Result<KnowledgeSet, MoveError> {
+        let today = self.game_date().ok_or(MoveError::NoDate)?;
+        let mut blocks = Vec::new();
+        self.knowledge_change(member, nation, women, level, left, today, &mut blocks)
+            .and_then(|(patches, done)| self.apply_patches(&patches.0).map(|()| done))
+            .inspect_err(|_| self.give_back(&blocks))
     }
 
     fn knowledge_places(&self) -> Result<Places<'_>, MoveError> {
@@ -140,17 +158,20 @@ impl Session {
     }
 
     /// The writes that have the member of staff know `nation` as well as `level` says, on the day `today`, and what they
-    /// come to. The record of a nation new to him, and a longer list, go into `blocks` of the game's heap.
+    /// come to. A nation he does not know gets the record `left` when he knew it before, or a new one; that and a longer
+    /// list go into `blocks` of the game's heap.
+    #[expect(clippy::too_many_arguments)]
     fn knowledge_change(
         &self,
         member: &Target,
         nation: &Nation,
         women: Option<bool>,
         level: Option<u8>,
-        today: i64,
+        left: Option<&(u64, Vec<u8>)>,
+        today: FmDate,
         blocks: &mut Vec<u64>,
     ) -> Result<(Patches, KnowledgeSet), MoveError> {
-        if level.is_some_and(|level| !(1..=MOST_KNOWLEDGE).contains(&level)) {
+        if level.is_some_and(|level| level > MOST_KNOWLEDGE) {
             return Err(MoveError::UnknownKnowledge);
         }
         let places = self.knowledge_places()?;
@@ -170,18 +191,22 @@ impl Session {
         if before == level {
             return Err(MoveError::SameRelation);
         }
-        let mut patches = Patches::default();
+        let (mut patches, mut leaves) = (Patches::default(), None);
         match (place, level) {
             (Some(place), Some(level)) => patches.push(known[place].at + LEVEL, [known[place].level], [level]),
             (Some(place), None) => {
                 let list = list.ok_or(MoveError::NoPeople)?;
                 removal_patches(&list, place, &list.elements(&self.process)?, &mut patches);
+                leaves = Some((known[place].at, self.process.read_bytes(known[place].at, RECORD)?));
             }
             (None, Some(level)) => {
                 if known.len() as u64 >= MOST_NATIONS || !CAN_ALLOCATE {
                     return Err(MoveError::RelationsFull);
                 }
-                let made = self.new_known(teams, level, today, blocks)?;
+                let made = match left {
+                    Some((at, held)) if self.process.read_bytes(*at, RECORD).is_ok_and(|now| now == *held) => *at,
+                    _ => self.new_known(teams, level, today, blocks)?,
+                };
                 // Among the others by the id of the teams, as the game has them.
                 let uid = |teams: u64| self.process.read_u32(teams + places.national.container_uid).ok();
                 let place = known.iter().take_while(|known| uid(known.teams) < uid(teams)).count();
@@ -189,18 +214,19 @@ impl Session {
             }
             (None, None) => {}
         }
-        Ok((patches, KnowledgeSet { member: *member, nation: nation.clone(), women, before, after: level }))
+        let nation = nation.clone();
+        Ok((patches, KnowledgeSet { member: *member, nation, women, before, after: level, left: leaves }))
     }
 
     /// A record that says that someone knows the football of the nation of `teams` as well as `level` says since `today`,
     /// in a block of the game's heap.
-    fn new_known(&self, teams: u64, level: u8, today: i64, blocks: &mut Vec<u64>) -> Result<u64, MoveError> {
+    fn new_known(&self, teams: u64, level: u8, today: FmDate, blocks: &mut Vec<u64>) -> Result<u64, MoveError> {
         let made = self.heap_block(RECORD)?;
         blocks.push(made);
         let mut bytes = [0u8; RECORD];
         bytes[..8].copy_from_slice(&teams.to_le_bytes());
         let day = DAY as usize;
-        bytes[day..day + 4].copy_from_slice(&Kind::Date.encode(today, &[0; 4]));
+        bytes[day..day + 4].copy_from_slice(&Kind::Date.encode(today.to_number(), &[0; 4]));
         bytes[LEVEL as usize] = level;
         self.process.write_bytes(made, &bytes)?;
         Ok(made)
@@ -308,13 +334,23 @@ mod tests {
             known.iter().map(|known| (known.teams, known.level)).collect::<Vec<_>>()
         };
         assert_eq!(known(), [(men[0], 100), (men[1], 63)]);
-        let set = |nation: &Nation, women: Option<bool>, level: Option<u8>| {
-            let (patches, done) = session.knowledge_change(&member, nation, women, level, 20270726, &mut Vec::new())?;
+        let today = FmDate::from_number(20_270_726).expect("a day");
+        let put = |nation: &Nation, women: Option<bool>, level: Option<u8>, left: Option<&(u64, Vec<u8>)>| {
+            let (patches, done) =
+                session.knowledge_change(&member, nation, women, level, left, today, &mut Vec::new())?;
             session.write_patches(&patches.0)?;
             Ok::<_, MoveError>(done)
         };
+        let set = |nation: &Nation, women: Option<bool>, level: Option<u8>| put(nation, women, level, None);
         let done = set(&nations[1], None, Some(90)).expect("better");
         assert_eq!((done.women, done.before, done.after), (false, Some(63), Some(90)));
+        // One forgotten and remembered: the undo gives him the same record, with all the game had in it.
+        session.put(records + LEVEL + 1, &[40]);
+        let gone = set(&nations[0], Some(false), None).expect("forgotten");
+        assert_eq!((gone.before, known()), (Some(100), vec![(men[1], 90)]));
+        put(&nations[0], Some(false), gone.before, gone.left.as_ref()).expect("remembered");
+        assert_eq!(known(), [(men[0], 100), (men[1], 90)]);
+        assert_eq!(session.process.read_bytes(records + LEVEL, 2).expect("its levels"), [100, 40]);
         assert_eq!(set(&nations[0], Some(false), None).expect("forgotten").before, Some(100));
         assert_eq!(known(), [(men[1], 90)]);
         assert!(matches!(set(&nations[0], None, None), Err(MoveError::SameRelation)));

@@ -117,9 +117,11 @@ async function commands({ app, report, probe, details, was }) {
     await app.invoke("set_tendency", { uid, tendency: { id: first.id, value: 21 } }),
     await app.invoke("set_tendency", { uid, tendency: { id: 7, value: 10 } }),
     await app.invoke("set_nation_knowledge", { uid, nation: known.uid, women: known.women, level: 101 }),
+    await app.invoke("set_nation_knowledge", { uid, nation: known.uid, women: known.women, level: 0 }),
   ].map((answer) => (answer.ok ? "written" : answer.error.code));
-  report.check("a tendency over 20, one the game has no words for and a knowledge over 100 are refused",
-    text(refused) === text(["tendency.unknown", "tendency.unknown", "knowledge.unknown"]) && text(probed(probe, uid)) === text(was), refused.join(", "));
+  report.check("a tendency over 20, one the game has no words for and a knowledge of 0 or over 100 are refused",
+    text(refused) === text(["tendency.unknown", "tendency.unknown", "knowledge.unknown", "knowledge.unknown"]) &&
+      text(probed(probe, uid)) === text(was), refused.join(", "));
 }
 
 /** Opens the member of staff `uid` in the Staff tab. */
@@ -190,6 +192,11 @@ async function traits({ app, report, probe }) {
   for (const change of applied) await app.must("undo_change", { id: change.id });
   report.check("how he handles the media is edited and undone", failed.length === 0 && now.media === media &&
     text(probed(probe, human.uid)) === text(was), text(now));
+  await openMember(app, human.uid, human.name);
+  await app.profileTab("Tactics");
+  const shown = await app.js(`[...${PANEL}.querySelectorAll("[role=tabpanel]:not([hidden]) .ratings > div")].length`);
+  report.check("and his Tactics tab shows them", shown === 7, `${shown} rows`);
+  await app.shot("style-traits");
 }
 
 /** A player with plans for what follows readied for coaching, and undone in one. */

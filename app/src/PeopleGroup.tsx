@@ -300,6 +300,9 @@ function PeopleDialog({ entity, uid, name, person, knowledge, onClose }: PeopleG
   const bonds = (kind: Bond["kind"]) =>
     byLiking(person.bonds.filter((bond) => bond.kind === kind && !(kind === "person" && managers.has(bond.uid))));
   const spoken = new Set(person.languages.map((language) => language.id));
+  // Why he likes a human manager stays what it was; one he did not like before he likes as his manager.
+  const reasonFor = (manager: number) =>
+    person.bonds.find((bond) => bond.kind === "person" && bond.uid === manager)?.reason || AS_MANAGER;
 
   const add = (to: BondEnd, strength: number, reason: number) =>
     void write(async () => {
@@ -422,7 +425,7 @@ function PeopleDialog({ entity, uid, name, person, knowledge, onClose }: PeopleG
                       name={(typed) => `${manager.name} · ${feelingWord(typed)}`}
                       onSave={(strength) =>
                         void write(() =>
-                          setBond(entity, uid, { staff: manager.uid }, strength, strength > 0 ? AS_MANAGER : 0),
+                          setBond(entity, uid, { staff: manager.uid }, strength, strength > 0 ? reasonFor(manager.uid) : 0),
                         )
                       }
                     />
@@ -550,7 +553,7 @@ function KnowledgeSection({
 
   // A nation is known by its men's football or its women's, whichever he knows of the others: once is enough.
   const known = new Set(knowledge.map((nation) => nation.uid));
-  const level = numberIn(typed, 0, MOST_KNOWLEDGE);
+  const level = numberIn(typed, 1, MOST_KNOWLEDGE);
   const add = () => {
     if (level !== null && added !== "" && !busy) {
       void write(async () => {
@@ -570,7 +573,7 @@ function KnowledgeSection({
               <Strength
                 label={staffStyleText.knowledgeOf(name)}
                 value={nation.level}
-                min={0}
+                min={1}
                 busy={busy}
                 name={() => (
                   <WithPicture inline picture={<NationFlag uid={nation.uid} />}>
@@ -610,7 +613,7 @@ function KnowledgeSection({
         <StrengthBox
           label={staffStyleText.newKnowledge}
           typed={typed}
-          min={0}
+          min={1}
           busy={busy}
           onType={setTyped}
           onEnter={add}
@@ -909,11 +912,14 @@ export function JobsGroup({
   entity,
   uid,
   person,
+  goalkeeper = false,
   preferred,
 }: {
   entity: PersonEntity;
   uid: number;
   person: PersonDetails;
+  /** Of a player: whether he keeps goal, and so would coach goalkeepers. */
+  goalkeeper?: boolean;
   /** The codes of the jobs a member of staff would like best and next best, 0 for none; left out for a player. */
   preferred?: number[];
 }) {
@@ -962,7 +968,12 @@ export function JobsGroup({
         <CoachingPlan
           uid={uid}
           person={person}
-          ready={licence === BEST_LICENCE && ["manager", "assistant", "coach"].every((job) => interests[job] === KEENEST)}
+          ready={
+            licence === BEST_LICENCE &&
+            ["manager", "assistant", "coach", ...(goalkeeper ? ["goalkeeping_coach"] : [])].every(
+              (job) => interests[job] === KEENEST,
+            )
+          }
         />
       )}
     </section>

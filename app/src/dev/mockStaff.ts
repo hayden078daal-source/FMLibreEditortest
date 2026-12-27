@@ -47,17 +47,15 @@ export const STYLE_FIELDS: readonly { key: string; min: number; max: number; cho
   ...MANAGER_TRAITS.map((key) => ({ key: `manager.${key}`, min: 1, max: 100, choices: null })),
 ];
 
-/** How the fixture member of staff `uid` works, as generated. */
-export function styleOf(uid: number, human: boolean): StaffStyle {
+/** How the fixture member of staff `uid` works, as generated; a human manager has his traits instead. */
+export function styleOf(uid: number): StaffStyle {
   const drawn = (step: number, many: number) => (uid * 31 + step * 17 + ((uid >> 3) * step) % 7) % many;
   return {
-    ratings: Object.fromEntries(RATINGS.map((key, index) => [key, human ? 0 : 4 + drawn(index, 14)])),
-    coachingFocus: human ? 0 : drawn(3, 10),
+    ratings: Object.fromEntries(RATINGS.map((key, index) => [key, 4 + drawn(index, 14)])),
+    coachingFocus: drawn(3, 10),
     preferredJobs: [PREFERRED_JOBS[drawn(1, 8)], PREFERRED_JOBS[drawn(2, 12)]],
-    formations: FORMATION_FIELDS.map((_, index) =>
-      human ? 0 : (index < 4 ? WITH_THE_BALL : WITHOUT_THE_BALL)[drawn(index, 14)],
-    ),
-    setPieces: SET_PIECES.map((key, index) => (human ? 3 : drawn(index, key === "delivery" ? 2 : 3))),
+    formations: FORMATION_FIELDS.map((_, index) => (index < 4 ? WITH_THE_BALL : WITHOUT_THE_BALL)[drawn(index, 14)]),
+    setPieces: SET_PIECES.map((key, index) => drawn(index, key === "delivery" ? 2 : 3)),
   };
 }
 

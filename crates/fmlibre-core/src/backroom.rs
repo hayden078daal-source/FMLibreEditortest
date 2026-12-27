@@ -223,12 +223,13 @@ impl Session {
     pub fn best_staff<'a>(
         &self,
         club: &ClubSummary,
+        clubs: &ClubIndex,
         staff: impl IntoIterator<Item = &'a StaffSummary>,
         request: &BackroomRequest,
     ) -> BackroomPlan {
         let staff: Vec<&StaffSummary> = staff.into_iter().collect();
         let mut request = request.clone();
-        let mut plan = backroom_plan(club, staff.iter().copied(), &request);
+        let mut plan = backroom_plan(club, clubs, &staff, &request);
         for _ in 0..ROUNDS {
             let new: HashSet<u32> = plan
                 .places
@@ -243,22 +244,22 @@ impl Session {
                 break;
             }
             request.without.extend(retiring);
-            plan = backroom_plan(club, staff.iter().copied(), &request);
+            plan = backroom_plan(club, clubs, &staff, &request);
         }
         plan
     }
 }
 
 /// The best team of staff for `club` that `request` asks for, of `staff`, all there are.
-fn backroom_plan<'a>(
+fn backroom_plan(
     club: &ClubSummary,
-    staff: impl IntoIterator<Item = &'a StaffSummary>,
+    clubs: &ClubIndex,
+    staff: &[&StaffSummary],
     request: &BackroomRequest,
 ) -> BackroomPlan {
-    let staff: Vec<&StaffSummary> =
-        staff.into_iter().filter(|member| !member.is_human && member.woman.is_none_or(|w| w == club.women)).collect();
-    let own: Vec<&StaffSummary> =
-        staff.iter().copied().filter(|m| m.first_team && m.club_uid == Some(club.uid) && m.wage.is_some()).collect();
+    let own = |m: &&StaffSummary| !m.is_human && m.first_team && m.club_uid == Some(club.uid) && m.wage.is_some();
+    let own: Vec<&StaffSummary> = staff.iter().copied().filter(own).collect();
+    let others = joiners(club, clubs, staff, request);
     let mut kinds: Vec<Kind> = Vec::new();
     // The kind of each place, by its number in `kinds`.
     let mut places: Vec<usize> = Vec::new();
@@ -273,9 +274,8 @@ fn backroom_plan<'a>(
             places.push(kind);
         }
     }
-    let without: HashSet<u32> = request.without.iter().copied().collect();
     for kind in &mut kinds {
-        kind.offers = offers(kind, club, &staff, &own, request.employed, &without, places.len());
+        kind.offers = offers(kind, &own, &others, places.len());
     }
 
     let asked = |member: &&&StaffSummary| member.job.is_some_and(|job| request.places.contains_key(&job));
@@ -315,34 +315,41 @@ fn measure(job: u8, training: Training) -> Vec<(usize, f32)> {
         .collect()
 }
 
-/// Everyone who could take a place of `kind`: the club's own in the job, those without a club who would like it or
-/// something the game asks the same of, and with `employed` those who do it elsewhere. Of a team of `size` places only
-/// those can be taken that fewer than that many are both better and cheaper than: the rest are left out.
-fn offers<'a>(
-    kind: &Kind,
+/// Those of `staff` who could join `club` for `request`: without a club, whom the game would have sign there, women for
+/// a women's club and men for a men's; and where it asks for them the staff of other clubs of its kind, but for the
+/// clubs human managers run.
+fn joiners<'a>(
     club: &ClubSummary,
+    clubs: &ClubIndex,
     staff: &[&'a StaffSummary],
-    own: &[&'a StaffSummary],
-    employed: bool,
-    without: &HashSet<u32>,
-    size: usize,
-) -> Vec<Offer<'a>> {
-    let mut offers: Vec<Offer> = Vec::new();
-    for &member in staff {
-        let ours = member.first_team && member.club_uid == Some(club.uid);
-        let wage = match (member.job, member.club_uid) {
-            (Some(job), Some(_)) if ours => (job == kind.job).then_some(member.wage).flatten().map(i64::from),
-            (Some(job), Some(at)) => {
-                (employed && at != club.uid && job == kind.job).then_some(member.wage).flatten().map(i64::from)
-            }
-            (None, _) if would_like(member, kind.job) => asking_wage(member, kind.job, own),
-            _ => None,
-        };
-        let Some(wage) = wage.filter(|_| ours || !without.contains(&member.uid)) else {
-            continue;
-        };
-        offers.push(Offer { member, rating: rating(member, &kind.measure), wage: wage.max(0), own: ours });
-    }
+    request: &BackroomRequest,
+) -> Vec<&'a StaffSummary> {
+    let without: HashSet<u32> = request.without.iter().copied().collect();
+    let managed: HashSet<u32> = staff.iter().filter(|member| member.is_human).filter_map(|m| m.club_uid).collect();
+    let joins = |member: &&StaffSummary| match member.club_uid {
+        None => member.woman.is_none_or(|woman| woman == club.women),
+        Some(at) => {
+            let like_it = clubs.get(at).is_some_and(|theirs| theirs.women == club.women);
+            request.employed && at != club.uid && like_it && !managed.contains(&at)
+        }
+    };
+    staff.iter().copied().filter(|m| !m.is_human && !without.contains(&m.uid)).filter(joins).collect()
+}
+
+/// Everyone who could take a place of `kind`: the club's `own` in the job, and of `others` those without a club who
+/// would like it or something the game asks the same of, and those who do it elsewhere. Of a team of `size` places only
+/// those can be taken that fewer than that many are both better and cheaper than: the rest are left out.
+fn offers<'a>(kind: &Kind, own: &[&'a StaffSummary], others: &[&'a StaffSummary], size: usize) -> Vec<Offer<'a>> {
+    let paid = |member: &StaffSummary| member.wage.filter(|_| member.job == Some(kind.job)).map(i64::from);
+    let asks = |member: &StaffSummary| match member.job {
+        None if would_like(member, kind.job) => asking_wage(member, kind.job, own),
+        _ => member.club_uid.and_then(|_| paid(member)),
+    };
+    let offer = |member: &'a StaffSummary, wage: Option<i64>, own: bool| {
+        Some(Offer { member, rating: rating(member, &kind.measure), wage: wage?.max(0), own })
+    };
+    let ours = own.iter().filter_map(|&member| offer(member, paid(member), true));
+    let mut offers: Vec<Offer> = ours.chain(others.iter().filter_map(|&m| offer(m, asks(m), false))).collect();
     offers.sort_by(|a, b| b.rating.total_cmp(&a.rating).then_with(|| a.wage.cmp(&b.wage)));
     // The lowest wages of those better than the next one, as many as there are places.
     let mut lowest: BinaryHeap<i64> = BinaryHeap::new();
@@ -641,6 +648,12 @@ mod tests {
         BackroomRequest { places: places.iter().copied().collect(), wages, ..BackroomRequest::default() }
     }
 
+    /// The plan for the club among itself and another, 8, of the same kind.
+    fn plan_of(staff: &[StaffSummary], request: &BackroomRequest) -> BackroomPlan {
+        let clubs = ClubIndex::new(vec![club(), ClubSummary { uid: 8, ..club() }]);
+        backroom_plan(&club(), &clubs, &staff.iter().collect::<Vec<_>>(), request)
+    }
+
     /// Who is suggested for each place, and whom he follows.
     fn picks(plan: &BackroomPlan) -> Vec<(u8, Option<u32>, Option<u32>)> {
         let uid = |pick: &Option<BackroomPick>| pick.as_ref().map(|pick| pick.uid);
@@ -668,7 +681,7 @@ mod tests {
             free(4, 14, 100, &good),
             free(5, 12, 140, &[("physiotherapy", 20), ("motivating", 18)]),
         ];
-        let plan = |wages| backroom_plan(&club(), &staff, &request(&[(12, 2)], wages));
+        let plan = |wages| plan_of(&staff, &request(&[(12, 2)], wages));
         // The one who would be a scout is not asked, and the dearer one only where the money lasts for him.
         assert_eq!(picks(&plan(2000)), [(12, Some(1), Some(3)), (12, Some(2), Some(2))]);
         let rich = plan(10_000);
@@ -677,19 +690,19 @@ mod tests {
         assert_eq!((rich.wages_now, rich.wages), (2000, 2250 + 1000));
         // One who is not wanted leaves the place to the next.
         let without = BackroomRequest { without: vec![3], ..request(&[(12, 2)], 2000) };
-        assert_eq!(picks(&backroom_plan(&club(), &staff, &without)), [(12, Some(2), Some(2)), (12, Some(1), Some(1))]);
+        assert_eq!(picks(&plan_of(&staff, &without)), [(12, Some(2), Some(2)), (12, Some(1), Some(1))]);
     }
 
     #[test]
     fn a_new_place_is_filled_and_one_too_many_leaves() {
         let staff = [ours(1, 14, 800, &[]), ours(2, 14, 900, &[("judging_ability", 14)]), free(3, 0, 100, &[])];
-        let fewer = backroom_plan(&club(), &staff, &request(&[(14, 1)], 5000));
+        let fewer = plan_of(&staff, &request(&[(14, 1)], 5000));
         assert_eq!(picks(&fewer), [(14, Some(2), Some(2)), (14, Some(1), None)]);
         assert_eq!((fewer.wages_now, fewer.wages), (1700, 900));
-        let more = backroom_plan(&club(), &staff, &request(&[(14, 3)], 5000));
+        let more = plan_of(&staff, &request(&[(14, 3)], 5000));
         assert_eq!(picks(&more), [(14, Some(2), Some(2)), (14, Some(1), Some(1)), (14, None, Some(3))]);
         // Without the money for a third the place stays empty, and the two who are there stay.
-        let poor = backroom_plan(&club(), &staff, &request(&[(14, 3)], 1700));
+        let poor = plan_of(&staff, &request(&[(14, 3)], 1700));
         assert_eq!(picks(&poor)[..2], [(14, Some(2), Some(2)), (14, Some(1), Some(1))]);
         assert_eq!(picks(&poor)[2], (14, None, None));
     }
@@ -702,7 +715,7 @@ mod tests {
             free(3, 2, 100, &[("possession", 17), ("technical", 17), ("tactical", 17)]),
             free(4, 34, 100, &[("goalkeeping", 19), ("attacking", 20)]),
         ];
-        let plan = backroom_plan(&club(), &staff, &request(&[(2, 3), (34, 1)], 20_000));
+        let plan = plan_of(&staff, &request(&[(2, 3), (34, 1)], 20_000));
         let taken: Vec<_> = plan
             .places
             .iter()
@@ -728,12 +741,42 @@ mod tests {
         (elsewhere.club_uid, elsewhere.first_team) = (Some(8), true);
         let staff = [ours(1, 44, 1200, &[]), elsewhere];
         let mut asked = request(&[(44, 1)], 3000);
-        assert_eq!(picks(&backroom_plan(&club(), &staff, &asked)), [(44, Some(1), Some(1))]);
+        assert_eq!(picks(&plan_of(&staff, &asked)), [(44, Some(1), Some(1))]);
         asked.employed = true;
-        assert_eq!(picks(&backroom_plan(&club(), &staff, &asked)), [(44, Some(1), Some(3))]);
+        assert_eq!(picks(&plan_of(&staff, &asked)), [(44, Some(1), Some(3))]);
         // The youth team's are left alone.
         let youth = [StaffSummary { first_team: false, ..ours(1, 44, 1200, &[]) }];
-        assert_eq!(picks(&backroom_plan(&club(), &youth, &asked)), [(44, None, None)]);
+        assert_eq!(picks(&plan_of(&youth, &asked)), [(44, None, None)]);
+        // Nor are those of a club a human manager runs asked for.
+        let you = StaffSummary { is_human: true, club_uid: Some(8), ..ours(9, 16, 5000, &[]) };
+        let staff = [&staff[..], &[you]].concat();
+        assert_eq!(picks(&plan_of(&staff, &asked)), [(44, Some(1), Some(1))]);
+    }
+
+    #[test]
+    fn a_woman_stays_at_a_mens_club_and_does_not_sign_for_one() {
+        let good = [("physiotherapy", 20)];
+        let woman = |member: StaffSummary| StaffSummary { woman: Some(true), ..member };
+        let staff = [
+            woman(ours(1, 12, 1000, &[("physiotherapy", 15)])),
+            woman(free(3, 12, 100, &good)),
+            StaffSummary { woman: Some(false), ..free(4, 12, 100, &[("physiotherapy", 12)]) },
+        ];
+        let plan = plan_of(&staff, &request(&[(12, 2)], 10_000));
+        assert_eq!(picks(&plan), [(12, Some(1), Some(1)), (12, None, Some(4))]);
+        assert_eq!(plan.wages_now, 1000);
+        // At a women's club she signs, and he does not; its staff who are men come from women's clubs.
+        let womens = |uid| ClubSummary { uid, women: true, ..club() };
+        let clubs = ClubIndex::new(vec![womens(7), womens(8), ClubSummary { uid: 9, ..club() }]);
+        let theirs = |uid, at| StaffSummary {
+            club_uid: Some(at),
+            woman: Some(false),
+            ..ours(uid, 12, 1000, &[("physiotherapy", 19)])
+        };
+        let staff = [staff.to_vec(), vec![theirs(5, 8), theirs(6, 9)]].concat();
+        let asked = BackroomRequest { employed: true, ..request(&[(12, 3)], 10_000) };
+        let plan = backroom_plan(&womens(7), &clubs, &staff.iter().collect::<Vec<_>>(), &asked);
+        assert_eq!(picks(&plan).iter().filter_map(|pick| pick.2).collect::<Vec<_>>(), [3, 5, 1]);
     }
 
     #[test]

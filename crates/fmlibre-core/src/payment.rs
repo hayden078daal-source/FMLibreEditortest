@@ -232,17 +232,26 @@ pub(crate) fn check_clauses(
     }
     if let Some(back) = clauses.buy_back {
         within("buyBack", back.fee, 1, MAX_FEE)?;
-        if let Some((from, until)) = back.between {
-            let day = |number: i64| FmDate::from_number(number).map(FmDate::to_number);
-            if day(from).is_none() || day(until).is_none() || from <= move_day.to_number() || until < from {
-                return Err(MoveError::BuyBackDays { earliest: move_day.plus_days(1).to_number() });
-            }
+    }
+    clauses_fit(clauses, move_day, wage)
+}
+
+/// Checks what of `clauses` goes by the day of the move and the wage he is to have: a buy-back price holds after that
+/// day, and the selling club pays no more than his whole wage.
+pub(crate) fn clauses_fit(clauses: &TransferClauses, move_day: FmDate, wage: i64) -> Result<(), MoveError> {
+    if let Some((from, until)) = clauses.buy_back.and_then(|back| back.between) {
+        let day = |number: i64| FmDate::from_number(number).map(FmDate::to_number);
+        if day(from).is_none() || day(until).is_none() || from <= move_day.to_number() || until < from {
+            return Err(MoveError::BuyBackDays { earliest: move_day.plus_days(1).to_number() });
         }
     }
-    if let Some(pounds) = clauses.wage_contribution {
-        within("wageContribution", pounds, 1, wage.max(1))?;
+    let most = wage.max(1);
+    match clauses.wage_contribution {
+        Some(value) if !(1..=most).contains(&value) => {
+            Err(MoveError::OutOfRange { field: "wageContribution", value, min: 1, max: most })
+        }
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// An amount as the record holds it; checked against [`MAX_FEE`] before.
@@ -325,6 +334,39 @@ fn read_competition_bonus(entry: &[u8; COMPETITION_BONUS], rows: &CompetitionRow
     Some(Bonus { amount: i64::from(word(BONUS_AMOUNT)), paid_for })
 }
 
+/// The buy-back price an entry of its list holds.
+fn read_buy_back(entry: &[u8; BUY_BACK]) -> BuyBack {
+    let (from, until) = (Kind::Date.decode(&entry[8..12]), Kind::Date.decode(&entry[12..16]));
+    let between = (from > 0 && until > 0).then_some((from, until));
+    BuyBack { fee: i64::from(u32::from_le_bytes(entry[..4].try_into().expect("4 bytes"))), between }
+}
+
+/// Has the first of the instalment plans `made` paid as often as the first of `old`, where it runs as many months; the
+/// others of `old`, which the editor does not show, come after it.
+fn keep_interval(made: &mut Vec<u8>, old: &[[u8; INSTALMENTS]]) {
+    let Some((first, others)) = old.split_first() else {
+        return;
+    };
+    if first[4] == made[4] {
+        made[5..INSTALMENTS].copy_from_slice(&first[5..]);
+    }
+    made.extend_from_slice(others.as_flattened());
+}
+
+/// Gives each of the entries `made` that says what one of `old` says, by `read`, the bytes of that one.
+fn keep_same<const SIZE: usize, T: PartialEq>(
+    made: &mut [u8],
+    old: &mut Vec<[u8; SIZE]>,
+    read: impl Fn(&[u8; SIZE]) -> T,
+) {
+    for entry in made.as_chunks_mut::<SIZE>().0 {
+        let says = read(entry);
+        if let Some(same) = old.iter().position(|old| read(old) == says) {
+            *entry = old.swap_remove(same);
+        }
+    }
+}
+
 impl Session {
     /// Whether an arranged transfer can hold the other clauses besides the shares of the next sale: instalments,
     /// bonuses, a buy-back price and a contribution to his wage.
@@ -353,7 +395,7 @@ impl Session {
 
     /// Makes a payment record that holds `clauses`, in blocks of the game's heap which `blocks` gets, and gives back
     /// where it is; 0 for one with nothing in it. `over` is the record it takes the place of, if any: what the editor
-    /// does not write of that one goes on in the new one.
+    /// does not write of that one goes on in the new one (see `keep_unnamed`).
     pub(crate) fn make_payment(
         &self,
         t: &TransfersLayout,
@@ -370,19 +412,7 @@ impl Session {
         if let Some(p) = &t.payment {
             let mut made = lists(p, clauses, rows)?;
             if over != 0 {
-                // The competitions' bonuses the editor does not name stay.
-                let rest: Vec<u8> = self
-                    .payment_list(&record, p.competition_bonuses)?
-                    .into_iter()
-                    .filter(|entry| read_competition_bonus(entry, rows).is_none())
-                    .flatten()
-                    .collect();
-                if !rest.is_empty() {
-                    match made.iter_mut().find(|(at, _)| *at == p.competition_bonuses) {
-                        Some((_, bytes)) => bytes.extend_from_slice(&rest),
-                        None => made.push((p.competition_bonuses, rest)),
-                    }
-                }
+                self.keep_unnamed(p, &record, rows, &mut made)?;
             }
             for at in [
                 p.instalments,
@@ -426,6 +456,38 @@ impl Session {
         Ok(payment)
     }
 
+    /// Puts what the old `record` holds and the editor does not name into `made`, the lists of the record that takes its
+    /// place: how often instalments over as many months are paid, what else a buy-back price or a competition's bonus
+    /// says, where it is the same one, and the bonuses for something the editor has no name for.
+    fn keep_unnamed(
+        &self,
+        p: &PaymentLayout,
+        record: &[u8],
+        rows: &CompetitionRows,
+        made: &mut Vec<(u64, Vec<u8>)>,
+    ) -> Result<(), MoveError> {
+        let instalments: Vec<[u8; INSTALMENTS]> = self.payment_list(record, p.instalments)?;
+        let buy_back: Vec<[u8; BUY_BACK]> = self.payment_list(record, p.buy_back)?;
+        let bonuses: Vec<[u8; COMPETITION_BONUS]> = self.payment_list(record, p.competition_bonuses)?;
+        let (mut named, rest): (Vec<_>, Vec<_>) =
+            bonuses.into_iter().partition(|entry| read_competition_bonus(entry, rows).is_some());
+        for (at, bytes) in made.iter_mut() {
+            match *at {
+                at if at == p.instalments => keep_interval(bytes, &instalments),
+                at if at == p.buy_back => keep_same(bytes, &mut buy_back.clone(), read_buy_back),
+                at if at == p.competition_bonuses => {
+                    keep_same(bytes, &mut named, |entry| read_competition_bonus(entry, rows));
+                    bytes.extend_from_slice(rest.as_flattened());
+                }
+                _ => {}
+            }
+        }
+        if !rest.is_empty() && !made.iter().any(|(at, _)| *at == p.competition_bonuses) {
+            made.push((p.competition_bonuses, rest.concat()));
+        }
+        Ok(())
+    }
+
     /// What the payment record at `payment` holds, as far as the editor names it; nothing for a null pointer.
     pub(crate) fn read_payment(
         &self,
@@ -462,12 +524,7 @@ impl Session {
         add(p.caps, BonusFor::Caps)?;
         let competitions = self.payment_list(&record, p.competition_bonuses)?;
         clauses.bonuses.extend(competitions.iter().filter_map(|entry| read_competition_bonus(entry, rows)));
-        let buy_back: Vec<[u8; BUY_BACK]> = self.payment_list(&record, p.buy_back)?;
-        clauses.buy_back = buy_back.first().map(|entry| {
-            let (from, until) = (Kind::Date.decode(&entry[8..12]), Kind::Date.decode(&entry[12..16]));
-            let between = (from > 0 && until > 0).then_some((from, until));
-            BuyBack { fee: i64::from(word(entry, 0)), between }
-        });
+        clauses.buy_back = self.payment_list(&record, p.buy_back)?.first().map(read_buy_back);
         let contribution = word(&record, p.wage_contribution as usize);
         clauses.wage_contribution = (contribution > 0).then_some(i64::from(contribution));
         Ok(clauses)
@@ -552,6 +609,33 @@ mod tests {
             entry[BONUS_FEAT] = code;
             assert_eq!(read_competition_bonus(&entry, &CompetitionRows::of(&[11])), None);
         }
+    }
+
+    #[test]
+    fn what_the_editor_does_not_name_of_a_clause_goes_on() {
+        // One of the game's own: £30M over 24 months, paid every half year. Another amount is paid as often; another
+        // length as the editor pays it.
+        let old = [[0x80, 0xc3, 0xc9, 0x01, 24, 0, 0, 0, 6, 0, 0, 0]];
+        let paid = |amount, months| {
+            let clauses = TransferClauses { instalments: Some(Instalments { amount, months }), ..Default::default() };
+            let p = layout().payment.expect("the Windows layout places the clauses");
+            let mut made = lists(&p, &clauses, &CompetitionRows::default()).expect("no competition").remove(0).1;
+            keep_interval(&mut made, &old);
+            (made[..4].to_vec(), made[8], made.len())
+        };
+        assert_eq!(paid(1, 24), (vec![1, 0, 0, 0], 6, INSTALMENTS));
+        assert_eq!(paid(1, 36).1, 12);
+
+        // A bonus for the same thing keeps the day the game gave it; for more pounds it is another one.
+        let rows = CompetitionRows::of(&[11]);
+        let entry = |amount: u8, day: u8| {
+            let mut entry = [0u8; COMPETITION_BONUS];
+            (entry[0], entry[BONUS_AMOUNT]) = (day, amount);
+            entry
+        };
+        let mut made = [entry(5, 1), entry(6, 1), entry(5, 1)].concat();
+        keep_same(&mut made, &mut vec![entry(5, 9)], |entry| read_competition_bonus(entry, &rows));
+        assert_eq!(made, [entry(5, 9), entry(6, 1), entry(5, 1)].concat());
     }
 
     #[test]

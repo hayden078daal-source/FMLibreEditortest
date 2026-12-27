@@ -31,7 +31,7 @@ import { ProfileHistory } from "./ProfileHistory";
 import { panelIds, ProfileTabs, TabPanel, TabsPlaceholder, useChangedTabs, useSeenTabs } from "./ProfileTabs";
 import { releaseLabel, releaseNote, useReleaseDialog } from "./ReleaseDialog";
 import { COACHING, KNOWLEDGE, MEDICAL, MENTAL } from "./staffAttributes";
-import { StaffSkills, StylePanel } from "./StaffWork";
+import { showsWork, StaffSkills, StylePanel } from "./StaffWork";
 import {
   attributeRow,
   Born,
@@ -176,7 +176,7 @@ export function StaffProfile({ member, version, onClose, modal }: StaffProfilePr
   // His club's colours, for the dynamic club theme.
   const colours = useClubColours(info.clubUid);
   // The Tactics tab only where the editor can read how he works on this version of the game.
-  const works = details === undefined || details.style !== null;
+  const works = details === undefined || showsWork(details);
   const shownTab = works || tab !== "tactics" ? tab : "overview";
   const releasable = offered && !info.isHuman && info.club !== null;
   const vitals = [
@@ -360,7 +360,7 @@ function StaffPanels({ details, canChangeJob, version, ids, seen }: StaffPanelsP
         </HeldRulesContext.Provider>
       </TabPanel>
 
-      {details.style && (
+      {showsWork(details) && (
         <TabPanel ids={ids("tactics")} className="profile-panel">
           <StylePanel details={details} />
         </TabPanel>

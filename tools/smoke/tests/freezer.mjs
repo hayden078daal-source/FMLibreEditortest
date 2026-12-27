@@ -1,7 +1,7 @@
 // Freezing by attribute: rules for single values of a player, given in the dialog and by command, held against what the
 // probe changes as the game would; the lock in his profile, the list of all freezes, and a day that is over refused.
 // What the probe or a rule changed is written back.
-import { SHOWN, sleep } from "../lib/app.mjs";
+import { sleep } from "../lib/app.mjs";
 import { clubPlayers, topClubs } from "../lib/witness.mjs";
 
 export const name = "freezer";
@@ -58,7 +58,7 @@ export async function run({ app, report, probe }) {
 
   try {
     await app.openClub(club.name, club.uid);
-    await app.click(`[...document.querySelectorAll(".profile-tabs [role=tab]")].filter(${SHOWN})[1]`, "the Squad tab");
+    await app.profileTab("Squad");
     await app.waitFor(`document.querySelector(".squad-tab tbody .squad-name button.name-link")`, "the squad's names", 30000);
     const link = `[...document.querySelectorAll(".squad-tab tbody .squad-name button.name-link")]
       .find((button) => button.textContent === ${JSON.stringify(player.name)})`;
@@ -116,6 +116,14 @@ export async function run({ app, report, probe }) {
     await app.must("set_attribute_rules", set([STAMINA], { kind: "limits", least: null, most }));
     const now = await shown();
     report.check("a most below what he has brings it down at once", now === most, `at most ${most}, shows ${now}`);
+    const lowered = (await app.must("change_log")).find((c) => c.uid === uid && c.field === STAMINA && c.undoneAt == null);
+    report.check(
+      "and the change log has what it made of it",
+      lowered?.old === before[STAMINA] && lowered.new === read(uid, STAMINA),
+      JSON.stringify(lowered),
+    );
+    const kept = await app.invoke("undo_change", { id: lowered?.id ?? 0 });
+    report.check("which is not undone while it holds", !kept.ok && kept.error.code === "freezer.held", JSON.stringify(kept));
 
     // (d) The list of all freezes.
     await app.click(`document.querySelector(".settings-toggle")`, "the settings menu");
@@ -135,6 +143,12 @@ export async function run({ app, report, probe }) {
     await app.click(`${row}.querySelector('button[aria-label^="Unfreeze "]')`, "his ×");
     await app.waitFor(`!${row}`, "his row to go", 10000);
     report.check("× takes his rules away", (await rules()).length === 0);
+    const undone = await app.invoke("undo_change", { id: lowered?.id ?? 0 });
+    report.check(
+      "and then the undo gives him his stamina back",
+      undone.ok && read(uid, STAMINA) === before[STAMINA],
+      undone.ok ? `reads ${read(uid, STAMINA)}` : JSON.stringify(undone),
+    );
     await app.click(`${LIST}.querySelector(".mass-close")`, "Close");
     await app.waitFor(`!${LIST}`, "the list to close", 5000);
     probe.set("player", uid, PACE, before[PACE]);

@@ -109,7 +109,7 @@ function notesOf(change: LoggedChange): string[] {
   if (moved?.released !== undefined) {
     notes.push(text.released(moved.released));
   }
-  notes.push(...(moved?.permits ?? []).map(text.workPermit));
+  notes.push(...(moved?.permits ?? []).map(text.workPermit), ...(moved?.noPermit ?? []).map(text.noWorkPermit));
   if (moved?.fee !== undefined) {
     notes.push(text.fee(formatMoney(moved.fee)));
   }
@@ -149,11 +149,17 @@ function personSides(
     case "promise.until":
       return { from: formatDate(dateFromNumber(old)), to: formatDate(dateFromNumber(now)) };
     case "promise.kept":
-      return { from: promises.open, to: promises.kept };
+      return { from: promiseState(old), to: promises.kept };
     default:
       // A promise taken away.
-      return { from: promises.open, to: profileText.none };
+      return { from: promiseState(old - 1), to: profileText.none };
   }
+}
+
+/** How far a promise was before a change, by the number the change has for it. */
+function promiseState(state: number): string {
+  const { open, kept, broken } = peopleText.promises;
+  return [open, kept, broken][state] ?? open;
 }
 
 /** How much someone tends to do something or knows of a nation, on one side of a change: 0 for not at all. */

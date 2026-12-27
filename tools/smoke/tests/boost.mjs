@@ -94,6 +94,11 @@ export async function run({ app, report, probe }) {
   const atBest = (uid) => Object.fromEntries(Object.keys(before.get(uid)).map((key) => [key, best(key)]));
   const asBefore = (uid) => before.get(uid);
   const [first, second] = players;
+  // Whom a freeze of one attribute is set on while the boost holds, and taken off after it.
+  const third = players[2] ?? first;
+  const heading = "attribute.heading";
+  const rule = (hold) =>
+    app.invoke("set_attribute_rules", { entity: "player", uids: [third.uid], fields: [heading], hold, until: null });
   const today = dayOf((await app.must("current_connection")).gameDate);
   const file = join(app.folder, "data", "frozen.json");
   const boost = (on, from = app) => from.must("boost_team", { club: team.clubUid, team: team.index, on });
@@ -138,7 +143,15 @@ export async function run({ app, report, probe }) {
     await sleep(HOLD);
     report.check("and takes back once the undo writes its best again", boostsIn(file)[second.uid]?.originals[key] === before.get(second.uid)[key]);
 
+    // A rule set while the boost holds is for what he was before it.
+    await rule({ kind: "exact" });
+
     const off = await boost(false);
+    await sleep(HOLD);
+    const ruled = probe.get("player", third.uid, [heading])[heading];
+    report.check("a rule set meanwhile holds what he was before the boost", ruled === before.get(third.uid)[heading],
+      `${third.name}: was ${before.get(third.uid)[heading]}, reads ${ruled}`);
+    await rule(null);
     report.check("unticked, puts every player back", off.changed === players.length && off.failed.length === 0, `${off.changed} of ${players.length}`);
     const left = await differing(app, asBefore);
     report.check("every attribute as it was, his passing too", left.length === 0, left.slice(0, 3).join("; "));
@@ -151,6 +164,7 @@ export async function run({ app, report, probe }) {
     await dayOver({ app, report, club, team, players, boost, differing, atBest, asBefore, today });
     await throughTheSquad({ app, report, club, team, plays, players, differing, atBest, asBefore });
   } finally {
+    await rule(null);
     await app.invoke("boost_team", { club: team.clubUid, team: team.index, on: false });
     // Whatever a step left, written back as it was.
     let written = 0;

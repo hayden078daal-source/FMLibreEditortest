@@ -26,9 +26,10 @@ A competition's rule group leads to its nation's rules as played (`+0x1E0`), tho
 | `+0x83`, `+0x84` | `i8` | the highest and the lowest level of the divisions it is for, 0 for the top one, −1 for any |
 
 A day is a `u16` to count from 1 January, used where the day of the month is 0 (Finland's), the day of the month at
-`+0x02`, the month at `+0x04` and the season's year at `+0x05` (0 the first, 1 the second). The first of the eight is
-the day the window opens this season and the fourth the day it closes; the second, third and eighth open it in the
-seasons to come, the fifth, sixth and seventh close it.
+`+0x02`, the month at `+0x04` and the season's year at `+0x05`, an `i8` (0 the year the season began in, 1 the one after,
+−1 the one before: Chile's first window opens on 5 December before its season). The first of the eight is the day the
+window opens this season and the fourth the day it closes; the second, third and eighth open it in the seasons to come,
+the fifth, sixth and seventh close it.
 
 On the save of December 2033 the top divisions of every nation had 1,029 windows, all of whose days could be read. The
 ones numbered 255 are the game's own: UEFA's, and one for the Club World Cup.
@@ -61,7 +62,9 @@ one for its non-league levels. Italy has four: summer, winter and two for player
   to one the game does not know (`sdfx`, `edfx`, `dyox`), so the day in the record counts. The game keeps the entry.
 
 A window is for every division of its nation between two levels, so a change is one for all of them. The days may lie
-from the first day of the year the season began in to the last of the year after.
+from the first day of the year the season began in to the season's last day, the day before the nation's next turn
+(`season_update_day`): the game makes the windows of the season after it anew. Of 870 windows of August 2027 only the
+Republic of Ireland's of the winter closed after the turn.
 
 ## Tried in the game
 
@@ -91,6 +94,10 @@ Two things there look like switches and are not:
   for a club's team it stopped the game at the next page.
 - A byte among the plugin's statics turns the windows off for the whole game. The page then reads "Restricted, −100
   days left": the game has no days to go by.
+
+When a save is loaded, the game moves a day that falls on a weekend to the Monday after it in some nations: England's
+last day (`WdDa` 1) set to Sunday 5 September 2027 was read as the 6th after a load, and Norway's first (`WdDa`, `WbDl`)
+of Saturday 30 January 2027 as 1 February.
 
 ## Not known yet
 

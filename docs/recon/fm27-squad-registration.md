@@ -32,6 +32,11 @@ A competition's set of fixture rules (`fm27-league-rules.md`) says whether clubs
 list is a byte at `+0xF1`, the most players a byte at `+0xF0` (99 for no limit). Competitions of one kind share a list:
 the Champions, Europa and Conference League have one, a nation's league another.
 
+The rule `max_squad_size` of the same set says how many as well, for every club or, with a condition, for some (Major
+League Soccer's). Of the 145 competitions with a list, 94 have the same number in both; the byte is 99 in 11 leagues
+whose rule names one (Belgium 25, Norway 30, League One and League Two 22), and 40 have no such rule for every club. The
+editor goes by the rule, which can be changed, and by the byte where there is none.
+
 | Kind | Competitions | Most players |
 | --- | --- | --- |
 | 0 | UEFA's three club competitions | 25 |
@@ -94,4 +99,4 @@ in-game editor sold with the game, and the editor neither switches it on nor nee
 
 - How the function that says who needs no registering counts a player's years at the club.
 - What the game's own clubs do with a player the editor registered for them when they next register a squad.
-- Whether the most players of a set should follow a changed rule on the squad's size (`max_squad_size`).
+- Which of the two numbers the game's own registration page goes by where the rule on a squad's size was changed.
