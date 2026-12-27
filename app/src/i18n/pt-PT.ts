@@ -158,7 +158,8 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Os limites têm de estar por ordem e entre ${p.min} e ${p.max}.`,
   "freezer.until": () => `Esse dia já passou.`,
-  "freezer.held": (p) => `Limites de congelamento mantêm ${field(p.field)}. Retira-os antes de anular isto.`,
+  "freezer.within": (p) => `Limites de congelamento mantêm ${field(p.field)}: o valor fica como está.`,
+  "freezer.held": (p) => `Limites de congelamento mantêm ${field(p.field)}. Retire-os antes de anular isto.`,
   "team.noTactics": () =>
     "O editor não consegue ler o grau de familiaridade desta equipa com a tática: esta versão do jogo ainda não foi verificada para isso, ou a equipa não joga com uma tática escolhida por si.",
   "edit.unknownField": (p) => `Não existe um campo editável “${p.field}” aqui.`,

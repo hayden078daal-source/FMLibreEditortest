@@ -149,6 +149,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `限度は順序どおりで、${p.min}～${p.max}の範囲にしてください。`,
   "freezer.until": () => `その日はもう過ぎています。`,
+  "freezer.within": (p) => `${field(p.field)}は凍結の上限・下限で固定されているため、変わりません。`,
   "freezer.held": (p) => `${field(p.field)}は凍結の上限・下限で固定されています。元に戻す前に外してください。`,
   "team.noTactics": () => "このチームが戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません。",
   "guard.unknownBuild": () =>

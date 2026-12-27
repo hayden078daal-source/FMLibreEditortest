@@ -305,7 +305,8 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Die Grenzen müssen in der richtigen Reihenfolge und zwischen ${p.min} und ${p.max} liegen.`,
   "freezer.until": () => `Dieser Tag ist schon vorbei.`,
-  "freezer.held": (p) => `Grenzen beim Einfrieren halten ${field(p.field)}. Nimm sie weg, bevor du das rückgängig machst.`,
+  "freezer.within": (p) => `Grenzen beim Einfrieren halten ${field(p.field)}: Der Wert bleibt, wie er ist.`,
+  "freezer.held": (p) => `Grenzen beim Einfrieren halten ${field(p.field)}. Nehmen Sie sie weg, bevor Sie das rückgängig machen.`,
   "team.noTactics": () =>
     "Der Editor kann nicht lesen, wie gut diese Mannschaft ihre Taktik kennt: Diese Version des Spiels wurde dafür " +
     "nicht geprüft, oder die Mannschaft spielt keine Taktik, die Sie wählen.",

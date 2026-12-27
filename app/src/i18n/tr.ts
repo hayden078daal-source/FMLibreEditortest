@@ -161,6 +161,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Sınırlar sıralı ve ${p.min} ile ${p.max} arasında olmalı.`,
   "freezer.until": () => `O gün çoktan geçti.`,
+  "freezer.within": (p) => `${field(p.field)} dondurma sınırlarıyla tutuluyor: olduğu gibi kalır.`,
   "freezer.held": (p) => `${field(p.field)} dondurma sınırlarıyla tutuluyor. Bunu geri almadan önce sınırı kaldır.`,
   "team.noTactics": () =>
     "Editör bu takımın taktiğini ne kadar bildiğini okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da " +
