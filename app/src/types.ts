@@ -1783,6 +1783,8 @@ export interface LoggedChange {
     released?: string;
     /** Those the move gave a work permit, for the nation of the club they joined. */
     permits?: string[];
+    /** Those who need one there, and could not be given it. */
+    noPermit?: string[];
     /** The fee the buying club paid the selling one, in pounds, if any. */
     fee?: number;
     /**
@@ -2314,6 +2316,8 @@ export interface MassPreview {
   skippedCount: number;
   /** The first 500 of them. */
   skipped: SkippedField[];
+  /** Why it heals nobody, or keeps nobody from retiring, where the editor cannot do it in this game at all. */
+  left: LeftOutStep[];
 }
 
 /** From `apply_mass_edit`. */

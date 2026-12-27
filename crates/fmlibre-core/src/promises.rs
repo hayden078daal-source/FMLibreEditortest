@@ -136,6 +136,8 @@ pub struct PromiseSet {
     pub after: Option<(Option<FmDate>, PromiseState)>,
     /// What was written, for one that still stands.
     written: Vec<Patch>,
+    /// The lists one was taken out of, by where their headers are.
+    left: Vec<u64>,
 }
 
 /// The game's competitions by row, read once they are asked for.
@@ -164,14 +166,15 @@ impl Session {
         let today = self.game_date().ok_or(MoveError::NoDate)?;
         let all = self.every_promise(p)?;
         let (before, patches) = self.promise_change(p, &all, person, id, edit, today)?;
+        let held = self.holding(p, &all, id)?.into_iter().map(|(list, _)| list.header()).collect();
         self.apply_patches(&patches.0)?;
         if edit == PromiseEdit::Remove {
-            return Ok(PromiseSet { person: *person, before, after: None, written: Vec::new() });
+            return Ok(PromiseSet { person: *person, before, after: None, written: Vec::new(), left: held });
         }
         let (block, now) = (self.person_block(person)?, self.process.read_bytes(id, p.size as usize)?);
         let after = self.promise_at(p, block, id, &now, &Competitions::new());
         let after = after.map(|promise| (promise.until, promise.state));
-        Ok(PromiseSet { person: *person, before, after, written: patches.0 })
+        Ok(PromiseSet { person: *person, before, after, written: patches.0, left: Vec::new() })
     }
 
     /// The promise `id` of `person` as it is, and the writes that make `edit` of it on the day `today`, where `all` is
@@ -216,17 +219,13 @@ impl Session {
                 }
             }
             PromiseEdit::Remove => {
-                let mut found = 0;
-                for list in self.promise_lists(p, all, &bytes)? {
-                    let elements = list.elements(&self.process)?;
-                    if let Some(index) = elements.iter().position(|&at| at == id) {
-                        removal_patches(&list, index, &elements, &mut patches);
-                        found += 1;
-                    }
-                }
+                let held = self.holding(p, all, id)?;
                 // Held by a list the editor does not know, it would stay there.
-                if found != u32_at(bytes.as_slice(), p.holders) {
+                if held.len() as u64 != u64::from(u32_at(&bytes, p.holders)) {
                     return Err(MoveError::HeldPromise);
+                }
+                for (list, index) in held {
+                    removal_patches(&list, index, &list.elements(&self.process)?, &mut patches);
                 }
             }
         }
@@ -236,37 +235,60 @@ impl Session {
         Ok((before, patches))
     }
 
-    /// Takes back what `done` did to a promise: its old day or state, or its places in the lists. Nothing where the game
-    /// has the promise no more.
+    /// Takes back what `done` did to a promise: its old day or state, or its places in the lists. Refused where the game
+    /// has the promise no more, or one of the lists it was in.
     pub fn undo_promise(&self, done: &PromiseSet) -> Result<(), MoveError> {
+        let p = self.promise_layout()?;
+        let (all, id) = (self.every_promise(p)?, done.before.id);
         if done.after.is_some() {
+            // The game lets go of a settled one some weeks after its last day, and of what it was kept in.
+            if !all.elements(&self.process)?.contains(&id) {
+                return Err(MoveError::NoPromise);
+            }
             return self.undo_patches(&done.written);
         }
-        let p = self.promise_layout()?;
         let mut blocks = Vec::new();
-        self.promise_back(p, &self.every_promise(p)?, done.before.id, &mut blocks)
+        self.promise_back(p, &all, id, &done.left, &mut blocks)
             .and_then(|patches| self.apply_patches(&patches.0))
             .inspect_err(|_| self.give_back(&blocks))
     }
 
-    /// The writes that put the promise at `id` back into the lists that no longer hold it, at their ends. A list without
-    /// room is moved into a block of the game's heap, which `blocks` gets.
+    /// The writes that put the promise at `id` back into the lists `left` it was taken out of, at their ends. A list
+    /// without room is moved into a block of the game's heap, which `blocks` gets.
     fn promise_back(
         &self,
         p: &PromiseLayout,
         all: &PointerList,
         id: u64,
+        left: &[u64],
         blocks: &mut Vec<u64>,
     ) -> Result<Patches, MoveError> {
         let bytes = self.process.read_bytes(id, p.size as usize)?;
+        let mut lists = self.promise_lists(p, all, &bytes)?;
+        lists.retain(|list| left.contains(&list.header()));
+        // Someone who left football has a list no more.
+        if lists.len() != left.len() {
+            return Err(MoveError::NoPromise);
+        }
         let mut patches = Patches::default();
-        for list in self.promise_lists(p, all, &bytes)? {
+        for list in lists {
             let elements = list.elements(&self.process)?;
             if !elements.contains(&id) {
                 self.insert_in_list(&list, &elements, elements.len(), id, &mut patches, blocks)?;
             }
         }
         Ok(patches)
+    }
+
+    /// The lists that hold the promise at `id`, and its place in each.
+    fn holding(&self, p: &PromiseLayout, all: &PointerList, id: u64) -> Result<Vec<(PointerList, usize)>, MoveError> {
+        let bytes = self.process.read_bytes(id, p.size as usize)?;
+        let mut held = Vec::new();
+        for list in self.promise_lists(p, all, &bytes)? {
+            let place = list.elements(&self.process)?.iter().position(|&at| at == id);
+            held.extend(place.map(|place| (list, place)));
+        }
+        Ok(held)
     }
 
     /// The lists a promise of `bytes` belongs in: those of who gave it, of whom it was given to, of the person it is
@@ -292,8 +314,12 @@ impl Session {
         self.list_of_promises(manager + p.manager_list)
     }
 
-    /// The list of promises of the person whose block is at `block`, or None for one without a record of them.
+    /// The list of promises of the person whose block is at `block`, or None for one without a record of them, as someone
+    /// who has left football is.
     fn promise_list(&self, block: u64) -> Result<Option<PointerList>, MoveError> {
+        if self.left_football(block).is_some() {
+            return Ok(None);
+        }
         let record = self.process.read_u64(block + self.person_layout()?.promises)?;
         is_user_pointer(record).then(|| self.list_of_promises(record)).transpose()
     }
@@ -463,12 +489,17 @@ mod tests {
             assert!(matches!(change(PromiseEdit::Until(day(refused))), Err(MoveError::PromiseDay { .. })), "{refused}");
         }
 
-        // Taken away from all three lists, and put back at their ends.
+        // Taken away from all three lists, and put back at their ends: into those alone.
+        let left: Vec<u64> =
+            session.holding(&p, &all(), promise).expect("the lists").iter().map(|(list, _)| list.header()).collect();
+        assert_eq!(left, [memory.at(3), memory.at(2), memory.at(4)]);
         edit(PromiseEdit::Remove).expect("taken away");
         assert_eq!((read(), held()), (vec![], [0, 0, 1]));
         assert!(matches!(change(PromiseEdit::Keep), Err(MoveError::NoPromise)));
-        let back = session.promise_back(&p, &all(), promise, &mut Vec::new()).expect("there is room");
-        session.write_patches(&back.0).expect("the writes");
+        let back = |left: &[u64]| session.promise_back(&p, &all(), promise, left, &mut Vec::new());
+        assert!(matches!(back(&[left.as_slice(), &[7]].concat()), Err(MoveError::NoPromise)), "a list is gone");
+        assert_eq!(back(&left[..1]).expect("there is room").0.len(), back(&left).expect("there is room").0.len() / 3);
+        session.write_patches(&back(&left).expect("there is room").0).expect("the writes");
         assert_eq!((read().len(), held()), (1, [1, 1, 2]));
 
         // Kept, from today on: it is over, so its day stays.

@@ -19,7 +19,7 @@ use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::edit::Kind;
 use crate::nation_terms::LeagueTerms;
-use crate::players::PlayerSummary;
+use crate::players::{PlayerSummary, club_uid_of_team};
 use crate::profile::PermitLayout;
 use crate::relations::Tie;
 use crate::session::Session;
@@ -78,6 +78,13 @@ pub(crate) struct PermitPlan {
     /// The nation, by UID and where it is.
     nation: u32,
     nation_at: u64,
+}
+
+impl PermitPlan {
+    /// The UID of the player it is for.
+    pub(crate) fn player(&self) -> u32 {
+        self.person.uid
+    }
 }
 
 /// A player, as his permits are looked up.
@@ -153,6 +160,14 @@ impl Session {
 
     fn permit_layout(&self) -> Option<&PermitLayout> {
         self.layout.transfers.as_ref()?.permits.as_ref()
+    }
+
+    /// The UID of the club `player` plays for now, which the game may have moved him to since he was read; none for one
+    /// without a club.
+    pub fn plays_for(&self, player: &PlayerSummary) -> Option<u32> {
+        let p = &self.layout.player;
+        let team = self.process.read_u64(player.address + p.at(p.team, player.shift)).ok()?;
+        club_uid_of_team(&self.process, &self.layout, team)
     }
 
     /// Whether `player` may play for a club of the nation `nation`, by UID, as far as work permits go; none where the

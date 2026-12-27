@@ -130,12 +130,18 @@ impl Connection {
     }
 
     /// Logs a promise given another last day, as a change of `promise.until` from one day to the other; one now kept, of
-    /// `promise.kept` from 0 to 1; or one taken away, of `promise.held` from 1 to 0.
+    /// `promise.kept` from 0, or 2 for one that was broken, to 1; or one taken away, of `promise.held` from 1, 2 where it
+    /// was kept or 3 where it was broken, to 0.
     fn log_promise(&mut self, done: PromiseSet) -> LoggedChange {
         let day = |day: Option<FmDate>| day.map_or(0, FmDate::to_number);
+        let was = match done.before.state {
+            PromiseState::Open => 0,
+            PromiseState::Kept => 1,
+            PromiseState::Broken => 2,
+        };
         let (field, change) = match &done.after {
-            None => ("promise.held", (1, 0)),
-            Some((_, PromiseState::Kept)) if done.before.state != PromiseState::Kept => ("promise.kept", (0, 1)),
+            None => ("promise.held", (was + 1, 0)),
+            Some((_, PromiseState::Kept)) if done.before.state != PromiseState::Kept => ("promise.kept", (was, 1)),
             Some((until, _)) => ("promise.until", (day(done.before.until), day(*until))),
         };
         let about = Some(done.before.about.to_owned());

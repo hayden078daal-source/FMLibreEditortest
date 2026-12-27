@@ -20,7 +20,7 @@ use crate::players::{PlayerIndex, PlayerSummary};
 use crate::prize_money::Competition;
 use crate::profile::RulesLayout;
 use crate::relations::ListChange;
-use crate::rules::CompetitionRules;
+use crate::rules::{CompetitionRules, SquadRule};
 use crate::session::Session;
 use crate::squad::Loan;
 use crate::squad_limits::{LimitCount, Passport, SquadLimit, SquadLimits};
@@ -37,6 +37,9 @@ const NO_LIST: [u8; 2] = [11, 255];
 
 /// The most players a set says its squads may have where it sets no limit.
 const NO_LIMIT: u8 = 99;
+
+/// The game's name for the rule on how many players a squad may have.
+const SQUAD_SIZE: &str = "max_squad_size";
 
 /// The most competitions a list is said to be for when the team has had no match of any of them: more are not a team's
 /// (a nation's league list is that of every such nation).
@@ -246,7 +249,7 @@ impl Session {
                     squad.iter().map(|player| (player.uid, self.passport(player, nation, club.uid))).collect();
                 lists.push(SquadList {
                     team: index,
-                    list: ListKind { kind, most: of_kind.iter().find_map(|rules| rules.squad_list?.most) },
+                    list: ListKind { kind, most: of_kind.iter().find_map(|rules| most_on(rules)) },
                     competitions: of_kind.iter().map(|rules| rules.competition.clone()).collect(),
                     registered: on_lists
                         .iter()
@@ -359,6 +362,18 @@ impl Session {
     }
 }
 
+/// The most players a squad may have on the list of the competition `rules`: what its rule on a squad's size says this
+/// season, which may have been changed, and what its set of fixture rules says where no such rule is for every club.
+fn most_on(rules: &CompetitionRules) -> Option<u8> {
+    let list = rules.squad_list?;
+    let for_all = |rule: &&SquadRule| rule.name.as_deref() == Some(SQUAD_SIZE) && rule.condition.is_none();
+    let sizes = rules.current.iter().filter(for_all).filter(|rule| rule.at_most());
+    match sizes.filter_map(|rule| u8::try_from(rule.value).ok()).min() {
+        Some(most) => (most < NO_LIMIT).then_some(most),
+        None => list.most,
+    }
+}
+
 /// The competitions of one list as the editor names them: the club's league first, then the ones that limit the squad,
 /// then the others as they were.
 fn in_order(of_kind: &mut [&CompetitionRules], league: Option<u32>) {
@@ -371,6 +386,21 @@ fn in_order(of_kind: &mut [&CompetitionRules], league: Option<u32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_takes_as_many_as_the_rule_says() {
+        let mut rules = CompetitionRules::test(11, "Premier League");
+        assert_eq!(most_on(&rules), None);
+        rules.squad_list = Some(ListKind { kind: 8, most: Some(25) });
+        assert_eq!(most_on(&rules), Some(25));
+        // As changed in the Competitions tab, beside one for some clubs only.
+        let mut for_some = SquadRule::test(9, SQUAD_SIZE, 47);
+        for_some.condition = Some("wu23".to_owned());
+        rules.current = vec![for_some, SquadRule::test(9, SQUAD_SIZE, 28)];
+        assert_eq!(most_on(&rules), Some(28));
+        rules.current = vec![SquadRule::test(9, SQUAD_SIZE, i32::from(NO_LIMIT))];
+        assert_eq!(most_on(&rules), None);
+    }
 
     #[test]
     fn the_clubs_league_comes_first_then_what_limits_the_squad() {

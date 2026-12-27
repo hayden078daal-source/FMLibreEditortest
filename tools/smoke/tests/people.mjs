@@ -172,13 +172,15 @@ async function inProfile({ app, report, probe, player, was }) {
     probed(probe, uid).bonds.includes(`club ${club.uid} 80 1`), text(probed(probe, uid).bonds));
   const [manager] = player.person.managers;
   if (manager) {
+    // Why he likes the user stays what it was; without a reason it is as his manager.
+    const reason = player.person.bonds.find((b) => b.kind === "person" && b.uid === manager.uid)?.reason || 6;
     const strength = manager.strength === 60 ? 61 : 60;
     await app.click(`${DIALOG}.querySelector("input.bond-strength")`, "the strength's box");
     await app.setInput(`${DIALOG}.querySelector("input.bond-strength")`, String(strength));
     await app.waitFor(`${rows}[0].textContent.includes("Close")`, "what the strength comes to");
     await app.press("Enter");
     await app.waitFor(`!${rows}[0].querySelector("button") && !${DIALOG}.getAttribute("aria-busy")`, "the strength saved", 20000);
-    report.check("how he feels about the user is typed as a strength, and named", probed(probe, uid).bonds.includes(`person ${manager.uid} ${strength} 6`));
+    report.check("how he feels about the user is typed as a strength, and named", probed(probe, uid).bonds.includes(`person ${manager.uid} ${strength} ${reason}`));
   } else {
     report.skip("how he feels about the user", "no human manager");
   }

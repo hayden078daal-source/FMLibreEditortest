@@ -235,8 +235,16 @@ struct Frozen {
     /// `freezer.rs`): a rule decides for its value where he is frozen as a whole too.
     player_rules: BTreeMap<u32, Rules>,
     staff_rules: BTreeMap<u32, Rules>,
-    /// Since when the file does not remember what those rules hold, where it changed (see `Connection::hold_rules`).
+    /// Since when the file does not remember what those rules hold, where it rose (see `Connection::hold_rules`), and
+    /// whether the user wrote a value they hold, which it remembers at once.
     rules_moved: Option<Instant>,
+    rules_written: bool,
+    /// Whether the file remembers rules, boosts and squad rules of this career that are not in force: they wait for the
+    /// user's word (see `Connection::open_career`), or for a game the editor may write to (see `restore_frozen`). What
+    /// is remembered meanwhile is added to them.
+    waiting: bool,
+    /// The game's day, as a number like 20340630, the hold last looked at what is frozen on.
+    day: Option<i64>,
     /// The stadiums renamed in the editor, by the UID of a club that plays there: the game gives a stadium its own
     /// name back whenever it loads the save, as it keeps no stadium names in it, and the app gives it the new one again.
     stadiums: BTreeMap<u32, HeldName>,
@@ -377,16 +385,19 @@ impl Frozen {
         }
     }
 
-    /// A value the editor just wrote to a frozen field becomes what it is held at, so it is not taken back as if the
-    /// game had changed it.
-    fn note(&mut self, change: &Change, value: i64) {
-        // An ability the user wrote starts the player's line again from it.
+    /// An ability the user wrote, `value`, starts the line of a player whose development is paced again from it.
+    fn pace_from(&mut self, change: &Change, value: i64) {
         if change.entity == Entity::Player
             && change.field == ABILITY
             && let Some(pace) = self.development.get_mut(&change.uid)
         {
             pace.written(value);
         }
+    }
+
+    /// A value the editor just wrote to a frozen field becomes what it is held at, so it is not taken back as if the
+    /// game had changed it.
+    fn note(&mut self, change: &Change, value: i64) {
         let held = match change.entity {
             Entity::Club if change.field == "finance.balance" => self.money.get_mut(&change.uid),
             Entity::Player if change.field.starts_with("position.") => {
@@ -1364,6 +1375,7 @@ impl Connection {
             let _ = known.write(careers);
         }
         self.held_back = self.file.is_none() && self.remembered(path).is_some_and(|entry| !entry.is_empty());
+        self.frozen.waiting = self.held_back;
         if self.held_back { Refrozen::default() } else { self.restore_frozen(path) }
     }
 
@@ -1561,6 +1573,11 @@ impl Connection {
         let (Some(path), Some(save)) = (path, self.save.clone()) else {
             return refrozen;
         };
+        // What was held while the rest waited is remembered with it, down to the last of it.
+        if self.frozen.rules_moved.is_some() || self.frozen.rules_written {
+            self.remember_rules(Some(path));
+        }
+        self.frozen.waiting = false;
         let mut remembered = Remembered::read(path);
         let Some(entry) = remembered.saves.get_mut(&save) else {
             return refrozen;
@@ -1603,6 +1620,7 @@ impl Connection {
             let _ = remembered.write(path);
         }
         let safe = self.session.known_build() && self.session.process.can_write();
+        self.frozen.waiting = !safe;
         for uid in players {
             match safe.then(|| self.freeze_player(uid)) {
                 Some(Ok(())) => refrozen.players.push(self.player_name(uid)),
@@ -1830,12 +1848,14 @@ impl Connection {
         if self.frozen.development.is_empty() || self.session.save_changed() {
             return;
         }
-        let Some(today) = self.session.game_date().map(day_number) else {
+        let date = self.session.game_date();
+        let Some(today) = date.map(day_number) else {
             return;
         };
         if self.frozen.development_read == Some(today) {
             return;
         }
+        let day = date.map(FmDate::to_number);
         let (Ok(ability), Ok(potential)) =
             (self.session.field(Entity::Player, ABILITY), self.session.field(Entity::Player, POTENTIAL))
         else {
@@ -1851,9 +1871,16 @@ impl Connection {
             let Ok(values) = self.session.read_fields(&target, &fields) else {
                 continue;
             };
-            let (Some(now), Some(most)) = (values[0], values[1]) else {
+            let (Some(now), Some(mut most)) = (values[0], values[1]) else {
                 continue;
             };
+            // Where a rule holds his ability no higher than this, his line waits, and starts again from there after it.
+            if let Some(held) = freezer::most_ability(&self.frozen.player_rules, uid, day) {
+                most = most.min(held);
+                if now >= held {
+                    pace.restart();
+                }
+            }
             if let Some(to) = pace.look(today, now, most)
                 && self.session.write_field_if(&target, &ability, now, to).is_ok()
             {
@@ -2025,10 +2052,16 @@ impl Connection {
         }
     }
 
-    /// Has the file at `path` remember the boosts of this save as they are.
+    /// Has the file at `path` remember the boosts of this save as they are, beside those that wait (see
+    /// `Frozen::waiting`).
     fn remember_boosts(&self, path: Option<&Path>) {
-        let boosts = self.frozen.boosts.clone();
-        self.remember(path, |save| save.boosts = boosts);
+        let (waiting, boosts) = (self.frozen.waiting, self.frozen.boosts.clone());
+        self.remember(path, |save| {
+            if !waiting {
+                save.boosts.clear();
+            }
+            save.boosts.extend(boosts);
+        });
     }
 
     /// Boosts the players `uids` for the game's day, or with `on` false puts back those whose boost holds now, and has
@@ -2179,11 +2212,13 @@ impl Connection {
             return;
         }
         let original = at.map_or(before, |at| self.frozen.rules.remove(at).original);
-        if value != original {
-            self.frozen.rules.push(HeldRule { rule, value, original });
-        }
-        let rules = self.frozen.rules.clone();
-        self.remember(path, |save| save.rules = rules);
+        let held = (value != original).then(|| HeldRule { rule: rule.clone(), value, original });
+        self.frozen.rules.extend(held.clone());
+        // Beside the others the file remembers, which may wait (see `Frozen::waiting`).
+        self.remember(path, |save| {
+            save.rules.retain(|other| other.rule != rule);
+            save.rules.extend(held);
+        });
     }
 
     /// Gives the stadium of the club `uid` the name `name`, unless it has it already: whether it has it now. Not
@@ -3056,7 +3091,7 @@ impl Connection {
     }
 
     /// Works out what the fee `fee` of moving the player from the club `from` to the club `to` does to their money:
-    /// none for no fee.
+    /// none for no fee. Frozen money of the club that pays stays as it is: the freeze would put it back.
     fn plan_fee(&self, from: u32, to: u32, fee: Option<i64>) -> Result<Option<FeePlan>, Failure> {
         // A free agent has no club to pay.
         let Some(fee) = fee.filter(|&fee| fee > 0 && from != 0) else {
@@ -3064,7 +3099,11 @@ impl Connection {
         };
         let buyer = self.clubs.get(to).ok_or_else(|| not_found(Entity::Club, to))?;
         let seller = self.clubs.get(from).ok_or_else(|| not_found(Entity::Club, from))?;
-        Ok(Some(self.session.plan_fee(buyer, seller, fee)?))
+        let mut plan = self.session.plan_fee(buyer, seller, fee)?;
+        if let Some(money) = plan.buyer.as_mut().filter(|money| self.frozen.money.contains_key(&money.club)) {
+            money.balance.after = money.balance.before;
+        }
+        Ok(Some(plan))
     }
 
     /// Works out moving the player `uid` to the club `club` on the contract `terms`; with `release`, releasing that
@@ -3123,6 +3162,7 @@ impl Connection {
     /// Works out making the loan of the player `uid` permanent on the contract `terms`.
     fn plan_permanent(&self, uid: u32, terms: MoveTerms) -> Result<MovePlan, Failure> {
         let player = self.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
+        self.refuse_while_arranged(&[uid])?;
         Ok(self.session.plan_loan_permanent(player, terms, &self.human_clubs)?)
     }
 
@@ -3258,6 +3298,16 @@ impl Connection {
     /// or the game is not playing it.
     fn rules_of(&self, uid: u32) -> Option<&CompetitionRules> {
         self.rules.as_deref()?.iter().find(|rules| rules.competition.uid == uid)
+    }
+
+    /// Whether the competitions' squad rules are still to be read, or were read in a season that is over by now for a
+    /// nation: its lists are others since.
+    fn wants_rules(&self) -> bool {
+        let today = self.session.game_date();
+        let current = |rules: &Vec<CompetitionRules>| {
+            today.is_none_or(|today| rules.iter().all(|competition| competition.good_on(today)))
+        };
+        !self.rules.as_ref().is_some_and(current)
     }
 
     /// The competitions the game is playing, with their squad rules as read last. About a quarter register their
@@ -3415,6 +3465,7 @@ impl Connection {
             self.player_name(leaver)
         });
         let permits = done.permits().map(|uid| self.player_name(uid)).collect();
+        let no_permit = done.no_permit.iter().map(|&uid| self.player_name(uid)).collect();
         let before = LoggedMove { done: done.clone(), rows, paid };
         let change = Change {
             entity: Entity::Player,
@@ -3425,7 +3476,16 @@ impl Connection {
         };
         let entry = self.entry(change, name, batch);
         self.push_log(LoggedChange {
-            moved: Some(MovedClubs { from, to: Some(to), with, released, permits, fee, ..MovedClubs::default() }),
+            moved: Some(MovedClubs {
+                from,
+                to: Some(to),
+                with,
+                released,
+                permits,
+                no_permit,
+                fee,
+                ..MovedClubs::default()
+            }),
             undo: Some(Undo::Move(before)),
             ..entry
         })
@@ -3501,12 +3561,18 @@ impl Connection {
                 }
             }
             Some(Undo::Move(moved)) => {
+                // A move agreed for one of them since is from the club this one took him to.
+                self.refuse_while_arranged(&moved.rows.iter().map(|row| row.uid).collect::<Vec<u32>>())?;
                 // The fee goes back first, by what it changed; if the player cannot go back, it is paid again.
                 self.session.refund_fee(&moved.paid)?;
                 if let Err(err) = self.session.undo_club_move(&moved.done) {
                     let _ = self.session.repay_fee(&moved.paid);
                     // A squad number a team-mate has been given since is refused, naming him.
                     return Err(self.with_names(err.into()));
+                }
+                if !moved.paid.is_empty() {
+                    self.balance_moved(moved.done.from_club);
+                    self.balance_moved(moved.done.to_club);
                 }
                 for row in moved.rows {
                     self.players.update(row.uid, |player| {
@@ -3517,15 +3583,26 @@ impl Connection {
                     });
                 }
             }
-            Some(Undo::Arranged(done)) => self.session.undo_arranged_transfer(&done).map_err(|err| match err {
-                // Once the day has come, the game has made the move, and what the editor wrote is the game's.
-                MoveError::Changed { .. } => Failure::new(
-                    "arrange.made",
-                    "The game has made this transfer already, or changed what arranging it wrote: it cannot be \
-                     undone.",
-                ),
-                err => err.into(),
-            })?,
+            Some(Undo::Arranged(done)) => {
+                self.session.undo_arranged_transfer(&done).map_err(|err| match err {
+                    // Once the day has come, the game has made the move, and what the editor wrote is the game's.
+                    MoveError::Changed { .. } => Failure::new(
+                        "arrange.made",
+                        "The game has made this transfer already, or changed what arranging it wrote: it cannot be \
+                         undone.",
+                    ),
+                    err => err.into(),
+                })?;
+                // What was changed of it since goes with it.
+                let of_it = |undo: &Option<Undo>| match undo {
+                    Some(Undo::Pending(change)) => (change.player, change.number) == (done.player, done.number),
+                    _ => false,
+                };
+                let changes = self.log.iter().filter(|logged| logged.undone_at.is_none() && of_it(&logged.undo));
+                for change in changes.map(|logged| logged.id).collect::<Vec<usize>>() {
+                    self.mark_undone(change);
+                }
+            }
             Some(Undo::Pending(done)) => self.session.undo_pending_change(&done)?,
             Some(Undo::Heal(healed)) => {
                 self.session.undo_heal(&healed)?;
@@ -3599,9 +3676,10 @@ impl Connection {
             Some(Undo::Knowledge(done)) => self.session.undo_nation_knowledge(&done)?,
             None => {
                 let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
+                let change = self.under_limits(&target, &entry.change)?;
                 // A squad number a team-mate has been given since is refused, naming him.
-                self.session.revert(&target, &entry.change).map_err(|err| self.with_names(err.into()))?;
-                self.note_change(&entry.change, entry.change.old);
+                self.session.revert(&target, &change).map_err(|err| self.with_names(err.into()))?;
+                self.note_change(&change, change.old);
             }
         }
         Ok(self.mark_undone(id))
@@ -3618,8 +3696,8 @@ impl Connection {
                  then: change it back by hand.",
             ));
         }
-        let change = &entry.change;
-        let (target, _) = self.target(change.entity, change.uid)?;
+        let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
+        let change = &self.under_limits(&target, &entry.change)?;
         let field = self.session.field(change.entity, &change.field)?;
         let written = self.session.write_field_if(&target, &field, change.new, change.old);
         written.map_err(|err| self.with_names(err.into()))?;
@@ -3851,6 +3929,7 @@ impl Connection {
         }
         self.hold_money();
         let today = self.session.game_date().map(FmDate::to_number);
+        self.frozen.day = today.or(self.frozen.day);
         if !self.frozen.attributes.is_empty() {
             let fields = self.attribute_fields(Entity::Player);
             let target_of = |uid| self.players.get(uid).map(|player| player.target());
@@ -3877,6 +3956,32 @@ impl Connection {
         }
     }
 
+    /// Freezes what is frozen as a whole again at what the save just loaded has, where it is of an earlier day than the
+    /// hold last looked at it on: that save has none of what was gained since, as when the app connects to it. Position
+    /// ratings stay as they were frozen, and single values as their rules say (see `Rule`).
+    fn refreeze_earlier(&mut self) {
+        let today = self.session.game_date().map(FmDate::to_number);
+        if today.zip(self.frozen.day).is_none_or(|(today, last)| today >= last) {
+            return;
+        }
+        let uids = |held: &BTreeMap<u32, BTreeMap<String, i64>>| held.keys().copied().collect::<Vec<u32>>();
+        let (players, fitness) = (uids(&self.frozen.attributes), uids(&self.frozen.fitness));
+        let (staff, clubs) = (uids(&self.frozen.staff), self.frozen.money.keys().copied().collect::<Vec<u32>>());
+        // One who cannot be read stays held at what he was.
+        for uid in players {
+            let _ = self.freeze_player(uid);
+        }
+        for uid in fitness {
+            let _ = self.freeze_fitness(uid);
+        }
+        for uid in staff {
+            let _ = self.freeze_member(uid);
+        }
+        for uid in clubs {
+            let _ = self.freeze_club(uid);
+        }
+    }
+
     fn hold_money(&mut self) {
         let Ok(field) = self.session.field(Entity::Club, "finance.balance") else {
             return;
@@ -3893,6 +3998,18 @@ impl Connection {
                 Ok(now) => *floor = now,
                 Err(_) => {}
             }
+        }
+    }
+
+    /// The editor made the balance of the club `uid` another, with a payment or its undo: frozen money is held at that
+    /// from now on.
+    fn balance_moved(&mut self, uid: u32) {
+        let (Some(club), Some(floor)) = (self.clubs.get(uid), self.frozen.money.get_mut(&uid)) else {
+            return;
+        };
+        let balance = self.session.field(Entity::Club, "finance.balance");
+        if let Ok(now) = balance.and_then(|balance| self.session.read_field(&club.target(), &balance)) {
+            *floor = now;
         }
     }
 
@@ -3942,6 +4059,7 @@ impl Connection {
             self.frozen.let_go(change, value, best_value(&field));
         }
         self.written_by_user(change, value);
+        self.frozen.pace_from(change, value);
         self.note_value(change, value);
     }
 
@@ -4415,6 +4533,9 @@ struct MovedClubs {
     /// Those given a work permit with it, for the nation of the club they joined.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     permits: Vec<String>,
+    /// Those who need one there, and could not be given it: they may not play.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    no_permit: Vec<String>,
     /// The fee the buying club paid the selling one, in pounds, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fee: Option<i64>,
@@ -5407,6 +5528,9 @@ async fn reload(
             connection.give_held_rules();
             let mut settled = Refrozen::default();
             connection.settle_boosts(path.as_deref(), &mut settled, false);
+            if loaded {
+                connection.refreeze_earlier();
+            }
             connection.take_record();
             connection.check_watch(None);
             return Ok((connection, (!settled.is_empty()).then_some(settled)));
@@ -5937,7 +6061,7 @@ async fn competition_rules(app: tauri::AppHandle, again: bool) -> Result<Competi
         let state = app.state::<AppState>();
         // Read beside the connection, which then finds them read; what cannot be read is said below, with it.
         let read_now = state.read_beside(
-            |connection| (again || connection.rules.is_none()).then_some(()),
+            |connection| (again || connection.wants_rules()).then_some(()),
             |session, ()| session.checked_squad_rules().ok(),
             |connection, found| connection.rules = Some(found),
         );
@@ -9172,7 +9296,13 @@ mod tests {
         let file = r#"{ "saves": { "Steam:1000": { "players": [1], "clubs": [], "fitness": [], "staff": [] } } }"#;
         let remembered: Remembered = serde_json::from_str(file).expect("an earlier file");
         assert!(remembered.saves["Steam:1000"].player_rules.is_empty());
-        let rule = freezer::Rule { hold: freezer::Hold::Keep, at: Some(75), until: Some(20_340_630) };
+        let rule = freezer::Rule {
+            hold: freezer::Hold::Keep,
+            at: Some(75),
+            until: Some(20_340_630),
+            day: Some(20_340_101),
+            fresh: false,
+        };
         let mut save = RememberedSave::default();
         save.player_rules.insert(7, Rules::from([("attribute.pace".to_owned(), rule)]));
         assert!(!save.is_empty());

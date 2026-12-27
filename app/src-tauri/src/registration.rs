@@ -5,9 +5,9 @@
 use std::collections::BTreeSet;
 
 use fmlibre_core::{
-    Change, CompetitionRules, Eligibility, Entity, Fixtures, FmDate, ListTeam, MoveError, PermitSet, PermitState,
-    PlayerSummary, RegistrationSet, RuleError, RuleReadError, RuleUnavailable, SquadList, TransferWindow, WindowChange,
-    WindowKind,
+    Change, ClubSummary, CompetitionRules, Eligibility, Entity, Fixtures, FmDate, ListTeam, MoveError, PermitSet,
+    PermitState, PlayerSummary, RegistrationSet, RuleError, RuleReadError, RuleUnavailable, SquadList, TransferWindow,
+    WindowChange, WindowKind,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
@@ -105,11 +105,11 @@ pub(crate) struct WindowSet {
     windows: Vec<WindowView>,
 }
 
-/// Reads the competitions' squad rules beside the connection, unless they are read already. Why there are none, when
-/// they cannot be read.
+/// Reads the competitions' squad rules beside the connection, unless this season's are read already. Why there are
+/// none, when they cannot be read.
 fn read_rules_beside(state: &AppState) -> Result<Option<RuleUnavailable>, Failure> {
     state.read_beside(
-        |connection| connection.rules.is_none().then_some(()),
+        |connection| connection.wants_rules().then_some(()),
         |session, ()| session.checked_squad_rules().ok(),
         |connection, found| connection.rules = Some(found),
     );
@@ -208,11 +208,15 @@ impl Connection {
         put_back.map(|_| ()).ok_or_else(data_changed)
     }
 
+    /// The club `player` plays for now, as the game has it: he may have moved since the lists were read.
+    fn club_now(&self, player: &PlayerSummary) -> Option<&ClubSummary> {
+        self.clubs.get(self.session.plays_for(player)?)
+    }
+
     /// Whether `player` needs a work permit where he plays, and has one; none where he has no club, or the editor cannot
     /// tell.
     pub(crate) fn permit_state(&self, player: &PlayerSummary) -> Option<PermitState> {
-        let club = self.clubs.get(player.club_uid?)?;
-        self.session.permit_state(player, club.nation_uid?)
+        self.session.permit_state(player, self.club_now(player)?.nation_uid?)
     }
 
     /// Logs a work permit given to a player, as a change of his `permit` from 0 to the UID of the nation it is for, with
@@ -344,7 +348,7 @@ pub(crate) async fn player_eligibility(
         let guard = state.lock()?;
         let connection = guard.as_ref().ok_or_else(not_connected)?;
         let player = connection.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
-        let club = player.club_uid.and_then(|club| connection.clubs.get(club));
+        let club = connection.club_now(player);
         Ok(connection.session.eligibility(player, club, &connection.known_rules(competition)?))
     })
     .await?
@@ -357,7 +361,7 @@ pub(crate) fn give_work_permit(state: State<'_, AppState>, uid: u32) -> Result<L
     let mut guard = state.lock()?;
     let connection = guard.as_mut().ok_or_else(not_connected)?;
     let player = connection.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
-    let club = player.club_uid.and_then(|club| connection.clubs.get(club)).ok_or_else(data_changed)?;
+    let club = connection.club_now(player).ok_or_else(data_changed)?;
     let nation = club.nation.clone().unwrap_or_default();
     let done = connection.session.give_permit(player, club)?.ok_or_else(data_changed)?;
     Ok(connection.log_permit(done, nation))

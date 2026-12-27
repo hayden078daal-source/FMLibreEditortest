@@ -84,10 +84,11 @@ impl Session {
         self.read_person(person).ok()
     }
 
+    /// What does not check out of the lists is left out, and the rest shown.
     fn read_person(&self, person: &Target) -> Result<PersonDetails, MoveError> {
         let l = self.person_layout()?;
         let block = self.person_block(person)?;
-        let mut bonds = self.bonds(person)?;
+        let mut bonds = self.bonds(person).unwrap_or_default();
         bonds.sort_by_key(|bond| std::cmp::Reverse(bond.strength.abs()));
         let licence = self.process.read_bytes(block + l.coaching_licence, 1)?[0].cast_signed();
         let job_interests = match self.job_interests_at(block)? {
@@ -99,12 +100,12 @@ impl Session {
         };
         Ok(PersonDetails {
             bonds,
-            languages: self.spoken_languages(person)?,
-            international_retired: self.retired_from_internationals(person)?,
+            languages: self.spoken_languages(person).unwrap_or_default(),
+            international_retired: self.retired_from_internationals(person).unwrap_or_default(),
             // 8 is no qualifications, as 0 is.
             coaching_licence: if i64::from(licence.unsigned_abs()) > LOWEST_LICENCE { 0 } else { licence },
             job_interests,
-            promises: self.promises(person)?,
+            promises: self.promises(person).unwrap_or_default(),
             managers: Vec::new(),
         })
     }

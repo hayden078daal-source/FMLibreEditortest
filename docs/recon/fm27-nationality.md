@@ -29,6 +29,7 @@ The relations that matter here:
 | 9 | nation | 100, then 80 | a secondary nationality |
 | 70 | nation | the rule | Nation Eligibility: trained in the nation |
 | 72 | club | the rule | Club Eligibility: trained at the club |
+| 101 | nation | 15 or 100 | not named: a nation the rules on foreigners count for him; 5 of 50,290 players have one, Germany or Uruguay |
 | 109 | nation | 0 (level 255; the count is the days it has left) | no work permit needed there |
 
 The others include favoured clubs (3), disliked clubs (4), people (1, 2) and time spent in a
@@ -57,7 +58,17 @@ Homegrown rules, by the game's code, as the eligibility page names them:
 | 5 | Homegrown 15-21 (excluding loans) |
 | 10 | Homegrown 0-19 (1 year) |
 
-Codes 3, 6, 7, 8, 11 and 12 occur too; their names are not known yet. The page's
+Codes 3, 6, 7, 8, 11 and 12 occur too; the page has no name for them. Counted over the 50,290 players of a save of
+August 2027 (Steam build 27314995):
+
+- Of 1 and 2 a player has one alone at a club or a nation: 1 where he meets both, 2 where he was there before 15 only.
+- 5 is held at Italian clubs alone, by 475 players without 1 there, and many have 1 without 5: it is the rule of Serie A
+  and Serie B on players from the club (`homegrown_players_15_21_ignore_loans_from_club_in_squad`), which 1 does not meet.
+- 8 is held at Norwegian clubs alone: the Eliteserien's `homegrown_players_0_21_ignore_loans_from_club_in_squad`.
+- 7 is held at Italian clubs, never beside 5; 10 at English ones; 3, 6, 11 and 12 in other nations.
+
+So the editor counts a player for a rule by the codes that meet it (`Training` in `squad_limits.rs`): 1 for "15-21", 1 or
+2 for "0-21", 5 for "15-21" without loans, 5 or 8 for "0-21" without loans. The page's
 **Nationality Eligibility** (for example "Italy, 4 Years In Nation") is not stored: the game
 works it out.
 

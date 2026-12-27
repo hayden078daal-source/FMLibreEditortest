@@ -139,6 +139,7 @@ const errors: ErrorTexts = {
   "template.full": () => "これ以上テンプレートを作れません。先に1つ削除してください。",
   "template.taken": (p) => `「${p.name}」というテンプレートはすでにあります。`,
   "template.notOne": () => "これはFMLibreEditorのテンプレートではありません。",
+  "template.unknownPart": (p) => `このバージョンはテンプレート内の「${p.part}」に対応していません。新しいバージョンのものかもしれません。`,
   "template.step": (p) => `テンプレートの変更${p.number}を読み取れません。`,
   "template.condition": (p) =>
     `${p.field === "age" ? "年齢" : field(p.field)}の条件には下限か上限が必要です（小さい値が先）。`,
@@ -148,6 +149,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `限度は順序どおりで、${p.min}～${p.max}の範囲にしてください。`,
   "freezer.until": () => `その日はもう過ぎています。`,
+  "freezer.held": (p) => `${field(p.field)}は凍結の上限・下限で固定されています。元に戻す前に外してください。`,
   "team.noTactics": () => "このチームが戦術をどれだけ理解しているか読み取れません：このバージョンのゲームではまだ確認されていないか、チームがあなたの選んだ戦術を使っていません。",
   "guard.unknownBuild": () =>
     "このバージョンのゲームは FMLibreEditor で未確認のため、ゲームへの書き込みは行いません。上部のお知らせの" +
@@ -195,7 +197,7 @@ const errors: ErrorTexts = {
   "sign.poolFull": () =>
     "ゲームが新しい契約枠を作るまで、契約を追加する空きがありません。ゲームを1日進めてから、もう一度お試しください。",
   "arrange.unknown": () => "このバージョンのゲームで、ゲームが移籍を保持している場所をエディターが見つけられません。",
-  "arrange.underWay": () => "この選手にはすでに合意済みの移動、または未回答のオファーがあります。",
+  "arrange.underWay": () => "この選手にはすでに合意済みの移動、または未回答のオファーがあります。合意済みの移動は「将来の移籍」で取り消せます。",
   "arrange.noMemory": () =>
     "エディターはこのためのゲーム内メモリを確保できませんでした。システムが、ゲーム自身の関数を代わりに実行することを許可しませんでした。",
   "arrange.made": () => "ゲームはすでにこの移籍を行ったか、手配で書き込まれた内容を変更したため、元に戻せません。",
@@ -206,6 +208,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `移籍日は${dayText(p.earliest)}以降にしてください。`
       : `移籍日は${dayText(p.earliest)}〜${dayText(p.latest)}にしてください（今日より後で、元のクラブとの契約期間中）。`,
+  "arrange.dayOver": (p) => `予定日の${dayText(p.day)}は過ぎています。もう一度手配してください。`,
+  "move.noValue": () => "ゲームにこの選手の市場価値がありません。全員同額の移籍金を選んでください。",
   "arrange.notPending": () => "この移籍はもう予定されていません。ゲームが実行したか、取り消されました。",
   "arrange.clauseLayout": () => "このバージョンでは、分割払い、ボーナス、買い戻し額、給与負担に対応していません。",
   "arrange.buyBackDays": (p) => `買い戻し額の開始日は${dayText(p.earliest)}以降、終了日はそれより後にしてください。`,
@@ -221,6 +225,7 @@ const errors: ErrorTexts = {
   "tendency.unknown": () => "ゲームにこの傾向はないか、その強さにはできません。",
   "knowledge.unknown": () => "この国を知ることはできないか、そこまで詳しくはなれません。",
   "language.native": () => "母国語のため、レベルは変更できません。",
+  "person.layout": () => "このバージョンのゲームでは、人物のこの部分を読み取れません。",
   "promise.gone": () => `この約束はもうゲームにありません。${reload}。`,
   "promise.held": () => "ゲームはこの約束をエディターの知らない場所でも保持しているため、変更しませんでした。",
   "promise.day": (p) => `約束の期限は${dayText(p.earliest)}から${dayText(p.latest)}の間で指定できます。`,
@@ -1694,8 +1699,8 @@ export const ja: Strings = {
       foreignOver: (age: number) => `${format(age)}歳以上の外国籍選手`,
       goalkeepersOver: (age: number) => `${format(age)}歳以上のゴールキーパー`,
       outfieldOver: (age: number) => `${format(age)}歳以上のフィールドプレーヤー`,
-      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number) => {
-        const ages = `${format(fromAge)}–${format(toAge)}歳で育成`;
+      homegrown: (from: "club" | "nation" | "clubOrNation", fromAge: number, toAge: number, butLoans: boolean) => {
+        const ages = `${format(fromAge)}–${format(toAge)}歳で育成${butLoans ? "、ローンを除く" : ""}`;
         if (from === "club") {
           return `クラブのホームグロウン（${ages}）`;
         }
@@ -2031,6 +2036,7 @@ export const ja: Strings = {
     swappedWith: (name: string) => `${name}とトレード`,
     released: (name: string) => `${name}を契約解除`,
     workPermit: (name: string) => `${name}に労働許可を付与`,
+    noWorkPermit: (name: string) => `${name}には労働許可が必要ですが、付与できませんでした`,
     fee: (amount: string) => `移籍金 ${amount}`,
     arranged: (date: string) => `ゲームは${date}に移動を行います`,
     arrangedLoan: (day: string, until: string) => `ゲームは${day}にレンタル移籍を行います（${until}まで）`,
@@ -4306,6 +4312,7 @@ export const ja: Strings = {
     buildMenu: "選手を作成…",
     buildTitle: "選手を作成",
     buildNote: "ポジション、役割、能力、選手タイプに合わせた新しい能力値",
+    others: (count: number) => `ほかに変わる値（${format(count)}）`,
     buildIntro: "そのポジションのゲーム内の選手と同じような配分で能力値を作ります。",
     written: (count: number) => `${format(count)}個の値を書き込みました`,
     search: "コピー元の選手",

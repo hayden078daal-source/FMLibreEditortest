@@ -9,7 +9,8 @@
 //! the fee into the offer; the wage and the end into the contract; what else the clubs agree into a new payment record,
 //! which goes on with what the editor does not name of the old one (see `payment.rs`). Calling one off leaves it as the
 //! game leaves a deal it calls off, the offer and the entry in their called-off states, and takes the move out of the
-//! list of those due.
+//! list of those due. An undo of either looks at the move first: a change goes back while the move waits, and one called
+//! off is put at the end of the list as it is then, as other moves have been agreed and made since.
 
 use fmlibre_mem::is_user_pointer;
 
@@ -17,10 +18,11 @@ use crate::arranged::{AGREED, LOAN_OFFER, OPTIONAL_FUTURE_FEE, OfferClasses, WAI
 use crate::competitions::CompetitionRows;
 use crate::date::FmDate;
 use crate::edit::Kind;
-use crate::payment::{TransferClauses, check_clauses};
+use crate::payment::{TransferClauses, check_clauses, clauses_fit};
+use crate::players::PlayerSummary;
 use crate::profile::TransfersLayout;
 use crate::session::Session;
-use crate::transfer::{MAX_FEE, MoveError, MoveTerms, Patch, Patches, PointerList};
+use crate::transfer::{MAX_FEE, MoveError, MoveTerms, Patch, Patches, PointerList, removal_patches};
 
 /// An offer's kind for a free move at the end of a contract.
 const FREE_OFFER: u8 = 8;
@@ -87,8 +89,17 @@ pub struct PendingChange {
     /// The move as it will be; none once it is called off.
     pub after: Option<PendingMove>,
     patches: Vec<Patch>,
+    /// For one called off, the writes that take it out of the list of those due.
+    out_of_list: Vec<Patch>,
     /// What else the clubs agree, where that changes: the record is made as the change is written.
     clauses: Option<TransferClauses>,
+}
+
+impl PendingChange {
+    /// Whether it is of the move agreed in the offer at `offer`.
+    pub(crate) fn is_of(&self, offer: u64) -> bool {
+        self.before.offer == offer
+    }
 }
 
 /// A change written: what undoing it takes, until the game makes the move.
@@ -96,6 +107,9 @@ pub struct PendingChange {
 pub struct PendingChanged {
     pub player: u32,
     pub number: u32,
+    /// Whether it called the move off, and the move as it was.
+    called_off: bool,
+    before: PendingMove,
     patches: Vec<Patch>,
     blocks: Vec<u64>,
 }
@@ -205,19 +219,28 @@ impl Session {
         }))
     }
 
-    /// The contracts the player `object` is to have once the offer `number` is carried out, the first to begin first,
-    /// each with the entry that holds it. A loan with a mandatory fee has two: the loan's, and the one he signs then.
-    fn waiting_contracts(&self, t: &TransfersLayout, object: u64, number: u32) -> Result<Vec<(u64, u64)>, MoveError> {
-        let p = &self.layout.player;
-        let record = self.process.read_u64(object + p.at(t.player_entries, 0))?;
+    /// The entries of the record of the player `object`, one for each deal of his; none without a record.
+    fn entries_of(&self, t: &TransfersLayout, object: u64) -> Result<Vec<u64>, MoveError> {
+        let record = self.process.read_u64(object + self.layout.player.at(t.player_entries, 0))?;
         if !is_user_pointer(record) {
             return Ok(Vec::new());
         }
-        let Some(entries) = PointerList::read_or_empty(&self.process, record)? else {
-            return Ok(Vec::new());
-        };
+        let entries = PointerList::read_or_empty(&self.process, record)?;
+        entries.map_or_else(|| Ok(Vec::new()), |entries| entries.elements(&self.process))
+    }
+
+    /// Whether the game is to move `player` on a later day: a move of its own, or one the editor arranged.
+    pub fn has_move_due(&self, player: &PlayerSummary) -> Result<bool, MoveError> {
+        let t = self.layout.transfers.as_ref().ok_or(MoveError::NoTransfers)?;
+        let p = &self.layout.player;
+        self.move_is_due(t, self.transfer_manager(t)?, player.address + p.at(p.identity(), player.shift))
+    }
+
+    /// The contracts the player `object` is to have once the offer `number` is carried out, the first to begin first,
+    /// each with the entry that holds it. A loan with a mandatory fee has two: the loan's, and the one he signs then.
+    fn waiting_contracts(&self, t: &TransfersLayout, object: u64, number: u32) -> Result<Vec<(u64, u64)>, MoveError> {
         let mut found = Vec::new();
-        for entry in entries.elements(&self.process)? {
+        for entry in self.entries_of(t, object)? {
             let held = self.process.read_bytes(entry, t.entry_size as usize)?;
             let at = t.entry_number as usize;
             let word = |at: usize| u64::from_le_bytes(held[at..at + 8].try_into().expect("8 bytes"));
@@ -344,6 +367,7 @@ impl Session {
             after.expires = expires;
         }
         let clauses = change.clauses.as_ref().filter(|clauses| !clauses.same_as(&before.clauses));
+        let fits = |pending: &PendingMove| clauses_fit(&pending.clauses, pending.day, pending.wage.unwrap_or(0));
         if let Some(clauses) = clauses {
             if before.kind != PendingKind::Transfer {
                 return Err(MoveError::ClauseLayout);
@@ -351,8 +375,17 @@ impl Session {
             check_clauses(t, clauses, after.day, after.wage.unwrap_or(0))?;
             self.competitions_of(clauses)?;
             after.clauses = clauses.clone();
+        } else if fits(&before).is_ok() {
+            // What the clubs agreed goes by the day and the wage, which may be others now.
+            fits(&after)?;
         }
-        Ok(PendingChange { before, after: Some(after), patches: patches.0, clauses: clauses.cloned() })
+        Ok(PendingChange {
+            before,
+            after: Some(after),
+            patches: patches.0,
+            out_of_list: Vec::new(),
+            clauses: clauses.cloned(),
+        })
     }
 
     /// Works out calling off the move of the player `uid` agreed as the offer `number` (see the module's notes). Nothing
@@ -370,18 +403,13 @@ impl Session {
         let due = PointerList::read_or_empty(&self.process, header)?.ok_or(MoveError::NoTransfers)?;
         let elements = due.elements(&self.process)?;
         let place = elements.iter().position(|&at| at == before.due).ok_or(MoveError::NotPending)?;
-        let bytes = |moves: &[u64]| moves.iter().flat_map(|at| at.to_le_bytes()).collect::<Vec<u8>>();
-        // The ones after it move up a place, and the list ends one sooner.
-        let last = elements.len() - 1;
-        let begin = due.begin_address();
-        patches.push(begin + 8 * place as u64, bytes(&elements[place..last]), bytes(&elements[place + 1..]));
-        let end = begin + 8 * elements.len() as u64;
-        patches.push(header + 8, end.to_le_bytes(), (end - 8).to_le_bytes());
-        if last == 0 {
+        let mut out_of_list = Patches::default();
+        removal_patches(&due, place, &elements, &mut out_of_list);
+        if elements.len() == 1 {
             let flag = self.process.read_bytes(manager + t.due_flag, 1)?;
-            patches.push(manager + t.due_flag, flag, [0]);
+            out_of_list.push(manager + t.due_flag, flag, [0]);
         }
-        Ok(PendingChange { before, after: None, patches: patches.0, clauses: None })
+        Ok(PendingChange { before, after: None, patches: patches.0, out_of_list: out_of_list.0, clauses: None })
     }
 
     /// Writes a change to a move agreed, or its calling off. When a write fails, the ones before it are put back.
@@ -392,13 +420,22 @@ impl Session {
         }
         let mut blocks = Vec::new();
         let mut patches = Patches(plan.patches.clone());
-        let written =
-            self.new_payment(t, plan, &mut patches, &mut blocks).and_then(|()| self.apply_patches(&patches.0));
+        let written = self.new_payment(t, plan, &mut patches, &mut blocks).and_then(|()| {
+            let all: Vec<Patch> = patches.0.iter().chain(&plan.out_of_list).cloned().collect();
+            self.apply_patches(&all)
+        });
         if let Err(err) = written {
             self.give_back(&blocks);
             return Err(err);
         }
-        Ok(PendingChanged { player: plan.before.player, number: plan.before.number, patches: patches.0, blocks })
+        Ok(PendingChanged {
+            player: plan.before.player,
+            number: plan.before.number,
+            called_off: plan.after.is_none(),
+            before: plan.before.clone(),
+            patches: patches.0,
+            blocks,
+        })
     }
 
     /// Makes the payment record of a change to what else the clubs agree, and the write that links it to the offer. The
@@ -425,11 +462,66 @@ impl Session {
         Ok(())
     }
 
-    /// Takes a change to a move agreed back, provided the game still holds everything it wrote.
+    /// Takes a change to a move agreed back while the move waits for its day, provided the game still holds everything
+    /// the change wrote; one called off waits again (see `bring_back`). Not to a day that is over.
     pub fn undo_pending_change(&self, done: &PendingChanged) -> Result<(), MoveError> {
+        let (before, today) = (&done.before, self.game_date().ok_or(MoveError::NoDate)?);
+        let over = MoveError::DayOver { day: before.day.to_number() };
+        if done.called_off {
+            return if before.day > today { self.bring_back(done) } else { Err(over) };
+        }
+        let now = self.find_pending(done.player, done.number)?;
+        if (now.due, now.offer, now.contract) != (before.due, before.offer, before.contract) {
+            return Err(MoveError::Changed { address: before.offer });
+        }
+        if now.day != before.day && before.day <= today {
+            return Err(over);
+        }
         self.undo_patches(&done.patches)?;
         self.give_back(&done.blocks);
         Ok(())
+    }
+
+    /// Has the move `done` called off wait for its day again: the offer and the entry as they were, provided the game
+    /// still keeps both as the calling off left them, and the move at the end of the list of those due as it is now.
+    /// Refused while another move is due for him.
+    fn bring_back(&self, done: &PendingChanged) -> Result<(), MoveError> {
+        let t = self.transfers_layout()?;
+        let (process, before) = (&self.process, &done.before);
+        let manager = self.transfer_manager(t)?;
+        let person = before.object + self.layout.player.identity();
+        if self.move_is_due(t, manager, person)? {
+            return Err(MoveError::DealUnderWay);
+        }
+        // The game lets go of a deal called off some time later: what it kept there may be another's by then.
+        let offers = self.manager_list(manager + t.offers)?.elements(process)?;
+        let listed = offers.get(done.number as usize) == Some(&before.offer)
+            && process.read_u64(before.offer + t.offer_person)? == person
+            && process.read_u64(before.due + t.due_person)? == person
+            && process.read_u32(before.due + t.due_number)? == done.number;
+        let entries = self.entries_of(t, before.object)?;
+        let kept = |patch: &Patch| {
+            let within = |at: u64, size: u64| (at..at + size).contains(&patch.address);
+            within(before.offer, t.offer_size) || entries.iter().any(|&entry| within(entry, t.entry_size))
+        };
+        if !listed || !done.patches.iter().all(kept) {
+            return Err(MoveError::Changed { address: before.offer });
+        }
+        let mut patches = Patches::default();
+        for patch in done.patches.iter().rev() {
+            patches.push(patch.address, patch.after.clone(), patch.before.clone());
+        }
+        let mut blocks = Vec::new();
+        let due = [before.due.to_le_bytes()];
+        let written = self.add_to_list(manager + t.due, &due, &mut patches, &mut blocks).and_then(|()| {
+            let flag = process.read_bytes(manager + t.due_flag, 1)?;
+            patches.push(manager + t.due_flag, flag, [1]);
+            self.apply_patches(&patches.0)
+        });
+        if written.is_err() {
+            self.give_back(&blocks);
+        }
+        written
     }
 
     /// The days the move can be on: after today, and while he is under contract with the club he leaves; for a free

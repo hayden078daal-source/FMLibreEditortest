@@ -80,7 +80,8 @@ export function CompetitionCheck({ uid, ties }: { uid: number; ties: readonly Ti
       ? []
       : [
           found.foreign !== null && nation !== null && (found.foreign ? text.foreign(nation) : text.notForeign(nation)),
-          found.european !== null && (found.european ? text.european : text.notEuropean),
+          // Of the nation's own nobody asks it.
+          found.european !== null && found.foreign !== false && (found.european ? text.european : text.notEuropean),
           nation !== null && found.permit === "has" && text.hasPermit(nation),
           nation !== null && found.permit === "lacks" && text.needsPermit(nation),
         ].filter((fact) => fact !== false);

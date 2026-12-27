@@ -49,12 +49,26 @@ enum Entry {
 }
 
 impl Templates {
-    /// What the file at `path` holds, or the one before it while it is not there: nothing when neither is, or it cannot
-    /// be read.
-    fn read(path: Option<&Path>) -> Self {
-        let held = path
-            .and_then(|path| std::fs::read(path).or_else(|_| std::fs::read(path.with_file_name(EARLIER_FILE))).ok());
-        held.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    /// What the file at `path` holds, or the one before it while it is not there: nothing when neither is. One that is
+    /// no list of templates (cut short, or changed by hand) is put aside under another name first, as the next save
+    /// would write over it. Refused where a file that is there cannot be read.
+    fn read(path: Option<&Path>) -> Result<Self, Failure> {
+        let Some(path) = path else { return Ok(Self::default()) };
+        let held = |path: &Path| match std::fs::read(path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(Failure::new("template.files", err.to_string())),
+        };
+        if let Some(bytes) = held(path)? {
+            if let Ok(read) = serde_json::from_slice(&bytes) {
+                return Ok(read);
+            }
+            let aside = path.with_extension("unreadable.json");
+            std::fs::rename(path, aside).map_err(|err| Failure::new("template.files", err.to_string()))?;
+            return Ok(Self::default());
+        }
+        let earlier = held(&path.with_file_name(EARLIER_FILE))?;
+        Ok(earlier.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default())
     }
 
     /// Writes it whole to `path`, through a file beside it.
@@ -179,6 +193,8 @@ pub(crate) struct MassPreview {
     /// How many values are left alone, and the first of them with the reason.
     skipped_count: usize,
     skipped: Vec<Skipped>,
+    /// Why it heals nobody, or keeps nobody from retiring, where the editor cannot do it in this game at all.
+    left: Vec<LeftOut>,
 }
 
 /// A player a mass edit heals, and of how many injuries.
@@ -376,13 +392,13 @@ pub(crate) fn recipes() -> &'static [Recipe] {
 
 /// The templates kept, those for `entity` when one is given.
 #[tauri::command(async)]
-pub(crate) fn templates(folders: State<'_, DataFolders>, entity: Option<Entity>) -> Vec<Template> {
-    let kept = Templates::read(folders.templates.as_deref()).all();
-    kept.into_iter().filter(|template| entity.is_none_or(|entity| template.entity == entity)).collect()
+pub(crate) fn templates(folders: State<'_, DataFolders>, entity: Option<Entity>) -> Result<Vec<Template>, Failure> {
+    let kept = Templates::read(folders.templates.as_deref())?.all();
+    Ok(kept.into_iter().filter(|template| entity.is_none_or(|entity| template.entity == entity)).collect())
 }
 
-/// Keeps the values the changes `ids` wrote as a template called `name` (see `Connection::template_of`); the
-/// templates as they are then.
+/// Keeps the values the changes `ids` wrote as a template called `name` (see `Connection::template_of`), which no
+/// other may be called already; the templates as they are then.
 #[tauri::command(async)]
 pub(crate) fn save_template(
     state: State<'_, AppState>,
@@ -393,8 +409,9 @@ pub(crate) fn save_template(
     let guard = state.lock()?;
     let connection = guard.as_ref().ok_or_else(not_connected)?;
     let template = connection.template_of(&name, &ids)?;
-    let mut kept = Templates::read(folders.templates.as_deref());
-    kept.keep(template)?;
+    template.check(&connection.session.fields(template.entity))?;
+    let mut kept = Templates::read(folders.templates.as_deref())?;
+    kept.change(template, None)?;
     kept.write(folders.templates.as_deref())?;
     Ok(kept.all())
 }
@@ -412,7 +429,7 @@ pub(crate) fn keep_template(
     let connection = guard.as_ref().ok_or_else(not_connected)?;
     template.name = clean_name(&template.name)?;
     template.check(&connection.session.fields(template.entity))?;
-    let mut kept = Templates::read(folders.templates.as_deref());
+    let mut kept = Templates::read(folders.templates.as_deref())?;
     kept.change(template, instead_of.as_deref())?;
     kept.write(folders.templates.as_deref())?;
     Ok(kept.all())
@@ -421,7 +438,7 @@ pub(crate) fn keep_template(
 /// Deletes the template called `name`; the templates as they are then.
 #[tauri::command(async)]
 pub(crate) fn delete_template(folders: State<'_, DataFolders>, name: String) -> Result<Vec<Template>, Failure> {
-    let mut kept = Templates::read(folders.templates.as_deref());
+    let mut kept = Templates::read(folders.templates.as_deref())?;
     kept.delete(&name);
     kept.write(folders.templates.as_deref())?;
     Ok(kept.all())
@@ -466,7 +483,7 @@ pub(crate) fn read_template(state: State<'_, AppState>, text: String) -> Result<
 
 /// The template called `name` among those kept.
 fn kept_template(folders: &DataFolders, name: &str) -> Result<Template, Failure> {
-    let kept = Templates::read(folders.templates.as_deref()).all();
+    let kept = Templates::read(folders.templates.as_deref())?.all();
     let found = kept.into_iter().find(|template| template.name == name);
     found.ok_or_else(|| Failure::new("template.none", format!("No template called {name}.")).with("name", name))
 }
@@ -567,7 +584,7 @@ pub(crate) fn plan_mass_edit(
         return Err(Failure::new("mass.tooMany", message).with("count", count).with("limit", MASS_LIMIT));
     }
     let plan = session.plan_template_for(&ready, selected.into_iter())?;
-    let MassPlan { matching, planned, skipped, unchanged, heals, keeps_playing } = plan;
+    let MassPlan { matching, planned, skipped, unchanged, heals, keeps_playing, left } = plan;
     let id = connection.fresh_id();
     let preview = MassPreview {
         id,
@@ -590,6 +607,7 @@ pub(crate) fn plan_mass_edit(
             .collect(),
         skipped_count: skipped.len(),
         skipped: skipped.into_iter().take(PREVIEW_ROWS).collect(),
+        left,
     };
     connection.mass = Some(PendingMass {
         id,
@@ -644,14 +662,20 @@ mod tests {
     fn templates_are_kept_by_name_and_read_back() {
         let folder = test_folder("templates");
         let path = folder.join(TEMPLATES_FILE);
-        let mut kept = Templates::read(Some(&path));
+        let mut kept = Templates::read(Some(&path)).expect("read");
         assert!(kept.templates.is_empty());
         kept.keep(template("Quick winger", 16)).expect("kept");
         kept.keep(template("Target man", 8)).expect("kept");
         // The same name, case aside, takes the place of the one kept.
         kept.keep(template("quick winger", 19)).expect("kept");
         kept.write(Some(&path)).expect("written");
-        assert_eq!(Templates::read(Some(&path)).all(), [template("quick winger", 19), template("Target man", 8)]);
+        let read = || Templates::read(Some(&path)).expect("read").all();
+        assert_eq!(read(), [template("quick winger", 19), template("Target man", 8)]);
+        // A file that is no list of them is put aside, not written over.
+        std::fs::write(&path, r#"{ "templates": [{ "name": "Quick"#).expect("written");
+        assert!(read().is_empty());
+        let aside = std::fs::read_to_string(folder.join("templates-2.unreadable.json")).expect("put aside");
+        assert!(aside.contains("Quick"));
         // No more than the app keeps, but a name that is kept can still be replaced.
         let mut full = Templates::default();
         for number in 0..MOST_TEMPLATES {
@@ -687,14 +711,14 @@ mod tests {
         std::fs::create_dir_all(&folder).expect("a folder");
         std::fs::write(folder.join(EARLIER_FILE), earlier).expect("written");
         let path = folder.join(TEMPLATES_FILE);
-        let mut kept = Templates::read(Some(&path));
+        let mut kept = Templates::read(Some(&path)).expect("read");
         let mine =
             Template { steps: vec![Step::field("attribute.pace", TemplateChange::Stored(77))], ..template("Mine", 0) };
         assert_eq!(kept.templates, [Entry::Read(Box::new(mine))]);
         kept.delete("Mine");
         kept.write(Some(&path)).expect("written");
         // The new file holds none now, and the one before is as it was.
-        assert!(Templates::read(Some(&path)).templates.is_empty());
+        assert!(Templates::read(Some(&path)).expect("read").templates.is_empty());
         assert_eq!(std::fs::read_to_string(folder.join(EARLIER_FILE)).expect("read"), earlier);
         let _ = std::fs::remove_dir_all(folder);
     }
@@ -708,12 +732,13 @@ mod tests {
             { "name": "New", "entity": "player", "steps": [{ "do": "teleport" }] },
             { "name": "Old", "entity": "player", "steps": [{ "field": "attribute.pace", "set": 12 }] }] }"#;
         std::fs::write(&path, later).expect("written");
-        let mut kept = Templates::read(Some(&path));
+        let mut kept = Templates::read(Some(&path)).expect("read");
         kept.keep(template("Mine", 14)).expect("kept");
         kept.write(Some(&path)).expect("written");
         let text = std::fs::read_to_string(&path).expect("read");
         assert!(text.contains("teleport"), "{text}");
-        assert_eq!(Templates::read(Some(&path)).all(), [template("Old", 12), template("Mine", 14)]);
+        let read = Templates::read(Some(&path)).expect("read");
+        assert_eq!(read.all(), [template("Old", 12), template("Mine", 14)]);
         let _ = std::fs::remove_dir_all(folder);
     }
 

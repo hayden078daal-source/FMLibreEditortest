@@ -1,6 +1,7 @@
 // Clubs a player was trained at: one pointed at another club, and one added to a list with no room, which the app
-// grows into memory of its own, each read back by the probe and undone (the grown list points back at its old buffer).
-// Then the same through his profile's dialog: Change club, the search, the club picked.
+// grows into memory of its own, each read back by the probe and undone (the grown list points back at its old buffer);
+// two added and one taken away, undone in another order than they were made in. Then the same through his profile's
+// dialog: Change club, the search, the club picked.
 import { SHOWN, VIS, sleep } from "../lib/app.mjs";
 import { findPlayer, topClubs } from "../lib/witness.mjs";
 
@@ -81,6 +82,26 @@ export async function run({ app, report, probe }) {
     await app.must("undo_change", { id: added.id });
     const back = probedRoom(probe, player.uid);
     report.check("the undo gives him his list as it was", JSON.stringify(back) === JSON.stringify(was), JSON.stringify(back));
+
+    // Changes undone while a later one stands: his list is not as they left it, and elsewhere since it grew.
+    const held = () => JSON.stringify([...probedTies(probe, player.uid).values()].map((t) => [t.target, t.rule]).sort());
+    const first = held();
+    const removable = player.ties.find((t) => t.tie === "trainedAtClub");
+    const [one, other] = clubs.filter((c) => !player.ties.some((t) => t.tie === "trainedAtClub" && t.targetUid === c.uid));
+    if (!removable || !other) {
+      report.skip("undoes his ties in another order", "he was trained at no club, or at too many");
+    } else {
+      const gone = await app.must("remove_tie", { uid: player.uid, index: removable.index });
+      const a = await app.must("add_tie", { uid: player.uid, tie: "trainedAtClub", target: one.uid, rule: 1 });
+      const b = await app.must("add_tie", { uid: player.uid, tie: "trainedAtClub", target: other.uid, rule: 2 });
+      const has = (uid) => [...probedTies(probe, player.uid).values()].some((t) => t.target === uid);
+      await app.must("undo_change", { id: a.id });
+      report.check("undoing the first of two added clubs leaves the second", !has(one.uid) && has(other.uid), held());
+      await app.must("undo_change", { id: gone.id });
+      report.check("and the club taken away before them comes back", has(removable.targetUid) && has(other.uid), held());
+      await app.must("undo_change", { id: b.id });
+      report.check("with all undone he has the ties he had", held() === first, held());
+    }
   }
 
   // A nation he needs no work permit in: England, given for as many days as the save's players of the EU have left.
