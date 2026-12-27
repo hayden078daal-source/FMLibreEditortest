@@ -523,10 +523,14 @@ competition = 0x50
 # editor would write a name of 24 to 31 bytes over one of 16 to 23 if the game's block
 # were one of 40, into the next string's header. Probe `allocators` shows the steps.
 #
-# The largest block the game's allocator hands out was read on the Mac (4,096 bytes; it
-# gets larger ones from the system and gives them back to free()); it runs the same code
-# here. A list is grown into memory of the editor's own up to it, in a block of its class,
-# or past the classes above, of the next power of two, which holds the class whatever it is.
+# The allocator itself (Steam build 27314995, game_plugin+0x58D6368, probe `allocators`)
+# has the classes 16 to 160 in steps of 16, these, and past them those of the Mac: 640, 768,
+# 896, 1024, 1280, 1536, 2048, 2560, 3072, 3584 and 4096. It gets larger blocks from the
+# system and gives them back to free(). A buffer of up to 4,096 bytes it lets go of goes on
+# its class's list of free blocks, wherever it is from, and is handed out again for the whole
+# class (game_plugin+0x1080): a block the editor puts in a list has to be as large as the
+# class of the list's capacity. It is, or past the classes listed here, of the next power of
+# two, which holds the class.
 [heap]
 block_sizes = [144, 160, 192, 224, 256, 288, 320, 384, 448, 512]
 largest_block = 4096
