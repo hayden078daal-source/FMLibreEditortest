@@ -78,7 +78,7 @@ impl BondKind {
 #[serde(rename_all = "camelCase")]
 pub struct Bond {
     pub kind: BondKind,
-    /// Which one it is, among those he has: where the club is, or the other person's block.
+    /// Which one it is, among those he has: where the game points at the club, or at the other person.
     #[serde(rename = "id")]
     pub at: u64,
     /// `u32::MAX` for a person who has left football since the save was loaded.
@@ -294,11 +294,11 @@ impl Session {
         Some(Bond { kind, at, uid, name, strength: if liked { strength } else { -strength }, reason })
     }
 
-    /// The UID and name of the person whose block is at `block`: a player, a member of staff, or someone the editor lists
-    /// nowhere.
-    pub(crate) fn person_at(&self, block: u64) -> Option<(u32, Option<String>)> {
+    /// The UID and name of the person the game points at with `him` (see [`Session::person_pointer`]): a player, a member
+    /// of staff, or someone the editor lists nowhere.
+    pub(crate) fn person_at(&self, him: u64) -> Option<(u32, Option<String>)> {
         let p = &self.layout.player;
-        let at = |offset: u64| block + offset - p.person_block;
+        let at = |offset: u64| him + offset - p.identity();
         let uid = self.process.read_u32(at(p.uid)).ok()?;
         let pointer = |at: u64| self.process.read_u64(at).ok().filter(|&pointer| is_user_pointer(pointer));
         let entry = |offset: u64| read_name_entry(&self.process, pointer(at(offset))?);
@@ -306,8 +306,8 @@ impl Session {
             let named = first.is_some() || last.is_some() || common.is_some() || full.is_some();
             Some((uid, named.then(|| display_name(common, first, last, full.as_ref(), uid))))
         };
-        if let (Some(l), Some(class)) = (&self.layout.person, self.left_football(block)) {
-            let at = |offset: u64| pointer(block + offset);
+        if let (Some(l), Some(class)) = (&self.layout.person, self.left_football(him)) {
+            let at = |offset: u64| pointer(him + offset);
             let name = |offset: u64| {
                 if class == LEFT_WITH_ENTRIES {
                     read_name_entry(&self.process, at(offset)?)
@@ -321,10 +321,10 @@ impl Session {
         names(entry(p.common_name), entry(p.first_name), entry(p.last_name), full)
     }
 
-    /// The class of the short record at `block` of someone who has left football, which holds his names alone; None for
-    /// a person of whom the game keeps more.
-    pub(crate) fn left_football(&self, block: u64) -> Option<&'static str> {
-        let class = class_of(&self.process, &self.plugin, block)?;
+    /// The class of the short record at `him` of someone who has left football, which holds his names alone; None for a
+    /// person of whom the game keeps more.
+    pub(crate) fn left_football(&self, him: u64) -> Option<&'static str> {
+        let class = class_of(&self.process, &self.plugin, him)?;
         [LEFT_WITH_ENTRIES, LEFT_WITH_TEXTS].into_iter().find(|&left| class == mangled(left))
     }
 
@@ -344,11 +344,11 @@ impl Session {
                 Ok((BondKind::Club, club.address))
             }
             BondTo::Person(other) => {
-                let block = self.person_block(other)?;
-                if block == self.person_block(person)? {
+                let at = self.person_pointer(other)?;
+                if at == self.person_pointer(person)? {
                     return Err(MoveError::WrongTarget);
                 }
-                Ok((BondKind::Person, block))
+                Ok((BondKind::Person, at))
             }
         }
     }
@@ -366,6 +366,13 @@ impl Session {
             return Err(MoveError::Moved { uid: person.uid });
         }
         Ok(block)
+    }
+
+    /// Where the game points at `person` from others' ties and from promises, as contracts do: at the start of his person
+    /// block on Windows, and at the block with his UID that ends it on the Mac (see [`crate::PlayerLayout::identity`]).
+    pub(crate) fn person_pointer(&self, person: &Target) -> Result<u64, MoveError> {
+        let p = &self.layout.player;
+        Ok(self.person_block(person)? + p.identity() - p.person_block)
     }
 
     /// The list of relations of `person`, or None for one without a record of them.
@@ -417,9 +424,9 @@ mod tests {
             Target { entity: Entity::Player, uid: self.uid(player), address: self.memory.at(player), shift: 0 }
         }
 
-        /// Where the other player's person block is.
+        /// Where the game points at the other player.
         fn other(&self) -> u64 {
-            self.memory.at(1) + self.session.layout.player.person_block
+            self.memory.at(1) + self.session.layout.player.identity()
         }
 
         fn set(&self, kind: BondKind, at: u64, bond: Option<(i16, u8)>) -> Result<BondSet, MoveError> {

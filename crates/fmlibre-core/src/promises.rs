@@ -147,14 +147,14 @@ impl Session {
     /// The promises `person` gave or was given, those that end first first. None the game shows nowhere.
     pub fn promises(&self, person: &Target) -> Result<Vec<Promise>, MoveError> {
         let p = self.promise_layout()?;
-        let block = self.person_block(person)?;
-        let Some(list) = self.promise_list(block)? else {
+        let him = self.person_pointer(person)?;
+        let Some(list) = self.promise_list(him)? else {
             return Ok(Vec::new());
         };
         let (mut found, competitions) = (Vec::new(), Competitions::new());
         for at in list.elements(&self.process)? {
             let bytes = self.process.read_bytes(at, p.size as usize)?;
-            found.extend(self.promise_at(p, block, at, &bytes, &competitions));
+            found.extend(self.promise_at(p, him, at, &bytes, &competitions));
         }
         found.sort_by_key(|promise| promise.until);
         Ok(found)
@@ -171,8 +171,8 @@ impl Session {
         if edit == PromiseEdit::Remove {
             return Ok(PromiseSet { person: *person, before, after: None, written: Vec::new(), left: held });
         }
-        let (block, now) = (self.person_block(person)?, self.process.read_bytes(id, p.size as usize)?);
-        let after = self.promise_at(p, block, id, &now, &Competitions::new());
+        let (him, now) = (self.person_pointer(person)?, self.process.read_bytes(id, p.size as usize)?);
+        let after = self.promise_at(p, him, id, &now, &Competitions::new());
         let after = after.map(|promise| (promise.until, promise.state));
         Ok(PromiseSet { person: *person, before, after, written: patches.0, left: Vec::new() })
     }
@@ -188,13 +188,13 @@ impl Session {
         edit: PromiseEdit,
         today: FmDate,
     ) -> Result<(Promise, Patches), MoveError> {
-        let block = self.person_block(person)?;
-        let held = self.promise_list(block)?.map(|list| list.elements(&self.process)).transpose()?;
+        let him = self.person_pointer(person)?;
+        let held = self.promise_list(him)?.map(|list| list.elements(&self.process)).transpose()?;
         if !held.unwrap_or_default().contains(&id) {
             return Err(MoveError::NoPromise);
         }
         let bytes = self.process.read_bytes(id, p.size as usize)?;
-        let before = self.promise_at(p, block, id, &bytes, &Competitions::new()).ok_or(MoveError::NoPromise)?;
+        let before = self.promise_at(p, him, id, &bytes, &Competitions::new()).ok_or(MoveError::NoPromise)?;
         let mut patches = Patches::default();
         let last_day = |patches: &mut Patches, day: FmDate| {
             let old = &bytes[p.last as usize..p.last as usize + 4];
@@ -301,8 +301,8 @@ impl Session {
             people.extend(self.table("PERSON").and_then(|people| people.get(row).copied()));
         }
         let mut lists = Vec::new();
-        for block in people.into_iter().filter(|&block| is_user_pointer(block)) {
-            lists.extend(self.promise_list(block)?);
+        for him in people.into_iter().filter(|&him| is_user_pointer(him)) {
+            lists.extend(self.promise_list(him)?);
         }
         lists.push(*all);
         Ok(lists)
@@ -314,12 +314,14 @@ impl Session {
         self.list_of_promises(manager + p.manager_list)
     }
 
-    /// The list of promises of the person whose block is at `block`, or None for one without a record of them, as someone
-    /// who has left football is.
-    fn promise_list(&self, block: u64) -> Result<Option<PointerList>, MoveError> {
-        if self.left_football(block).is_some() {
+    /// The list of promises of the person the game points at with `him` (see [`Session::person_pointer`]), or None for one
+    /// without a record of them, as someone who has left football is.
+    fn promise_list(&self, him: u64) -> Result<Option<PointerList>, MoveError> {
+        if self.left_football(him).is_some() {
             return Ok(None);
         }
+        let p = &self.layout.player;
+        let block = him - (p.identity() - p.person_block);
         let record = self.process.read_u64(block + self.person_layout()?.promises)?;
         is_user_pointer(record).then(|| self.list_of_promises(record)).transpose()
     }
@@ -331,19 +333,19 @@ impl Session {
         PointerList::read_up_to(&self.process, header, MOST_PROMISES)?.ok_or(MoveError::NoPeople)
     }
 
-    /// The promise of `bytes` at `at`, as the person whose block is at `block` sees it. None for a kind the game shows
+    /// The promise of `bytes` at `at`, as the person the game points at with `him` sees it. None for a kind the game shows
     /// nowhere.
     fn promise_at(
         &self,
         p: &PromiseLayout,
-        block: u64,
+        him: u64,
         at: u64,
         bytes: &[u8],
         competitions: &Competitions,
     ) -> Option<Promise> {
         let about = about(u16_at(bytes, p.kind))?;
         let (giver, receiver) = (u64_at(bytes, p.giver), u64_at(bytes, p.receiver));
-        let given = giver == block && receiver != block;
+        let given = giver == him && receiver != him;
         let other = Some(if given { receiver } else { giver }).filter(|&other| is_user_pointer(other));
         let other = other.and_then(|other| self.person_at(other));
         let day = |offset: u64| {

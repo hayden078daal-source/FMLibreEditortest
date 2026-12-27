@@ -640,6 +640,39 @@ row = 0x08                # 7 the Premier League, 637 the Champions League, as o
 [database]
 table_records = 0x88      # 0x80 on Windows
 
+# What the game keeps of every person (see layout.toml), from the start of his person block: 0x30 earlier than on
+# Windows, where the block starts with the UID and the names the Mac keeps at its end ([player] and [staff] identity).
+# Read on Steam build 27314995 (Apple silicon, a save of 19 July 2027): the language people grew up with is their
+# nation's (Spanish for 4,651 from Spain, French for 3,676 from France, Dutch or French in Belgium); all 27,620 records
+# of the others point at a language; 4,019 of the 4,049 players of 29 and up have an interest in jobs and 17 of the
+# 16,107 younger ones, each of 15 values from 1 to 20; the licences run from -7 to 8.
+[person]
+native_language = 0x5C      # 0x8C on Windows
+languages = 0xC0            # 0xF0 on Windows
+language_name = 0x18
+job_interest = 0xA0         # 0xD0 on Windows
+coaching_licence = 0x10C    # 0x13C on Windows
+promises = 0xA8             # 0xD8 on Windows
+left_first_name = 0x20
+left_last_name = 0x28
+
+# A promise (see layout.toml), laid out as on Windows. Read on the same save: 876 in the manager's list, each in the
+# lists of the two people it names, held by 3 lists but for 2 of them; it points at the people by their UID's block, as
+# contracts and ties do.
+[promise]
+manager_class = "INTERACTION_MANAGER"
+manager_list = 0xF8
+size = 0x60
+holders = 0x00
+giver = 0x18
+receiver = 0x20
+first = 0x38
+last = 0x3C
+value = 0x44
+kind = 0x4E
+settled = 0x53
+result = 0x56
+
 [prize_money]
 stage = "sicomps::LEAGUE_STAGE"
 future_stage = "sicomps::FUTURE_STAGE"

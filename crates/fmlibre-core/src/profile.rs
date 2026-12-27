@@ -661,8 +661,8 @@ pub struct PromiseLayout {
     /// pointers to them.
     pub manager_class: String,
     pub manager_list: u64,
-    /// A promise's size, and in it: `u32`, how many lists hold it; pointers to the person blocks of who gave it and of
-    /// whom it was given to.
+    /// A promise's size, and in it: `u32`, how many lists hold it; pointers to who gave it and to whom it was given, as
+    /// contracts point at a person (see [`PlayerLayout::identity`]).
     pub size: u64,
     pub holders: u64,
     pub giver: u64,
@@ -2105,6 +2105,21 @@ mod tests {
         let table = |l: &Layout| l.database.as_ref().expect("the database's tables").table_records;
         assert_eq!(table(&mac), table(&windows) + 8);
         assert_eq!(mac.player.identity() - mac.player.person_block, mac.staff.identity() - mac.staff.person_block);
+        // What the game keeps of every person sits 0x30 earlier in his block, which starts with the UID and the names on
+        // Windows and ends with them on the Mac. The records themselves, and the promises, are laid out alike.
+        let (w, m) = (windows.person.as_ref().expect("people"), mac.person.as_ref().expect("people"));
+        let moved = |p: &PersonLayout| PersonLayout {
+            native_language: p.native_language - 0x30,
+            languages: p.languages - 0x30,
+            job_interest: p.job_interest - 0x30,
+            coaching_licence: p.coaching_licence - 0x30,
+            promises: p.promises - 0x30,
+            ..p.clone()
+        };
+        assert_eq!(*m, moved(w));
+        assert!(m.coaching_licence < mac.player.identity() - mac.player.person_block);
+        assert!(windows.promise.is_some());
+        assert_eq!(mac.promise, windows.promise);
 
         // A nation's containers of national teams read alike; the nation keeps its pointers to them 8 bytes later on
         // the Mac, as everything from its capital on.
