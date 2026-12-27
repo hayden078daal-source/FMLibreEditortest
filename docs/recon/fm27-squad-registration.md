@@ -76,7 +76,8 @@ Read with the probe on Steam build 27314995 for Apple silicon, on a save of 19 J
 list a player's `+0x2C0` leads to, and a set of fixture rules has the kind of list and the most players where Windows
 has them (`+0xF1`, `+0xF0`): 8 and 25 for the Premier League, 8 and 28 for Türkiye's top division, 4 and 30 for Major
 League Soccer. Arsenal had 21 players on its league's list and Liverpool 24. Saka was taken off Arsenal's and put back,
-and Ethan Nwaneri registered and taken off again.
+and Ethan Nwaneri registered and taken off again. Done once more and left so, it was on the game's registration page the
+next day, and a save and a load kept it.
 
 ## Who needs no registering
 

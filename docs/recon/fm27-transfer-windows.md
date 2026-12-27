@@ -91,7 +91,8 @@ the nations), and the two records of a nation's container at `+0x578` and `+0x59
 Mac").
 
 The Premier League's summer window was made to close on 10 September, and then, with the seasons after it, to run from
-10 June to 12 September. Each change was read back and undone with the probe.
+10 June to 12 September. Each change was read back and undone with the probe. With 10 September for its last day, the
+league's page said on 20 July that 52 days were left, and a save and a load kept it.
 
 ## How the game asks
 

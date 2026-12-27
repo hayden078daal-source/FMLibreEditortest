@@ -212,8 +212,9 @@ player's row at `+0x390`, right before his UID as on Windows; the records are la
 of them with a day.
 
 Some players of that save lack one, such as Baran Yıldız at Newcastle United and six of Austria Wien's women. The probe
-gave each of these seven a permit, read it back and took it away again. An Intel Mac reads the permits but gives none:
-the editor takes no memory of the game's heap there.
+gave each of these seven a permit, read it back and took it away again. Yıldız's, given once more, was still there a day
+later and after a save and a load. An Intel Mac reads the permits but gives none: the editor takes no memory of the
+game's heap there.
 
 ## Checked in the game
 
