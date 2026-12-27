@@ -384,6 +384,17 @@ pub(crate) fn objects_of(session: &Session, class: &str) -> Vec<u64> {
     of_class(&session.process, &session.plugin, objects, class)
 }
 
+/// Where the plugin's writable data points at `object`.
+pub(crate) fn statics_at(session: &Session, object: u64) -> Vec<u64> {
+    let mut found = Vec::new();
+    each_stretch(session, |start, bytes| {
+        let words = bytes.as_chunks::<8>().0.iter().enumerate();
+        let at = words.filter(|(_, word)| u64::from_le_bytes(**word) == object);
+        found.extend(at.map(|(place, _)| start + 8 * place as u64));
+    });
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
