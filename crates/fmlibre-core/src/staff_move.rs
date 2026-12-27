@@ -497,7 +497,10 @@ impl Session {
     /// Writes a plan, each write over the bytes it expects, after checking them all. A department list to grow gets
     /// its buffer first, and is pointed at it before the rest is written.
     pub fn apply_staff_plan(&self, plan: &StaffPlan) -> Result<StaffChange, MoveError> {
-        let mut patches = plan.grow.iter().map(|growth| self.grown_list(growth)).collect::<Result<Vec<_>, _>>()?;
+        let mut patches = Vec::new();
+        for growth in &plan.grow {
+            patches.extend(self.grown_for_undo(growth)?);
+        }
         patches.extend(plan.patches.iter().cloned());
         self.apply_patches(&patches)?;
         let StaffPlan { member, from_club, to_club, job, grows, .. } = *plan;

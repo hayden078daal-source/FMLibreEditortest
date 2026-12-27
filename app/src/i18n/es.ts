@@ -345,6 +345,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `El movimiento puede ser como pronto el ${dayText(p.earliest)}.`
       : `El movimiento debe ser entre el ${dayText(p.earliest)} y el ${dayText(p.latest)}: después de hoy y mientras tenga contrato con el club que deja.`,
+  "arrange.leftClub": () => "Ha dejado el club con el que se acordó este traspaso.",
   "arrange.dayOver": (p) => `Su día, el ${dayText(p.day)}, ya ha pasado: vuelve a acordar el movimiento.`,
   "move.noValue": () => "El juego no le da un valor del que tomar un porcentaje: elige la misma cantidad para cada uno.",
   "arrange.notPending": () => "Este movimiento ya no espera su día: el juego lo hizo o se canceló.",

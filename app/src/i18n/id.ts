@@ -208,6 +208,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Transfer paling cepat bisa pada ${dayText(p.earliest)}.`
       : `Transfer harus di antara ${dayText(p.earliest)} dan ${dayText(p.latest)}: setelah hari ini, dan selama ia masih terikat kontrak dengan klub yang ditinggalkan.`,
+  "arrange.leftClub": () => "Ia sudah meninggalkan klub yang menyepakati transfer ini.",
   "arrange.dayOver": (p) => `Harinya, ${dayText(p.day)}, sudah lewat: atur lagi perpindahan ini.`,
   "move.noValue": () => "Game tidak memberinya nilai transfer: pilih biaya yang sama untuk setiap pemain.",
   "arrange.notPending": () => "Transfer ini tidak lagi menunggu harinya: game sudah melakukannya, atau dibatalkan.",

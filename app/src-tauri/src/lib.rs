@@ -5333,6 +5333,7 @@ fn inspect(pid: u32) -> DetectedGame {
 /// the history of the career the game has loaded (see `History`).
 #[tauri::command]
 async fn connect(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     file: State<'_, FrozenFile>,
     folders: State<'_, DataFolders>,
@@ -5363,7 +5364,20 @@ async fn connect(
     let mut info = connection.info();
     info.refrozen = (!refrozen.is_empty()).then_some(refrozen);
     *state.lock()? = Some(connection);
+    find_transfers(app);
     Ok(info)
+}
+
+/// Finds the game's transfer manager beside the connection just made: that takes a pass over the game's memory, which a
+/// player's work permit or a move he waits for would ask of the first question about either.
+fn find_transfers(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let find = |session: &Session, ()| {
+            session.find_transfer_manager();
+            None::<()>
+        };
+        app.state::<AppState>().read_beside(|_| Some(()), find, |_, ()| ());
+    });
 }
 
 /// The connection made before, if the app is still attached, without reading the game
@@ -5421,6 +5435,7 @@ async fn reload(
     let old = state.lock()?.take().ok_or_else(not_connected)?;
     let path = file.0.clone();
     let folders = DataFolders::clone(&folders);
+    let handle = app.clone();
     let (mut connection, refrozen) = tauri::async_runtime::spawn_blocking(move || -> Result<_, Failure> {
         // A read that goes on beside the connection is over first: it keeps nothing, as its connection is gone, and
         // the session is this reload's alone.
@@ -5473,6 +5488,7 @@ async fn reload(
         refrozen,
     };
     *state.lock()? = Some(connection);
+    find_transfers(handle);
     Ok(info)
 }
 

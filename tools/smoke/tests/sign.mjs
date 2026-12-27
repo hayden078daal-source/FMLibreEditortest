@@ -1,7 +1,8 @@
 // Signing a free agent: the best free agent the app agrees to sign goes to one of the best known clubs, whose squad
 // list is full once a save is loaded (the app grows it), under a contract the app makes in a slot of the game's own pool
 // of contracts. The probe reads him at the club with that contract, one more player in the squad and one slot fewer
-// free; the undo makes him a free agent again and gives the slot back. Then the same through his profile's Transfer
+// free; the undo makes him a free agent again and gives the slot back. Then two for a club whose list is full: the
+// first cannot be undone while the second is in the list grown for him. Then the same through his profile's Transfer
 // dialog: no fee and no swap, the club picked, the contract the plan shows, Sign, and the undo from the Changes tab.
 import { SHOWN, VIS, sleep } from "../lib/app.mjs";
 import { topClubs } from "../lib/witness.mjs";
@@ -25,13 +26,62 @@ function probedPlayer(probe, uid) {
   };
 }
 
-/** How many players the probe reads in the club's senior squad list. */
-function squadSize(probe, uid) {
-  const match = probe.run(["room", uid]).match(/lists (\d+) players/);
-  return match ? Number(match[1]) : null;
+/** How many players the probe reads in the club's senior squad list, and how many its block has room for. */
+function squadRoom(probe, uid) {
+  const match = probe.run(["room", uid]).match(/lists (\d+) players, with room for (\d+)/);
+  return match ? { players: Number(match[1]), room: Number(match[2]) } : null;
 }
 
+const squadSize = (probe, uid) => squadRoom(probe, uid)?.players ?? null;
+
 const pounds = (wage) => `£${wage} per week`;
+
+/**
+ * Two free agents signed by a club whose list is full, which the app grows for the first: pointed back at its old block,
+ * the list would lose the second, so the first stays until the second has gone.
+ */
+async function lastInFirstOut({ app, report, probe, clubs, agents }) {
+  const club = clubs.find(({ uid }) => {
+    const squad = squadRoom(probe, uid);
+    return squad !== null && squad.players === squad.room;
+  });
+  if (!club) {
+    report.skip("undoes a signing into a full squad only once the later ones are", "no squad among the best known clubs is full");
+    return;
+  }
+  const was = squadRoom(probe, club.uid);
+  const signed = [];
+  try {
+    for (const { uid } of agents) {
+      const done = await app.invoke("move_player", { uid, club: club.uid, terms: {}, fee: null, release: null });
+      if (done.ok) signed.push({ uid, id: done.value.id });
+      if (signed.length === 2) break;
+    }
+    if (signed.length < 2) {
+      report.skip("undoes a signing into a full squad only once the later ones are", `${signed.length} can be signed`);
+      return;
+    }
+    const grown = squadRoom(probe, club.uid);
+    report.check(
+      "a full squad's list grows for two signings",
+      grown.players === was.players + 2 && grown.room > was.room,
+      `${club.name}: ${JSON.stringify(was)} → ${JSON.stringify(grown)}`,
+    );
+    const early = await app.invoke("undo_change", { id: signed[0].id });
+    if (early.ok) signed.shift();
+    const names = signed.map(({ uid }) => probedPlayer(probe, uid).club);
+    report.check(
+      "the first is not undone while the second is in it",
+      !early.ok && early.error.code === "move.changed" && same(squadRoom(probe, club.uid), grown) && names.every((at) => at !== "-"),
+      early.ok ? "undone" : `${early.error.code}; ${names.join(", ")}`,
+    );
+  } finally {
+    for (const { id } of signed.reverse()) await app.must("undo_change", { id });
+  }
+  report.check("the other way round both go, and the list is as it was", same(squadRoom(probe, club.uid), was), JSON.stringify(squadRoom(probe, club.uid)));
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export async function run({ app, report, probe }) {
   const clubs = await topClubs(app, 6);
@@ -97,6 +147,8 @@ export async function run({ app, report, probe }) {
   report.check("the undo makes him a free agent again", back.club === "-" && back.contract === "none", `${back.club}; ${back.contract}`);
   report.check("and gives the slot back", JSON.stringify(contractPool(probe)) === JSON.stringify(pool), JSON.stringify(contractPool(probe)));
   report.check("and the squad list its old length", squadSize(probe, club.uid) === squad, `${squadSize(probe, club.uid)}`);
+
+  await lastInFirstOut({ app, report, probe, clubs, agents });
 
   // The same through his profile's Transfer dialog, to the second best known club.
   const other = clubs[1];

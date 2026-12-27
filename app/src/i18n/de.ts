@@ -365,7 +365,7 @@ const errors: ErrorTexts = {
     "Das Spiel hat keinen Platz für einen weiteren Vertrag, bis es selbst einen anlegt, wie es im Lauf der Tage " +
     "geschieht: Fahren Sie im Spiel einen Tag fort und versuchen Sie es dann erneut.",
   "arrange.unknown": () => "Der Editor findet in dieser Spielversion nicht, wo das Spiel seine Transfers ablegt.",
-  "arrange.underWay": () => "Für den Spieler ist bereits ein Wechsel vereinbart, oder ein Angebot ist noch nicht beantwortet. Einen vereinbarten kannst du unter „Zukünftige Transfers“ absagen.",
+  "arrange.underWay": () => "Für den Spieler ist bereits ein Wechsel vereinbart, oder ein Angebot ist noch nicht beantwortet. Ein vereinbarter lässt sich unter „Zukünftige Transfers“ absagen.",
   "arrange.noMemory": () =>
     "Der Editor konnte dafür keinen Speicher im Spiel belegen: das System hat nicht erlaubt, dass er die eigenen " +
     "Funktionen des Spiels für ihn ausführt.",
@@ -381,8 +381,9 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Der Wechsel ist frühestens am ${dayText(p.earliest)} möglich.`
       : `Der Wechsel muss zwischen ${dayText(p.earliest)} und ${dayText(p.latest)} liegen: nach heute und solange er beim abgebenden Verein unter Vertrag steht.`,
-  "arrange.dayOver": (p) => `Sein Tag, der ${dayText(p.day)}, ist vorbei: Vereinbare den Wechsel neu.`,
-  "move.noValue": () => "Das Spiel nennt für ihn keinen Marktwert: Wähle stattdessen dieselbe Ablöse für jeden.",
+  "arrange.leftClub": () => "Er hat den Verein verlassen, mit dem dieser Wechsel vereinbart war.",
+  "arrange.dayOver": (p) => `Sein Tag, der ${dayText(p.day)}, ist vorbei: Vereinbaren Sie den Wechsel neu.`,
+  "move.noValue": () => "Das Spiel nennt für ihn keinen Marktwert: Wählen Sie stattdessen dieselbe Ablöse für jeden.",
   "arrange.notPending": () =>
     "Dieser Wechsel wartet nicht mehr auf seinen Tag: Das Spiel hat ihn ausgeführt, oder er wurde abgesagt.",
   "arrange.clauseLayout": () =>

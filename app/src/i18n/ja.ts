@@ -210,6 +210,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `移籍日は${dayText(p.earliest)}以降にしてください。`
       : `移籍日は${dayText(p.earliest)}〜${dayText(p.latest)}にしてください（今日より後で、元のクラブとの契約期間中）。`,
+  "arrange.leftClub": () => "この移籍で合意したクラブを、選手はすでに離れています。",
   "arrange.dayOver": (p) => `予定日の${dayText(p.day)}は過ぎています。もう一度手配してください。`,
   "move.noValue": () => "ゲームにこの選手の市場価値がありません。全員同額の移籍金を選んでください。",
   "arrange.notPending": () => "この移籍はもう予定されていません。ゲームが実行したか、取り消されました。",

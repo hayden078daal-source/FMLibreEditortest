@@ -218,6 +218,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Transfer en erken ${dayText(p.earliest)} tarihinde olabilir.`
       : `Transfer ${dayText(p.earliest)} ile ${dayText(p.latest)} arasında olmalı: bugünden sonra ve ayrıldığı kulüple sözleşmesi sürerken.`,
+  "arrange.leftClub": () => "Oyuncu, bu transferin anlaşıldığı kulüpten ayrılmış.",
   "arrange.dayOver": (p) => `Transferin günü (${dayText(p.day)}) geçti: transferi yeniden ayarla.`,
   "move.noValue": () => "Oyun bu oyuncuya bir değer vermiyor: bunun yerine herkes için aynı bedeli seç.",
   "arrange.notPending": () => "Bu transfer artık gününü beklemiyor: oyun onu yaptı ya da iptal edildi.",

@@ -197,6 +197,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `转会日期最早为 ${dayText(p.earliest)}。`
       : `转会日期必须在 ${dayText(p.earliest)} 至 ${dayText(p.latest)} 之间：今天之后，且他与原俱乐部的合同仍有效。`,
+  "arrange.leftClub": () => "他已经离开了达成这笔转会的俱乐部。",
   "arrange.dayOver": (p) => `原定日期${dayText(p.day)}已过：请重新安排这笔调动。`,
   "move.noValue": () => "游戏没有给出该球员的身价：请改为每人相同的转会费。",
   "arrange.notPending": () => "这笔转会已不在等待：游戏已经办理，或已被取消。",

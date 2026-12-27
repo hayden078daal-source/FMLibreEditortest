@@ -358,6 +358,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `이동 날짜는 빨라도 ${dayText(p.earliest)}입니다.`
       : `이동 날짜는 ${dayText(p.earliest)}부터 ${dayText(p.latest)}까지여야 합니다. 오늘 이후이면서 떠나는 구단과 계약 중인 기간입니다.`,
+  "arrange.leftClub": () => "이 이적에 합의한 구단을 이미 떠난 선수입니다.",
   "arrange.dayOver": (p) => `예정일인 ${dayText(p.day)}이 지났습니다. 이동을 다시 예약하세요.`,
   "move.noValue": () => "게임에 이 선수의 가치가 없습니다. 대신 모두 같은 금액을 선택하세요.",
   "arrange.notPending": () => "이 이동은 더 이상 예정되어 있지 않습니다. 게임이 이미 진행했거나 취소되었습니다.",

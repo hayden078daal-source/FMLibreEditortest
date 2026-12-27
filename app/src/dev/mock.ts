@@ -2925,11 +2925,11 @@ function roomMakers(clubUid: number): RoomMaker[] {
 }
 
 /**
- * Refuses moving any of the players `uids` while a transfer arranged for him waits for its day, as the app does: the
- * game makes it from the club he is at.
+ * Refuses moving any of the players `uids` while a move agreed for him waits for its day, the game's own too, as the
+ * app does: the game makes it from the club he is at.
  */
 function refuseWhileArranged(...uids: (number | undefined)[]) {
-  if (agreed().some((row) => row.byEditor && uids.includes(row.uid))) {
+  if (agreed().some((row) => uids.includes(row.uid))) {
     throw failure("arrange.underWay", "the player already has a move agreed, or an offer not yet answered");
   }
 }
@@ -3030,6 +3030,7 @@ function planLoanPermanent(uid: number, terms: MoveTerms, fee?: number): ClubToC
   if (!player) {
     throw notFound("player", uid);
   }
+  refuseWhileArranged(uid);
   const loan = loanOf(player);
   const from = loan && clubs.find((c) => c.uid === loan.parentUid);
   const to = loan && clubs.find((c) => c.uid === loan.clubUid);
@@ -3166,7 +3167,7 @@ function planArranged(uid: number, clubUid: number, deal: TransferRequest): Arra
   if (player.clubUid === null) {
     throw failure("move.freeAgent", "the player is a free agent, with no club to leave or swap");
   }
-  refuseWhileAgreed(uid);
+  refuseWhileArranged(uid);
   const moved = planMove(uid, clubUid, terms, fee);
   const moveDay = agreedDay(day);
   const back = clauses.buyBack;
@@ -3259,12 +3260,6 @@ function agreed(): PendingRow[] {
 const pendingMoves = (): PendingRow[] =>
   structuredClone([...agreed()].sort((a, b) => a.day - b.day || a.name.localeCompare(b.name)));
 
-function refuseWhileAgreed(uid: number): void {
-  if (agreed().some((row) => row.uid === uid)) {
-    throw failure("arrange.underWay", "a move is already agreed for him", {});
-  }
-}
-
 const agreedMove = (uid: number, number: number): PendingRow => {
   const row = agreed().find((move) => move.uid === uid && move.number === number);
   if (!row) {
@@ -3275,7 +3270,7 @@ const agreedMove = (uid: number, number: number): PendingRow => {
 
 /** Adds a move the editor arranged; an undo of the change `id` takes it out again. */
 function agree(id: number, row: Omit<PendingRow, "number" | "name" | "byEditor" | "ofHumanClub">): number {
-  const before = agreed().slice();
+  agreed();
   const number = nextOffer++;
   const human = [row.from?.uid, row.to?.uid].some((club) => club !== undefined && humanClubs.has(club));
   agreedMoves!.push({
@@ -3285,12 +3280,12 @@ function agree(id: number, row: Omit<PendingRow, "number" | "name" | "byEditor" 
     byEditor: true,
     ofHumanClub: human,
   });
-  agreedUndo.set(id, before);
+  agreedUndo.set(id, { number, before: null });
   return number;
 }
 
-/** What the moves agreed were before a change, by its id. */
-const agreedUndo = new Map<number, PendingRow[]>();
+/** The move agreed a change is of, and as it was before; null for one it arranged. By the change's id. */
+const agreedUndo = new Map<number, { number: number; before: PendingRow | null }>();
 
 /** Logs a change or a cancelling of a move agreed. */
 function logRevised(before: PendingRow, after: PendingRow | null): LoggedChange {
@@ -3337,25 +3332,23 @@ function logRevised(before: PendingRow, after: PendingRow | null): LoggedChange 
 function changePendingMove(uid: number, number: number, change: PendingChange): LoggedChange {
   const before = agreedMove(uid, number);
   agreedDay(change.day);
-  const kept = agreed().slice();
   const after: PendingRow = {
     ...before,
     ...change,
     clauses: change.clauses ? namedClauses(change.clauses) : before.clauses,
   };
-  agreedMoves = kept.map((row) => (row === before ? after : row));
+  agreedMoves = agreed().map((row) => (row === before ? after : row));
   const logged = logRevised(before, after);
-  agreedUndo.set(logged.id, kept);
+  agreedUndo.set(logged.id, { number, before });
   return logged;
 }
 
 /** `call_off_pending_move`. */
 function callOffPendingMove(uid: number, number: number): LoggedChange {
   const before = agreedMove(uid, number);
-  const kept = agreed().slice();
-  agreedMoves = kept.filter((row) => row !== before);
+  agreedMoves = agreed().filter((row) => row !== before);
   const logged = logRevised(before, null);
-  agreedUndo.set(logged.id, kept);
+  agreedUndo.set(logged.id, { number, before });
   return logged;
 }
 
@@ -3376,10 +3369,12 @@ function planMoves(uids: number[], clubUid: number, how: SeveralMoves): MovesPre
           ? Math.floor(((player.value ?? 0) * how.fee.percent) / 100)
           : 0;
     try {
+      if (how.fee.kind === "value" && player.value === null) {
+        throw failure("move.noValue", "the game gives him no value");
+      }
       if (how.arranged) {
         planArranged(uid, clubUid, { fee, day: how.day });
       } else {
-        refuseWhileAgreed(uid);
         planMove(uid, clubUid, {}, fee);
       }
       return { uid, name: player.name, from, fee };
@@ -3509,7 +3504,7 @@ function planLoan(uid: number, clubUid: number, loan: LoanRequest): LoanPreview 
     }
   }
   const own = currentValues("player", uid);
-  refuseWhileAgreed(uid);
+  refuseWhileArranged(uid);
   const moveDay = agreedDay(loan.day);
   const earliest = numberFromDate(addDays(dateFromNumber(moveDay)!, 1));
   const latest = own["contract.expires"] ?? 0;
@@ -3702,10 +3697,13 @@ function unmoved(uid: number): void {
  * release logged 0 as his new club: he has none. A move that made room brings the player it released back too.
  */
 function undoMove(entry: LoggedChange): void {
-  const before = agreedUndo.get(entry.id);
-  if (before) {
+  const of = agreedUndo.get(entry.id);
+  if (of) {
     // Of a move agreed for a later day: he never left.
-    agreedMoves = before;
+    agreedMoves = agreed().filter((row) => row.number !== of.number);
+    if (of.before) {
+      agreedMoves.push(of.before);
+    }
     agreedUndo.delete(entry.id);
     moveUndo.delete(entry.id);
     return;

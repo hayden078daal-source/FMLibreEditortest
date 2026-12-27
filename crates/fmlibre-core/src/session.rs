@@ -248,8 +248,8 @@ pub struct Session {
     /// The C runtime's functions that take and give back blocks of the game's heap (see `heap.rs`), found the first
     /// time they are needed: none where the game has no such runtime loaded.
     pub(crate) runtime: OnceLock<Option<crate::heap::Runtime>>,
-    /// The game's transfer manager and its vtable, once found (see `arranged.rs`).
-    pub(crate) transfer_manager: Mutex<Option<(u64, u64)>>,
+    /// The game's transfer manager, once looked for (see `arranged.rs`).
+    pub(crate) transfer_manager: Mutex<crate::arranged::TransferManager>,
     /// The vtables of the game's transfer offers and loan offers, found by their class names the first time they are
     /// needed (see `arranged.rs`).
     pub(crate) offer_classes: OnceLock<crate::arranged::OfferClasses>,
@@ -323,7 +323,7 @@ impl Session {
             pools_read: Mutex::new(Vec::new()),
             next_sale_class: OnceLock::new(),
             runtime: OnceLock::new(),
-            transfer_manager: Mutex::new(None),
+            transfer_manager: Mutex::default(),
             offer_classes: OnceLock::new(),
             rule_kinds: OnceLock::new(),
             health: Mutex::new(None),
@@ -786,7 +786,7 @@ impl Session {
             pools_read: Mutex::new(Vec::new()),
             next_sale_class: OnceLock::new(),
             runtime: OnceLock::new(),
-            transfer_manager: Mutex::new(None),
+            transfer_manager: Mutex::default(),
             offer_classes: OnceLock::new(),
             rule_kinds: OnceLock::new(),
             health: Mutex::new(None),
@@ -794,6 +794,18 @@ impl Session {
             search_all: false,
             field_tables: Default::default(),
         }
+    }
+
+    /// The session with every check passed and nothing that keeps it from writing.
+    pub(crate) fn unlocked(self) -> Self {
+        self.allow_unknown_build();
+        self.save_vouched.store(true, Ordering::Relaxed);
+        let passed =
+            |check| crate::health::CheckResult { check, passed: true, fit: 1, sampled: 1, note: String::new() };
+        let results = Check::ALL.map(passed).to_vec();
+        *self.health.lock().expect("a mutex of the test's own") =
+            Some(Arc::new(Health { results, date: None, evidence: Default::default() }));
+        self
     }
 
     /// Writes `bytes` at `at`, in memory of the test's own (see [`Blocks`]).

@@ -401,6 +401,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Le transfert peut avoir lieu au plus tôt le ${dayText(p.earliest)}.`
       : `Le transfert doit avoir lieu entre le ${dayText(p.earliest)} et le ${dayText(p.latest)}\u00a0: après aujourd'hui, et tant qu'il est sous contrat avec le club qu'il quitte.`,
+  "arrange.leftClub": () => "Il a quitté le club avec lequel ce déplacement était convenu.",
   "arrange.dayOver": (p) => `Son jour, le ${dayText(p.day)}, est passé\u00a0: convenez à nouveau du déplacement.`,
   "move.noValue": () => "Le jeu ne lui donne pas de valeur\u00a0: choisissez plutôt le même montant pour chacun.",
   "arrange.notPending": () => "Ce transfert n'attend plus son jour\u00a0: le jeu l'a effectué, ou il a été annulé.",

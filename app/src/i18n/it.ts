@@ -371,6 +371,7 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `Il trasferimento può essere al più presto il ${dayText(p.earliest)}.`
       : `Il trasferimento deve essere tra il ${dayText(p.earliest)} e il ${dayText(p.latest)}: dopo oggi e finché è sotto contratto con la società che lascia.`,
+  "arrange.leftClub": () => "Ha lasciato il club con cui era stato concordato questo trasferimento.",
   "arrange.dayOver": (p) => `Il suo giorno, ${dayText(p.day)}, è passato: concorda di nuovo lo spostamento.`,
   "move.noValue": () => "Il gioco non gli dà un valore: scegli invece la stessa cifra per ciascuno.",
   "arrange.notPending": () =>
