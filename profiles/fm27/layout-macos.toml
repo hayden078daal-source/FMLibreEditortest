@@ -592,6 +592,30 @@ periods = [0x278, 0x390, 0x4A8, 0x5C0]
 uid = 0x0C                # Argentina: 1649
 name = 0x18
 
+# Whom a nation's leagues take for a player of their own, and whom for a European (see layout.toml), laid out as on
+# Windows but for the nation's pointers to its continent and region, 8 bytes later as its other fields from the capital
+# on. Read on Steam build 27314995 (Apple silicon, a save of 19 July 2027): the nations' 66 terms for their own and 212
+# for Europeans, every pointer in them to an object of the class it is for. Spain has 18 for Europeans and none for its
+# own; Ukraine's in Italy ended on 30 June 2025; England, Ireland, Scotland and Wales share one region.
+[nation.terms]
+own = 0x90
+european = 0xA8
+agreements = 0xC0
+continent = 0xF8          # 0xF0 on Windows
+region = 0x100            # 0xF8 on Windows
+agreement_size = 0x10
+agreement_from = 0x08
+agreement_until = 0x0C
+agreement_uid = 0x0C
+term_nation = 0x00
+term_continent = 0x08
+term_except = 0x10
+term_region = 0x18
+term_agreement = 0x20
+term_from = 0x28
+term_until = 0x2C
+term_size = 0x30
+
 # A city, as on Windows: the nation it is in was read on the Mac (Regensburg, Germany).
 [city]
 uid = 0x0C
@@ -766,6 +790,18 @@ competition_bonuses = 0x90
 award_bonuses = 0xA8
 wage_contribution = 0xC0
 
+# The players' work permits (see layout.toml), read on Steam build 27314995 (Apple silicon, a save of 19 July 2027):
+# 1,248, in the order of their rows, for the 1,247 players with the flag and nobody else; 45 have a day. The row was
+# read against the game's table of people for all 40,312 players and 25,205 members of staff.
+[transfers.permits]
+list = 0x720               # 0x718 on Windows
+size = 0x18
+nation = 0x00
+row = 0x08
+year = 0x10
+given = 0x12
+player_row = 0x390         # right before his UID, as on Windows (0x290)
+
 # A loan agreed for a later day, laid out as on Windows (see layout.toml). Read on Steam build 26797085, Apple silicon,
 # on the Arsenal save of 18 July 2027: 406 LOAN_OFFERs, 0x128 bytes apart in a pool of their own, and 317 loan
 # contracts, 0x100 apart in theirs. Of the 165 loans the game had made, 140 players are still on them, and each one's
@@ -810,6 +846,11 @@ competition_class = "sicomps::ACTUAL_COMP"
 competition_db = 0x138        # 0x120 on Windows
 competition_record = 0x50     # 0x38 on Windows
 competition_group = 0x388     # 0x370 on Windows
+# The days its rules count ages by (see layout.toml), read on Steam build 27314995 (Apple silicon, 19 July 2027): 1
+# January 2027 in England and Serie A, 1 January 2028 in Spain. The other is where the game's own code for the condition
+# '1yol' looks (0x15381d4), and the day of the first match of 57 of the 74 competitions still to start.
+competition_ages = 0xD0       # 0xB8 on Windows
+competition_first_day = 0x7FC # 0x7D4 on Windows
 db_competition = 0xB0
 group_nation_rules = 0x1F0    # 0x1E0 on Windows
 nation_fixture_rules = 0x60
@@ -822,6 +863,10 @@ registration_size = 0x40
 registration_competition = 0x14
 registration_key = 0x18
 registration_most = 0x26
+# The most players a squad may register, and the kind of list, as on Windows (Steam build 27314995): 25 and 8 for the
+# Premier League, 28 and 8 for Türkiye's top division, 30 and 4 for Major League Soccer.
+fixture_squad_most = 0xF0
+fixture_squad_list = 0xF1
 rule_size = 0x20
 rule_condition = 0x00
 rule_competition = 0x04
@@ -831,6 +876,28 @@ rule_compare = 0x1E
 container_rules = 0x578       # 0x570 on Windows
 container_files = 0x590       # 0x588 on Windows
 kind_anchor = "all_foreign_players_in_squad"
+
+# The transfer windows of a nation (see layout.toml), read on Steam build 27314995 (Apple silicon, a save of 19 July
+# 2027): the 453 windows of 86 nations, laid out as on Windows, with England's from 15 June to 1 September and Italy's
+# from 29 June to 1 September. The season's year sits 0x18 further on in what holds them: 2027 for 76 of the nations.
+[windows]
+nation_windows = 0x78
+list = 0x90
+season = 0x1E0                # 0x1C8 on Windows
+days = 0x20
+day_size = 0x06
+day_count_from = 0x00
+day_of_month = 0x02
+day_month = 0x04
+day_year = 0x05
+competition = 0x70
+first_year = 0x7A
+last_year = 0x7C
+number = 0x80
+kind = 0x82
+highest_level = 0x83
+lowest_level = 0x84
+size = 0x86
 
 # The game's matches (see docs/recon/fm27-fixtures.md): every match it has arranged, the league's, the cups' and the
 # friendlies, is an object of this class. Read on the Arsenal save (Steam build 26797085, Apple silicon, 18 July 2027):

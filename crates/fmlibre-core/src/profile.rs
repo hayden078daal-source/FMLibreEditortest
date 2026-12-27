@@ -1485,7 +1485,7 @@ pub struct NationLayout {
 }
 
 /// Whom a nation's leagues take for a player of their own, and whom for a European (see `nation_terms.rs`).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NationTermsLayout {
     /// In a nation: the lists `(begin, end, capacity)` of pointers to the terms on which it takes someone for its own,
@@ -2109,7 +2109,6 @@ mod tests {
             payment_next_sale: None,
             payment_profit: None,
             payment: None,
-            // The Mac's work permits have not been read yet.
             permits: None,
             ..t.clone()
         };
@@ -2121,6 +2120,27 @@ mod tests {
         assert_eq!(*mp, PaymentLayout { instalment_size: 8, instalment_every: 5, buy_back_days: 6, ..wp.clone() });
         // So are the game's loan offers and the loan contracts they offer.
         assert!(m.loan.is_some());
+        // The work permits' list comes 8 bytes later, and a permit is laid out alike; a person's row in the game's table
+        // of people sits right before his UID on both.
+        let (wp, mp) = (w.permits.as_ref().expect("the permits"), m.permits.as_ref().expect("the permits"));
+        assert_eq!(*mp, PermitLayout { list: wp.list + 8, player_row: wp.player_row + 0x100, ..wp.clone() });
+        for (permits, player) in [(wp, &windows.player), (mp, &mac.player)] {
+            assert_eq!(permits.player_row, player.identity() + 8);
+            assert_eq!(player.uid, permits.player_row + 4);
+        }
+
+        // Whom a nation takes for its own, alike but for its pointers to its continent and region.
+        let (w, m) = (windows.nation.terms.as_ref(), mac.nation.terms.as_ref());
+        let (w, m) = (w.expect("a nation's terms"), m.expect("a nation's terms"));
+        assert_eq!(*m, NationTermsLayout { continent: w.continent + 8, region: w.region + 8, ..w.clone() });
+        // The transfer windows, but for the season's year.
+        let (w, m) = (windows.windows.as_ref().expect("the windows"), mac.windows.as_ref().expect("the windows"));
+        assert_eq!(*m, WindowsLayout { season: w.season + 0x18, ..w.clone() });
+        // The days a competition counts ages by: 0x18 later after its lock, 0x28 near its end.
+        let (w, m) = (windows.rules.as_ref().expect("the rules"), mac.rules.as_ref().expect("the rules"));
+        let days = |r: &RulesLayout| (r.competition_ages, r.competition_first_day);
+        assert_eq!((days(w), days(m)), ((Some(0xB8), Some(0x7D4)), (Some(0xD0), Some(0x7FC))));
+        assert_eq!((m.fixture_squad_most, m.fixture_squad_list), (w.fixture_squad_most, w.fixture_squad_list));
 
         // The records the people point at are laid out alike. The kind of contract is left out of a layout until it
         // has been read on that system; where both have it, it sits at the same place.
