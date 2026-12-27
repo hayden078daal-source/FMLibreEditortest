@@ -249,7 +249,7 @@ impl Session {
                     squad.iter().map(|player| (player.uid, self.passport(player, nation, club.uid))).collect();
                 lists.push(SquadList {
                     team: index,
-                    list: ListKind { kind, most: of_kind.iter().find_map(|rules| most_on(rules)) },
+                    list: ListKind { kind, most: most_on(first) },
                     competitions: of_kind.iter().map(|rules| rules.competition.clone()).collect(),
                     registered: on_lists
                         .iter()

@@ -124,6 +124,22 @@ export async function run({ app, report, probe }) {
     );
     const kept = await app.invoke("undo_change", { id: lowered?.id ?? 0 });
     report.check("which is not undone while it holds", !kept.ok && kept.error.code === "freezer.held", JSON.stringify(kept));
+    // What the user writes goes no further than the limits either, as one change that Undo takes back while they hold.
+    const type = (value) => app.must("apply_edits", { entity: "player", uid, edits: [{ field: STAMINA, value }] });
+    const past = await type(100);
+    report.check(
+      "an edit past the most says that he is held there",
+      past.applied.length === 0 && past.failed[0]?.error.code === "freezer.within",
+      JSON.stringify(past),
+    );
+    const typed = [...(await type((most - 1) * 5)).applied, ...(await type(100)).applied];
+    report.check(
+      "and one from below goes to the most, as one change",
+      typed.length === 2 && typed[1].new === most * 5 && read(uid, STAMINA) === most * 5,
+      JSON.stringify(typed.map((change) => [change.old, change.new])),
+    );
+    for (const change of typed.reverse()) await app.must("undo_change", { id: change.id });
+    report.check("undone while the limits hold", read(uid, STAMINA) === lowered.new, `reads ${read(uid, STAMINA)}`);
 
     // (d) The list of all freezes.
     await app.click(`document.querySelector(".settings-toggle")`, "the settings menu");

@@ -146,6 +146,7 @@ const errors: ErrorTexts = {
   "template.empty": () => "None of the picked changes is a value a template can hold.",
   "template.mixed": () => "A template holds values of one kind of thing. Pick changes of players, of staff or of clubs only.",
   "template.full": () => "There is no room for another template. Delete one first.",
+  "template.files": (p) => `The templates could not be read or saved: ${p.reason}`,
   "template.taken": (p) => `There is a template called ${p.name} already.`,
   "template.notOne": () => "This is not a template of FMLibreEditor.",
   "template.unknownPart": (p) => `This version does not know “${p.part}” in the template. It may be from a later version.`,
@@ -158,6 +159,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `The limits must be in order and between ${p.min} and ${p.max}.`,
   "freezer.until": () => `That day is over already.`,
+  "freezer.within": (p) => `Limits in the freezer hold ${field(p.field)}: it stays as it is.`,
   "freezer.held": (p) => `Limits in the freezer hold ${field(p.field)}. Take them off before undoing this.`,
   "team.noTactics": () =>
     "The editor cannot read how well this team knows its tactic: this version of the game has not been checked for it, or the team does not play a tactic you pick.",
@@ -186,6 +188,7 @@ const errors: ErrorTexts = {
       ? `The move can be on ${dayText(p.earliest)} at the soonest.`
       : `The move must be between ${dayText(p.earliest)} and ${dayText(p.latest)}: after today, and while he is under contract with the club he leaves.`,
   "arrange.underWay": () => "He already has a move agreed, or an offer not yet answered. One agreed can be called off under Future transfers.",
+  "arrange.leftClub": () => "He has left the club this move was agreed with.",
   "arrange.dayOver": (p) => `Its day, ${dayText(p.day)}, is over: arrange the move again.`,
   "move.noValue": () => "The game gives him no value to take a share of: choose the same fee for each instead.",
   "arrange.notPending": () => "This move no longer waits for its day: the game made it, or it was called off.",
