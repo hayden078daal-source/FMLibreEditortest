@@ -129,7 +129,7 @@ lists of the nation whose league it is, read from the game's code and data on St
 | `+0x90` | (begin, end, capacity) of pointers to the terms on which its leagues take a player for their own |
 | `+0xA8` | the same for the players they take for Europeans |
 | `+0xC0` | (begin, end, capacity) of the agreements the nation is in, entries of 16 bytes: the agreement, the day it joined at `+0x08` and the day it leaves at `+0x0C` |
-| `+0xF0`, `+0xF8` | pointers to its continent and its region |
+| `+0xF0`, `+0xF8` | pointers to its continent and its region (`+0xF8`, `+0x100` on the Mac) |
 
 A term has one of five pointers set: a nation (`+0x00`), a continent (`+0x08`), a nation left out of the rest
 (`+0x10`), a region (`+0x18`) or an agreement (`+0x20`), whose members it covers. Its first and last day are at
@@ -148,6 +148,9 @@ Cotonou), 4 the overseas territories, 5 the Organization of Turkic States, 6 the
 | Germany | EU, EFTA, Australia, Canada, Israel, Japan, South Korea, New Zealand, the United States |
 | Portugal | EU, EFTA, Brazil |
 | Türkiye, and any other with no terms outside the EU and EFTA | nobody: its rules do not ask |
+
+The Mac keeps the terms alike, but for the two pointers in the table. On a save of 19 July 2027 (Steam build 27314995,
+Apple silicon) the nations had 66 terms for players of their own and 212 for Europeans, 18 of them Spain's.
 
 A nation's own by such terms: England, Scotland, Wales, Northern Ireland and Ireland take each other's (a region), the
 first four the overseas territories'; Bosnia its neighbours; Japan seven nations of Southeast Asia; Russia four. A nation
@@ -203,8 +206,14 @@ without an end, in a block of the game's own heap. Two players moved to West Ham
 one with the probe, were no longer marked on the game's page the next day.
 
 On the Mac the flag is the same bit at `+0x3A0`: the game set it as it moved ten foreigners to clubs in England and
-Scotland (see [the notes on transfers](fm27-transfers.md)). The list was not looked for there, so the editor gives no
-permit on macOS.
+Scotland (see [the notes on transfers](fm27-transfers.md)). The list is at `+0x720` of the transfer manager and the
+player's row at `+0x390`, right before his UID as on Windows; the records are laid out alike. On a save of 19 July 2027
+(Steam build 27314995, Apple silicon) it held 1,248 records, for the 1,247 players with the flag and for nobody else, 45
+of them with a day.
+
+Some players of that save lack one, such as Baran Yıldız at Newcastle United and six of Austria Wien's women. The probe
+gave each of these seven a permit, read it back and took it away again. An Intel Mac reads the permits but gives none:
+the editor takes no memory of the game's heap there.
 
 ## Checked in the game
 
