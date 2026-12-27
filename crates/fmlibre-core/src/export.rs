@@ -1187,6 +1187,7 @@ mod tests {
             clause_room: 0,
             loan: None,
             permit: None,
+            person: None,
         }
     }
 
@@ -1297,6 +1298,7 @@ mod tests {
             .map(|&key| (key.to_owned(), Attribute::from_raw(80)))
             .collect();
         StaffDetails {
+            person: None,
             summary,
             reputation: Reputation { home: 8200, current: 7900, world: 7500 },
             personality: PERSONALITY.iter().map(|&key| (key, 17)).collect(),

@@ -20,7 +20,9 @@ import {
 } from "./labels";
 import { HeldRulesContext, useHeldRules } from "./freezeRules";
 import { moveLabel, moveNote, useMoveDialog } from "./MoveDialog";
+import { JobsGroup, PeopleGroup } from "./PeopleGroup";
 import { RetirementPlan } from "./PlayerProfile";
+import { PromiseList } from "./PromiseList";
 import { renameLabel, renameNote, useRenameDialog } from "./NamesDialog";
 import { ClubLink, NationFlag, PersonFace, PICTURE_SIZE, WithPicture } from "./Picture";
 import { ProfileHistory } from "./ProfileHistory";
@@ -42,7 +44,7 @@ import {
   useProfileDetails,
   WageFact,
 } from "./ProfileParts";
-import type { FmDate, StaffContract, StaffDetails, StaffSummary, StaffTeam } from "./types";
+import type { FmDate, PersonPromise, StaffContract, StaffDetails, StaffSummary, StaffTeam } from "./types";
 import { EditorContext, useProfileEditing } from "./useProfileEditing";
 
 /** The game stores these two as shown (1–20); every other attribute is stored as 0–100. */
@@ -133,7 +135,7 @@ function staffTabOf(field: string): StaffTab | null {
   if (group === "contract" || field === "unsackable") {
     return "contract";
   }
-  if (group === "personality" || group === "reputation") {
+  if (["personality", "reputation", "job_interest", "coaching_licence"].includes(group)) {
     return "personal";
   }
   return null;
@@ -340,18 +342,27 @@ function StaffPanels({ details, canChangeJob, version, ids, seen }: StaffPanelsP
             canChangeJob={canChangeJob}
             unsackable={details.unsackable}
             retires={details.retirementKnown ? details.retires : undefined}
+            promises={details.person?.promises ?? []}
           />
         ) : (
           <p className="note">{profileText.unemployed}</p>
         )}
       </TabPanel>
 
-      <TabPanel ids={ids("personal")} className="profile-split">
-        <RatingGroup title={profileText.personality} rows={personalityRows(details.personality)} />
-        <section className="profile-group">
-          <h3>{profileText.reputation}</h3>
-          <ReputationBars reputation={details.reputation} />
-        </section>
+      <TabPanel ids={ids("personal")} className="profile-panel">
+        <div className="profile-split">
+          <RatingGroup title={profileText.personality} rows={personalityRows(details.personality)} />
+          <section className="profile-group">
+            <h3>{profileText.reputation}</h3>
+            <ReputationBars reputation={details.reputation} />
+          </section>
+        </div>
+        {details.person && (
+          <>
+            <PeopleGroup entity="staff" uid={details.uid} name={details.name} person={details.person} />
+            <JobsGroup entity="staff" person={details.person} />
+          </>
+        )}
       </TabPanel>
 
       <TabPanel ids={ids("history")}>
@@ -408,9 +419,11 @@ interface ContractGroupProps {
   unsackable: boolean | null;
   /** The day the game plans him to retire on, null for none; left out where the editor cannot read the plans. */
   retires?: FmDate | null;
+  /** The promises they gave or were given: for a human manager, all those to his players. */
+  promises: PersonPromise[];
 }
 
-function ContractGroup({ uid, contract, clubTeams, canChangeJob, unsackable, retires }: ContractGroupProps) {
+function ContractGroup({ uid, contract, clubTeams, canChangeJob, unsackable, retires, promises }: ContractGroupProps) {
   return (
     <section className="profile-group">
       <h3>{profileText.contract}</h3>
@@ -433,6 +446,7 @@ function ContractGroup({ uid, contract, clubTeams, canChangeJob, unsackable, ret
       <WageFact wage={contract.wage} />
       <ContractDates entity="staff" uid={uid} contract={contract} />
       {retires !== undefined && <RetirementPlan entity="staff" uid={uid} retires={retires} />}
+      {promises.length > 0 && <PromiseList entity="staff" uid={uid} promises={promises} />}
     </section>
   );
 }

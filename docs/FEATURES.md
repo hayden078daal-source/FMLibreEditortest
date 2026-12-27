@@ -123,6 +123,12 @@ shows them.
   Personality title: it changes as you edit his values, so you see it before you apply.
 - Contracts with their bonuses and clauses, and every squad status (agreed playing time) the game
   has for a goalkeeper or for an outfield player. One click extends a contract by five years.
+- **Relationships and languages**, in the Personal tab: the clubs and people he likes or does not,
+  why and how strongly, how he feels about you, and the languages he speaks and how well.
+- A player's **interest in jobs** once he retires, his coaching licence, and whether he still plays
+  for his country.
+- **Promises**, in the Contract tab: what was promised to whom and until when. Give one another
+  year, have it count as kept, or take it away; your own profile lists all of yours.
 - Rename a player: first, last, common and full name. The game keeps names in its saves, so a
   new name stays once you save.
 - Change the date of birth of a player or a member of staff, your own manager too: the age

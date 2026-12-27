@@ -71,6 +71,12 @@ pub struct Layout {
     /// The tables of the game's database (see `tables.rs`); only in the layouts they have been checked in.
     #[serde(default)]
     pub database: Option<DatabaseLayout>,
+    /// What the game keeps of every person, player or member of staff; only in the layouts it has been checked in.
+    #[serde(default)]
+    pub person: Option<PersonLayout>,
+    /// A promise people made one another; only in the layouts it has been checked in.
+    #[serde(default)]
+    pub promise: Option<PromiseLayout>,
     /// A competition; only in the layouts it has been checked in.
     #[serde(default)]
     pub competition: Option<CompetitionLayout>,
@@ -621,6 +627,55 @@ pub struct CompetitionLayout {
 pub struct DatabaseLayout {
     /// In a table: a pointer to its list (begin, end, capacity) of pointers to the records, by their rows.
     pub table_records: u64,
+}
+
+/// What the game keeps of every person at the same place in his person block, whether he is a player or a member of
+/// staff: from the start of that block (see [`PlayerLayout::person_block`] and [`StaffLayout::person_block`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PersonLayout {
+    /// `u8`: the row of the language he grew up with, and `(begin, end, capacity)` of pointers to the others he speaks
+    /// (see `languages.rs`).
+    pub native_language: u64,
+    pub languages: u64,
+    /// In a language: a pointer to its name.
+    pub language_name: u64,
+    /// A pointer to how much he would like each job in football once he no longer plays: a `u8`, 1 to 20, for each of
+    /// [`crate::JOB_INTERESTS`]. Null for most players under 29.
+    pub job_interest: u64,
+    /// `i8`: his coaching licence, 1 the highest to 7, 0 and 8 for none; below 0 while he studies for it.
+    pub coaching_licence: u64,
+    /// In the short record the game keeps of someone who has left football: his first and last name, as pointers to
+    /// entries of the tables of names or to texts of its own, by the record's class (see `bonds.rs`).
+    pub left_first_name: u64,
+    pub left_last_name: u64,
+    /// A pointer to the list of promises made to him (see `promises.rs`).
+    pub promises: u64,
+}
+
+/// A promise people made one another, and the game's list of them all (see `promises.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PromiseLayout {
+    /// The class of the object that keeps every promise, as written in C++, and in it `(begin, end, capacity)` of
+    /// pointers to them.
+    pub manager_class: String,
+    pub manager_list: u64,
+    /// A promise's size, and in it: `u32`, how many lists hold it; pointers to who gave it and to whom it was given, as
+    /// contracts point at a person (see [`PlayerLayout::identity`]).
+    pub size: u64,
+    pub holders: u64,
+    pub giver: u64,
+    pub receiver: u64,
+    /// The day it was given and its last day.
+    pub first: u64,
+    pub last: u64,
+    /// `i32` that says more by the kind (the row of a competition, or of a person), and the `u16` kind.
+    pub value: u64,
+    pub kind: u64,
+    /// `u8`: 1 where the game has settled it, and how it came out: 1 kept, any other but 0 not.
+    pub settled: u64,
+    pub result: u64,
 }
 
 /// The prize money a competition's stages pay, which their settings hold (see `prize_money.rs`).
@@ -2050,6 +2105,21 @@ mod tests {
         let table = |l: &Layout| l.database.as_ref().expect("the database's tables").table_records;
         assert_eq!(table(&mac), table(&windows) + 8);
         assert_eq!(mac.player.identity() - mac.player.person_block, mac.staff.identity() - mac.staff.person_block);
+        // What the game keeps of every person sits 0x30 earlier in his block, which starts with the UID and the names on
+        // Windows and ends with them on the Mac. The records themselves, and the promises, are laid out alike.
+        let (w, m) = (windows.person.as_ref().expect("people"), mac.person.as_ref().expect("people"));
+        let moved = |p: &PersonLayout| PersonLayout {
+            native_language: p.native_language - 0x30,
+            languages: p.languages - 0x30,
+            job_interest: p.job_interest - 0x30,
+            coaching_licence: p.coaching_licence - 0x30,
+            promises: p.promises - 0x30,
+            ..p.clone()
+        };
+        assert_eq!(*m, moved(w));
+        assert!(m.coaching_licence < mac.player.identity() - mac.player.person_block);
+        assert!(windows.promise.is_some());
+        assert_eq!(mac.promise, windows.promise);
 
         // A nation's containers of national teams read alike; the nation keeps its pointers to them 8 bytes later on
         // the Mac, as everything from its capital on.

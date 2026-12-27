@@ -38,6 +38,7 @@ import * as move from "./tests/move.mjs";
 import * as moveall from "./tests/moveall.mjs";
 import * as palette from "./tests/palette.mjs";
 import * as pending from "./tests/pending.mjs";
+import * as people from "./tests/people.mjs";
 import * as planner from "./tests/planner.mjs";
 import * as prizes from "./tests/prizes.mjs";
 import * as prospects from "./tests/prospects.mjs";
@@ -68,7 +69,7 @@ const TESTS = [
   connect, home, dialog, palette, favourites, scouting, planner, prospects, watch, clubs, nationals, prizes, rules, registration, recipes, shape, whatsnew, progress,
   ability, substitutes, timing,
   edit, history, mass, templates, changes, centre,
-  contract, move, arrange, lend, pending, sign, medical, recipesapply, loan, stadium, names, staffnames, unsackable, ties,
+  contract, move, arrange, lend, pending, sign, medical, recipesapply, loan, stadium, names, staffnames, unsackable, ties, people,
   staff, release, moveall, tactics, best, destroy, freeze, freezer, boost, development, career, unknown,
 ];
 

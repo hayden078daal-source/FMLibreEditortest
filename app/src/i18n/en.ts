@@ -202,6 +202,14 @@ const errors: ErrorTexts = {
   "registration.notHere": () => "He does not play for this club any more.",
   "window.days": (p) => `The window must open and close between ${dayText(p.first)} and ${dayText(p.last)}.`,
   "window.fixed": () => "The game makes this window itself, so it cannot be changed.",
+  "relation.bond": () => "Give a strength from 1 to 100, and a reason for one he likes.",
+  "relation.gone": () => "He no longer has this relationship; reload the data and try again.",
+  "language.unknown": () => "The game has no such language.",
+  "language.native": () => "This is his native language: how well he speaks it cannot be changed.",
+  "person.layout": () => "The editor cannot read this part of a person on this build of the game.",
+  "promise.gone": () => "The game no longer holds this promise; reload the data and try again.",
+  "promise.held": () => "The game also holds this promise somewhere the editor does not know, so it was left alone.",
+  "promise.day": (p) => `The promise can end between ${dayText(p.earliest)} and ${dayText(p.latest)}.`,
   "loan.noModel": () =>
     "The game has no loan of its own under way to model this one on. Try again after a day has passed in the game.",
   "names.unknown": () =>
@@ -659,6 +667,12 @@ export const en = {
     "tie.trainedInNation": "Trained in nation",
     "tie.trainedAtClub": "Trained at club",
     "tie.workPermit": "No work permit needed in",
+    // What a person likes and speaks, and whether he plays for his country (see `people`).
+    "bond.club": "Relationship with a club",
+    "bond.person": "Relationship with a person",
+    language: "Language",
+    "international.retired": "Retired from international football",
+    coaching_licence: "Coaching licence",
     // A move to another club, which the change log keeps as a change of the player's club.
     club: "Club",
     // Healing a player, which the change log keeps as a change of his injuries.
@@ -3330,6 +3344,159 @@ export const en = {
     noLimits: "This competition has no such limits.",
     counts: "Counts",
     doesNotCount: "Does not count",
+  },
+
+  /**
+   * What the game keeps of a person, whether he plays or works at a club: whom he likes and dislikes, what he speaks,
+   * whether he plays for his country, the jobs he would like, and the promises between him and his manager (see
+   * PeopleGroup.tsx and PromiseList.tsx). The words for a feeling, a reason, a language and a licence are the game's.
+   */
+  people: {
+    heading: "Relationships and languages",
+    /** How he feels about the human manager; `withManager` where the save has more than one. */
+    withYou: "Relationship with you",
+    withManager: (name: string) => `Relationship with ${name}`,
+    feelings: {
+      veryClose: "Very close",
+      close: "Close",
+      acquaintance: "Acquaintance",
+      distant: "Distant",
+      adversary: "Adversary",
+      rival: "Rival",
+    },
+    favouriteClubs: "Favourite clubs",
+    dislikedClubs: "Disliked clubs",
+    favouritePeople: "Favourite people",
+    dislikedPeople: "Disliked people",
+    /** Why he likes a club, and a person, by the game's code. */
+    clubReasons: {
+      1: "As a supporter",
+      2: "As a player",
+      3: "As a manager",
+      4: "As a member of staff",
+    } as Readonly<Record<number, string>>,
+    personReasons: {
+      1: "Parent",
+      2: "Sibling",
+      3: "Child",
+      4: "Relative",
+      5: "Team-mate",
+      6: "Manager",
+      7: "Player",
+      8: "Staff",
+      9: "Idol",
+      10: "Friend",
+      11: "Youth staff",
+    } as Readonly<Record<number, string>>,
+    languages: "Languages",
+    levels: { native: "Native", fluent: "Fluent", good: "Good", basic: "Basic" },
+    /** Under the first few clubs or people of a list. */
+    more: (count: number) => `and ${format(count)} more`,
+
+    // The button under the group, and the dialog it opens
+    changeTitle: "Change whom he likes and dislikes, and what he speaks",
+    clubs: "Clubs",
+    people: "People",
+    /** The choices of a club or person: the reasons he likes one, under this heading, and that he does not. */
+    likes: "Likes",
+    dislikes: "Dislikes",
+    /** The controls of a row, for assistive technology: `name` is the club's, the person's or the language's. */
+    feelingOf: (name: string) => `How he feels about ${name}`,
+    strengthOf: (name: string) => `How strongly he feels about ${name}`,
+    strengthTip: (least: number, most: number) => `From ${format(least)} to ${format(most)}`,
+    levelOf: (name: string) => `How well he speaks ${name}`,
+    /** The search that adds a person, and the select that adds a language, with the controls beside them. */
+    addPerson: "Add a person…",
+    newFeeling: "How he feels about the new one",
+    newStrength: "How strongly he feels about the new one",
+    addLanguage: "Add a language…",
+    newLevel: "How well he speaks the new language",
+
+    // Playing for his country, beside his retirement
+    international: "National team",
+    available: "Plays for his country when called up",
+    retired: "Retired from international football",
+    retire: "Retire",
+    retireTitle: "His country calls him up no more",
+    comeBack: "Bring back",
+    comeBackTitle: "His country can call him up again",
+
+    // The jobs he would like, beside his coaching licence
+    jobs: "Interest in jobs",
+    noJobs: "The game gives a player his plans at about 29",
+    /** In the change log: the interest in one job. */
+    jobField: (job: string) => `Interest in jobs: ${job}`,
+    /** The coaching licences, by the game's code; 0 for none. */
+    licences: {
+      1: "Continental Pro Licence",
+      2: "Continental A Licence",
+      3: "Continental B Licence",
+      4: "Continental C Licence",
+      5: "National A Licence",
+      6: "National B Licence",
+      7: "National C Licence",
+      0: "None",
+    } as Readonly<Record<number, string>>,
+    studying: (licence: string) => `Studying: ${licence}`,
+
+    promises: {
+      heading: "Promises",
+      none: "No promises at this time",
+      /** In the change log: one promise. */
+      field: "Promise",
+      /** Whom it is with, how long it runs, and how it came out. */
+      to: (name: string) => `to ${name}`,
+      from: (name: string) => `from ${name}`,
+      until: (date: string) => `until ${date}`,
+      open: "Open",
+      kept: "Kept",
+      broken: "Broken",
+      extend: "+1 year",
+      extendTitle: (date: string) => `Until ${date}`,
+      keep: "Mark kept",
+      keepTitle: "Have it count as kept",
+      remove: "Remove",
+      removeTitle: "Take the promise away, as if it had never been made",
+      /** What a promise is about. */
+      about: {
+        playing_time: "Playing time",
+        first_team: "A place in the first team",
+        position: "His best position",
+        contract: "A new contract",
+        sale: "A transfer",
+        loan: "A loan move",
+        stay: "Not selling him",
+        signings: "New signings",
+        youth: "Playing young players",
+        rivals: "No rival for his place",
+        captain: "The captaincy",
+        vice_captain: "The vice-captaincy",
+        squad_number: "A squad number",
+        free_kicks: "Taking the free kicks",
+        penalties: "Taking the penalties",
+        registration: "A place in the registered squad",
+        rest: "Rest between matches",
+        league_position: "A better league position",
+        cup: "A domestic cup",
+        continental: "Qualifying for continental football",
+        training_facilities: "Better training facilities",
+        coaching_staff: "Better coaching staff",
+        coaching_course: "A coaching course",
+        job: "A job on the staff",
+        mood: "The mood in the squad",
+        formation: "Another formation",
+        lower_wage: "Lower wage demands",
+        accept: "Accepting a decision",
+        play_on: "Putting off retirement",
+        board: "What the board wants",
+      } as Readonly<Record<string, string>>,
+      /** The ones about a competition, and the word for one the editor cannot name. */
+      win: (competition: string) => `Winning the ${competition}`,
+      challenge: (competition: string) => `Challenging for the ${competition}`,
+      reach: (competition: string) => `Reaching the ${competition}`,
+      finish: (competition: string) => `A good finish in the ${competition}`,
+      competition: "competition",
+    },
   },
 
   /** Changing a contract's bonuses and clauses: the button under them in the profile, and the dialog it opens. */

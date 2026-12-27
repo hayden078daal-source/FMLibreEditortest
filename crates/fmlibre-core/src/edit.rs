@@ -16,6 +16,7 @@ use crate::date::FmDate;
 use crate::details::{PERSONALITY, POSITIONS};
 use crate::health::Lock;
 use crate::mass::MOST_YEARS;
+use crate::people::{COACHING_LICENCE, LOWEST_LICENCE};
 use crate::players::{PLAYABLE_RATING, PlayerSummary};
 use crate::profile::{Layout, StadiumLayout};
 use crate::session::Session;
@@ -193,6 +194,9 @@ enum Place {
     /// The human manager's own block: the bytes his person-block shift puts before his person block, which only his
     /// object has. Anyone else has no such record.
     Human,
+    /// The record of how much a person would like each job in football, which his person block points at; most players
+    /// under 29 have none.
+    JobInterests,
 }
 
 /// A value of a player, member of staff or club that the editor can change.
@@ -630,7 +634,30 @@ fn player_fields(layout: &Layout) -> Vec<Field> {
     }
     // His traits: one flag each, `trait.0` to `trait.63`, bit n of the mask.
     out.extend((0..64u64).map(|n| Field::flag(Entity::Player, format!("trait.{n}"), p.traits + n / 8, (n % 8) as u8)));
+    out.extend(career_fields(layout, Entity::Player, p.person_block));
     out.into_iter().map(|f| f.in_person_block(p.person_block)).collect()
+}
+
+/// What a person may do in football once he plays no more, the same for players and staff: his coaching licence, and how
+/// much he would like each job. `person_block` is where his person block starts.
+fn career_fields(layout: &Layout, entity: Entity, person_block: u64) -> Vec<Field> {
+    let Some(person) = &layout.person else {
+        return Vec::new();
+    };
+    // The best first. Below 0 he is studying for that licence, and 8 is no qualifications as 0 is: neither is offered,
+    // and one that studies can be given his licence.
+    let licence =
+        Field::new(entity, COACHING_LICENCE, person_block + person.coaching_licence, Kind::I8, 0..=LOWEST_LICENCE)
+            .plausible(-8..=8)
+            .choices(&[1, 2, 3, 4, 5, 6, 7, 0])
+            .single();
+    let interests = crate::JOB_INTERESTS.iter().enumerate().map(|(i, job)| {
+        Field::new(entity, format!("job_interest.{job}"), i as u64, Kind::U8, 1..=20)
+            .plausible(0..=20)
+            .in_record(Place::JobInterests)
+            .single()
+    });
+    std::iter::once(licence).chain(interests).collect()
 }
 
 fn staff_fields(layout: &Layout) -> Vec<Field> {
@@ -667,6 +694,7 @@ fn staff_fields(layout: &Layout) -> Vec<Field> {
             Field::flag(Entity::Staff, UNSACKABLE, offset, crate::NO_SACKING_BIT).in_record(Place::Human).single(),
         );
     }
+    out.extend(career_fields(layout, Entity::Staff, s.person_block));
     out.into_iter().map(|f| f.in_person_block(s.person_block)).collect()
 }
 
@@ -1577,6 +1605,13 @@ impl Session {
             (Place::Loan, Entity::Player) => self.loan_contract(target.address, target.shift)?,
             // Only the human manager's person block is shifted, by the block of his own it starts with.
             (Place::Human, Entity::Staff) => (target.shift != 0).then_some(target.address),
+            (Place::JobInterests, Entity::Player | Entity::Staff) => {
+                let block = match target.entity {
+                    Entity::Player => self.layout.player.person_block,
+                    _ => self.layout.staff.person_block,
+                };
+                self.job_interests_at(target.address + block + target.shift)?
+            }
             _ => None,
         })
     }
@@ -1964,6 +1999,8 @@ mod tests {
         let loan = usize::from(layout.loan.is_some())
             + usize::from(layout.loan.as_ref().is_some_and(|loan| loan.terms.is_some()))
             + usize::from(lends);
+        // His coaching licence and how much he would like each job, of players and staff alike.
+        let career = if layout.person.is_some() { 1 + crate::JOB_INTERESTS.len() } else { 0 };
         assert_eq!(
             players.len(),
             13 + 4 + city + layout.player.attributes.len() + POSITIONS.len() - 1
@@ -1973,7 +2010,17 @@ mod tests {
                 + 4
                 + 64
                 + loan
+                + career
         );
+        if layout.person.is_some() {
+            let licence = key(&players, crate::COACHING_LICENCE);
+            // None (0) can be had again; one he studies for (below 0) is read, not written.
+            assert!(licence.shifted && licence.takes(1) && licence.takes(0) && !licence.takes(8) && !licence.takes(-2));
+            assert!(licence.is_plausible(8) && licence.is_plausible(-2));
+            let manager = key(&players, "job_interest.manager");
+            assert!(manager.place == Place::JobInterests && manager.offset == 0 && !manager.shifted);
+            assert_eq!(key(&players, "job_interest.technical_director").offset, 14);
+        }
         if layout.player.city_of_birth.is_some() {
             // A city only takes the place of another: a player without one (0) reads as plausible, and is left alone.
             let city = key(&players, "city_of_birth");
@@ -2003,7 +2050,7 @@ mod tests {
         let staff = fields(&layout, Entity::Staff);
         let staff_attributes = layout.staff.attributes.len() + layout.staff.ratings.len();
         let unsackable = usize::from(layout.staff.unsackable.is_some());
-        assert_eq!(staff.len(), 7 + staff_attributes + PERSONALITY.len() + 2 + unsackable);
+        assert_eq!(staff.len(), 7 + staff_attributes + PERSONALITY.len() + 2 + unsackable + career);
         if let Some(offset) = layout.staff.unsackable {
             // In the human manager's own block, which his shift does not move: one bit of its byte, one manager at a time.
             let field = key(&staff, UNSACKABLE);

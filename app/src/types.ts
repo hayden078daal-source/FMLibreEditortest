@@ -1004,7 +1004,65 @@ export interface StaffContract {
   team: StaffTeam | null;
 }
 
+/** A club or a person someone likes or dislikes, and how much. */
+export interface Bond {
+  kind: "club" | "person";
+  /** Which one it is, to change it by (see `setBond`). */
+  id: number;
+  /** 4294967295 for a person who has left football since the save was loaded. */
+  uid: number;
+  name: string | null;
+  /** 1 to 100 for one he likes, below 0 for one he does not. */
+  strength: number;
+  /** Why he likes it, by the game's code (`peopleText.clubReasons`, `peopleText.personReasons`); 0 for none. */
+  reason: number;
+}
+
+/** A language people speak, by its number in the game's table, with its name in the game's own language. */
+export interface Language {
+  id: number;
+  name: string;
+}
+
+/** A promise someone gave or was given. */
+export interface PersonPromise {
+  /** Which one it is, to change it by (see `changePromise`). */
+  id: number;
+  /** What it is about: a key of `peopleText.promises.about`. */
+  about: string;
+  /** The competition it is about, by name; null for one about none. */
+  competition: string | null;
+  /** Whether he gave it; else he was given it. */
+  given: boolean;
+  /** The other person. */
+  otherUid: number;
+  other: string | null;
+  from: FmDate | null;
+  until: FmDate | null;
+  state: "open" | "kept" | "broken";
+}
+
+/** What the game keeps of a person beside his ratings, his job and his contract, whether he plays or works at a club. */
+export interface PersonDetails {
+  /** The clubs and people he likes and dislikes, the strongest ties first. */
+  bonds: Bond[];
+  /** What he speaks, his own language first: how well, 1 to 10, or null for his own. */
+  languages: (Language & { level: number | null })[];
+  /** Whether he has retired from international football. */
+  internationalRetired: boolean;
+  /** His coaching licence: 1 the highest to 7, below 0 while he studies for it, 0 for none. */
+  coachingLicence: number;
+  /** How much he would like each job in football, 1 to 20, by a key of `JOB_INTERESTS`; null without a plan yet. */
+  jobInterests: Record<string, number> | null;
+  /** The promises he gave or was given, those that end first first. */
+  promises: PersonPromise[];
+  /** How he feels about each human manager of the save but himself: 0 for neither good nor bad. */
+  managers: { uid: number; name: string; strength: number }[];
+}
+
 export interface StaffDetails extends StaffSummary {
+  /** Null where the editor cannot read it on this version of the game. */
+  person: PersonDetails | null;
   reputation: Reputation;
   /** Same keys as a player's personality. */
   personality: Record<string, number>;
@@ -1320,6 +1378,8 @@ export interface Clause {
 
 /** A row of the list and more. */
 export interface PlayerDetails extends PlayerSummary {
+  /** Null where the editor cannot read it on this version of the game. */
+  person: PersonDetails | null;
   heightCm: number;
   /** Pounds; null when the club has not set one. */
   askingPrice: number | null;
@@ -1636,6 +1696,19 @@ export interface LoggedChange {
    * club, and the names of the list's competitions.
    */
   registration?: { club: string; competitions: string[] };
+  /**
+   * For a change to what someone likes, speaks or was promised, logged as a change of his `bond.club` or `bond.person`
+   * (from one strength to the other, 0 for no tie), his `language` (from one level to the other, 0 for not at all), or
+   * his `promise.until` (from one day to the other), `promise.kept` or `promise.held`: what it is about.
+   */
+  person?: {
+    /** The club, the other person or the language; the competition of a promise about one. */
+    name: string | null;
+    /** Why he likes the club or the person since the change, by the game's code. */
+    reason?: number;
+    /** What the promise is about: a key of `peopleText.promises.about`. */
+    about?: string;
+  };
   /**
    * For a transfer window given other days, logged as a change of the competition's `window` from the day it opened to
    * the day it opens (numbers as 20280701): its days before and after, null where the game counted them another way.

@@ -77,6 +77,7 @@ function searchTextOf(change: LoggedChange): string {
     personName?.to,
     objects?.from,
     objects?.to,
+    change.person?.name,
     change.note,
   ];
   return fold(parts.filter((part) => part !== undefined && part !== null && part !== "").join("\n"));
