@@ -3823,6 +3823,7 @@ export const ja: Strings = {
     buildMenu: "選手を作成…",
     buildTitle: "選手を作成",
     buildNote: "ポジション、役割、能力、選手タイプに合わせた新しい能力値",
+    others: (count: number) => `ほかに変わる値（${format(count)}）`,
     buildIntro: "そのポジションのゲーム内の選手と同じような配分で能力値を作ります。",
     written: (count: number) => `${format(count)}個の値を書き込みました`,
     search: "コピー元の選手",

@@ -3895,6 +3895,7 @@ export const tr: Strings = {
     buildMenu: "Oyuncu tasarla…",
     buildTitle: "Oyuncu tasarla",
     buildNote: "Mevki, rol, yetenek ve oyuncu türüne göre yeni özellikler",
+    others: (count) => `Değişecek diğer değerler (${format(count)})`,
     buildIntro: "Yeni özellikleri oyunun o mevkideki kendi oyuncularındaki gibi dağıtır.",
     written: (count: number) => `${format(count)} değer yazıldı`,
     search: "Kopyalanacak oyuncu",

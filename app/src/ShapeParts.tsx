@@ -3,13 +3,65 @@
 
 import { useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { applyValues, changeLog, undoBatch } from "./editing";
+import { valueText } from "./editDraft";
+import { applyValues, changeLog, isStoredFiner, shownValue, undoBatch } from "./editing";
 import { describeError } from "./format";
-import { changesText, fieldLabel, massEditText, recipeText, shapingText } from "./labels";
+import { changesText, fieldLabel, massEditText, recipeText, shapingText, valueChange } from "./labels";
 import { undoFailureLines } from "./massDraft";
-import type { FieldEdit, LoggedChange, MassReport } from "./types";
+import type { EditField, FieldEdit, LoggedChange, MassReport } from "./types";
 import { useModal } from "./useModal";
 import { EditorContext } from "./useProfileEditing";
+
+/** A value of the player a dialog would write, with the one he has. */
+export interface ValueRow {
+  field: string;
+  old: number;
+  new: number;
+}
+
+/** The values a dialog would write, as what he has now and what he would have; `label` names the table. */
+export function ValueTable({
+  rows,
+  fields,
+  label,
+}: {
+  rows: readonly ValueRow[];
+  fields: ReadonlyMap<string, EditField>;
+  label: string;
+}) {
+  const shown = (field: EditField | undefined, stored: number) =>
+    valueText(field, field ? shownValue(field, stored) : stored);
+  return (
+    <div className="mass-table-wrap" role="region" aria-label={label} tabIndex={0}>
+      <table className="grid mass-grid recipe-changes template-changes">
+        <thead>
+          <tr>
+            <th>{massEditText.columns.field}</th>
+            <th>{recipeText.templateNow}</th>
+            <th>{recipeText.templateAfter}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const field = fields.get(row.field);
+            const stored = isStoredFiner(field) ? changesText.stored(valueChange(row.old, row.new)) : undefined;
+            return (
+              <tr key={row.field} data-field={row.field}>
+                <td>{fieldLabel("player", row.field)}</td>
+                <td className="change-value" title={stored}>
+                  {shown(field, row.old)}
+                </td>
+                <td className="change-value" title={stored}>
+                  {shown(field, row.new)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 /** What the dialog says about the undo: how many changes were taken back, and the ones that could not be. */
 interface UndoOutcome {

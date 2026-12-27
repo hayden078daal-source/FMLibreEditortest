@@ -4263,6 +4263,7 @@ export const ptPT: Strings = {
     buildMenu: "Construir um jogador…",
     buildTitle: "Construir um jogador",
     buildNote: "Novos atributos para posição, função, capacidade e tipo de jogador",
+    others: (count: number) => `Outros valores que mudam (${format(count)})`,
     buildIntro: "Distribui novos atributos como os têm os jogadores do jogo nessa posição.",
     written: (count: number) => (count === 1 ? "1 valor escrito" : `${format(count)} valores escritos`),
     search: "Jogador a copiar",

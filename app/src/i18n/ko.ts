@@ -3856,6 +3856,7 @@ export const ko: Strings = {
     buildMenu: "선수 설계…",
     buildTitle: "선수 설계",
     buildNote: "포지션, 역할, 능력, 선수 유형에 맞는 새 능력치",
+    others: (count) => `그 밖에 바뀌는 값 (${format(count)})`,
     buildIntro: "그 포지션의 게임 속 선수들처럼 새 능력치를 나눕니다.",
     written: (count: number) => `값 ${format(count)}개 씀`,
     search: "복사해 올 선수",

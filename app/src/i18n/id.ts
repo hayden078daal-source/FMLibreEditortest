@@ -3812,6 +3812,7 @@ export const id: Strings = {
     buildMenu: "Rancang pemain…",
     buildTitle: "Rancang pemain",
     buildNote: "Atribut baru sesuai posisi, peran, kemampuan, dan tipe pemain",
+    others: (count) => `Nilai lain yang berubah (${format(count)})`,
     buildIntro: "Membagi atribut baru seperti pada pemain asli game di posisi itu.",
     written: (count: number) => `${format(count)} nilai ditulis`,
     search: "Pemain yang disalin",

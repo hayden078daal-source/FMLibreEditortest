@@ -599,12 +599,13 @@ dd,
   color: var(--on-strip);
 }
 
-.masthead button:hover:not(:disabled) {
+/* The view that is open stays readable under the pointer. */
+.masthead button:hover:not(:disabled, .active) {
   border-color: var(--on-strip);
   background: rgb(246 247 249 / 0.1);
 }
 
-.masthead button:active:not(:disabled) {
+.masthead button:active:not(:disabled, .active) {
   background: rgb(246 247 249 / 0.18);
 }
 

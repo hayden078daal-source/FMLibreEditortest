@@ -3975,6 +3975,7 @@ export const es: Strings = {
     buildMenu: "Diseñar un jugador…",
     buildTitle: "Diseñar un jugador",
     buildNote: "Atributos nuevos según posición, rol, calidad y tipo de jugador",
+    others: (count) => `Otros valores que cambian (${format(count)})`,
     buildIntro: "Reparte atributos nuevos como los tienen los jugadores del juego en ese puesto.",
     written: (count: number) => (count === 1 ? "1 valor escrito" : `${format(count)} valores escritos`),
     search: "Jugador del que copiar",
