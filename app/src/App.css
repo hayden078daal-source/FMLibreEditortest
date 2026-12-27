@@ -12721,7 +12721,9 @@ button.link-button:is(:hover, :focus-visible):not(:disabled) {
   gap: 8px;
 }
 
-.template-head input[name="name"] {
+/* Not by its name: React writes that attribute anew each time it updates an input, and where a style asks for it WebKit
+   lays the page out in the middle of the update, which moves a long list away from its end. */
+.template-head input.mass-input {
   width: 18rem;
 }
 
