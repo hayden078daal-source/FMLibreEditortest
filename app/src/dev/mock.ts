@@ -2,7 +2,7 @@
 // (`npm run dev`) without the game or Tauri. Every player here is made up.
 
 import { dateFromNumber, numberFromDate, plusYears, shownValue, storedValue, youthStaffJob } from "../editing";
-import { GOALKEEPING, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
+import { GOALKEEPING, isGoalkeeper, MENTAL, PHYSICAL, TECHNICAL } from "../playerAttributes";
 import { fold } from "../format";
 import {
   changeBond,
@@ -7240,10 +7240,14 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     }
     case "prepare_for_coaching": {
       const uid = Number(args?.uid);
-      const edits = ["manager", "assistant", "coach"].map((job) => ({ field: `job_interest.${job}`, value: 20 }));
+      const player = players.find((p) => p.uid === uid);
+      const keeper = player !== undefined && isGoalkeeper(details(player));
+      const jobs = ["manager", "assistant", "coach", ...(keeper ? ["goalkeeping_coach"] : [])];
+      const edits = jobs.map((job) => ({ field: `job_interest.${job}`, value: 20 }));
       const batch = nextMassId++;
       const report = applyEdits("player", uid, [...edits, { field: "coaching_licence", value: 1 }]);
-      for (const change of changes.slice(-report.applied.length)) {
+      const written = new Set(report.applied.map(({ id }) => id));
+      for (const change of changes.filter(({ id }) => written.has(id))) {
         change.batch = batch;
       }
       const failed = report.failed.map(({ field, error }) => ({ uid, name: profileOf("player", uid).name, field, error }));
