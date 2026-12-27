@@ -32,11 +32,16 @@ export async function run({ app, report, probe, writes }) {
   const { jobs, wages, wageRoom } = start.value;
   report.note(`${club.name}: £${wages} a week for its staff, £${wageRoom} left of its wage budget`);
   const places = Object.fromEntries(jobs.map(({ job, count }) => [job, count]));
-  const asked = jobs.reduce((sum, { count }) => sum + count, 0);
   const plan = await app.must("plan_backroom", { club: club.uid, request: { places, wages, employed: false, without: [] } });
   const picks = plan.places.map(({ suggested }) => suggested).filter((pick) => pick !== null);
+  // A job has as many places as asked for, and one more for each of the club's own who leaves with no one after him.
+  const asIs = jobs.every(({ job, count }) => {
+    const there = plan.places.filter((place) => place.job === job);
+    const leave = there.filter(({ now, suggested }) => now !== null && suggested === null).length;
+    return there.length >= count && there.length - count <= leave;
+  });
   report.check("the plan has a place for each job asked for, nobody twice, within the wages",
-    plan.places.length === asked && new Set(picks.map(({ uid }) => uid)).size === picks.length && plan.wages <= Math.max(wages, plan.wagesNow),
+    asIs && new Set(picks.map(({ uid }) => uid)).size === picks.length && plan.wages <= Math.max(wages, plan.wagesNow),
     `${plan.places.length} places, £${plan.wages} a week`);
   report.check("all of them have no club or are its own", picks.every(({ clubUid }) => clubUid === null || clubUid === club.uid));
   const first = picks.find(({ clubUid }) => clubUid === null);
