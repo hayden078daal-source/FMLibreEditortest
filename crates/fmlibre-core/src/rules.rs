@@ -310,6 +310,13 @@ impl CompetitionRules {
         RulePlaces { competition, db, group, set: self.set, next_set: self.next_set }
     }
 
+    /// Whether `today` is in the season these were read in, as the nation's rules count seasons: once its seasons turn, the
+    /// game has next season's list in the place of this one's.
+    pub fn good_on(&self, today: FmDate) -> bool {
+        let turn = self.season_turn.map(|turn| (turn.month, turn.day));
+        self.season.is_none_or(|season| season == season_year(today, turn))
+    }
+
     /// The list of `season`, if the game holds one.
     pub fn rules(&self, season: Season) -> Option<&[SquadRule]> {
         match season {
@@ -1443,6 +1450,14 @@ mod tests {
         let brazil = Some((1, 2));
         assert_eq!(season_year(day(2027, 1, 1), brazil), 2026);
         assert_eq!(season_year(day(2027, 1, 2), brazil), 2027);
+
+        // Rules read in a season are good until its nation's seasons turn.
+        let mut rules = CompetitionRules::test(1, "Süper Lig");
+        assert!(rules.good_on(day(2030, 1, 1)), "read without a date");
+        rules.season = Some(2026);
+        rules.season_turn = Some(SeasonTurn { month: 6, day: 20 });
+        assert!(rules.good_on(day(2027, 6, 19)));
+        assert!(!rules.good_on(day(2027, 6, 20)));
     }
 
     #[test]

@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clubs::ClubSummary;
 use crate::own_memory::{CAN_ALLOCATE, Growth};
-use crate::players::{Nation, PlayerSummary, nation_name};
+use crate::players::{Nation, PlayerSummary, nation_name, nation_uid};
 use crate::session::Session;
 use crate::text::read_fm_string;
 use crate::transfer::{MoveError, Patch, Patches};
@@ -37,6 +37,10 @@ const NATION: u8 = 8;
 /// The days a nation he needs no work permit in is given for, where no player of the save has one to take them from:
 /// ten years.
 const PERMIT_DAYS: u16 = 3650;
+
+/// A nation the rules on where a player is from count for him as they do his nationalities: a relation a handful of
+/// players have, which the editor only reads.
+const COUNTED: u8 = 101;
 
 /// The homegrown rules the editor writes, by the game's code: 15–21, 0–21, 15–21 excluding loans, and 0–19 for a
 /// year. The game has others, which the editor shows but does not write.
@@ -199,6 +203,22 @@ impl Session {
             return Ok(Vec::new());
         };
         Ok(list.entries.iter().enumerate().filter_map(|(index, entry)| self.tie_at(index, entry)).collect())
+    }
+
+    /// What a rule on where players are from asks of `player`: his ties, and the nations that count for him with his
+    /// nationalities, by UID.
+    pub(crate) fn origins(&self, player: &PlayerSummary) -> Result<(Vec<Relation>, Vec<u32>), MoveError> {
+        let r = &self.layout.relation;
+        let entries = self.relation_list(player)?.map(|list| list.entries).unwrap_or_default();
+        let counted = entries
+            .iter()
+            .filter(|entry| (entry[r.target_kind as usize], entry[r.relation as usize]) == (NATION, COUNTED));
+        let nations = counted.filter_map(|entry| {
+            let nation = u64::from_le_bytes(entry[r.target as usize..r.target as usize + 8].try_into().ok()?);
+            nation_uid(&self.process, &self.layout, nation)
+        });
+        let nations = nations.collect();
+        Ok((entries.iter().enumerate().filter_map(|(index, entry)| self.tie_at(index, entry)).collect(), nations))
     }
 
     /// Every entry of the list of relations of `player`, as stored, ties of the kinds the editor leaves alone

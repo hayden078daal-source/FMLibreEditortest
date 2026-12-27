@@ -107,7 +107,7 @@ pub(crate) async fn read_squad_limits(app: tauri::AppHandle) -> Result<bool, Fai
     tauri::async_runtime::spawn_blocking(move || -> Result<bool, Failure> {
         let state = app.state::<AppState>();
         state.read_beside(
-            |connection| connection.rules.is_none().then_some(()),
+            |connection| connection.wants_rules().then_some(()),
             |session, ()| session.checked_squad_rules().ok(),
             |connection, found| connection.rules = Some(found),
         );

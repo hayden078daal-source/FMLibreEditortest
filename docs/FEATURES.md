@@ -155,8 +155,8 @@ shows them.
   Injury-proof and Extend his career for a player; Make the club rich and Top facilities for a
   club. A recipe only ever raises a value to what it gives: one that is better already stays.
 - **Templates**: your own recipes. A template sets a value, adds to it, takes a percentage of it
-  or keeps it at least or at most at one, for single fields or a whole group of attributes, and
-  can heal injuries and keep a player from retiring. Conditions say whom it is for (players of up
+  or keeps it at least or at most at one, for single fields or a whole group of attributes, one
+  change after another, and can heal injuries and keep a player from retiring. Conditions say whom it is for (players of up
   to 21, say), and it can leave better values alone. Apply it to one from the Recipes menu, or to
   many from a mass edit; **Mass edit…** in a squad's More actions menu does a whole team.
   **Edit templates…** in the Recipes menu makes, changes, copies, exports and imports them: a
@@ -180,7 +180,7 @@ staff or a whole team: attributes one by one or by group, abilities and a player
 value does not get worse and still grows, stays the same, or keeps within limits you type (at
 least, at most or between two), with no end or until a day of the game. A 35-year-old can keep his
 pace and acceleration while the rest ages as the game has it. A small lock marks such a value in
-the profile.
+the profile. What limits change as you set them is in the change log, to undo once they are off.
 
 **Freezes…** in the settings lists everything frozen in the save, development speeds and clubs'
 money included, with a filter by name, club or kind, and changes or ends one, those shown or all.
@@ -267,8 +267,8 @@ it connects again and puts it back. A value you write yourself during the boost 
   too: **Squad registration…** in a squad's More actions, or in a player's Personal tab. It shows
   how many are registered against each limit, whom each limit counts, and why the game would not
   take a player: the list is full, no place is left for foreign players, or he has no work permit.
-- Check how a player counts in any competition: foreign or not, as an EU player or not, whether he
-  needs a work permit there, and which of its limits count him.
+- Check how a player counts in any competition (Windows): foreign or not, as an EU player or not,
+  whether he needs a work permit there, and which of its limits count him.
 - Give a player the work permit he lacks (Windows), beside his nationalities.
 - Edit a national team's reputation.
 

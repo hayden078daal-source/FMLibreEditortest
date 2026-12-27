@@ -39,6 +39,15 @@ function probeLists(probe, uid) {
   return lists;
 }
 
+/** The most players a squad may have in the competition `uid` by its rule for every club, as `fmlibre-probe rules` reads
+ * it for this season: null for any number, undefined where it has no such rule. */
+function probeMost(probe, uid) {
+  const [season] = probe.run(["rules", uid]).split(/^\s+Next season/m);
+  const sizes = [...season.matchAll(/at most\s+(\d+)\s+max_squad_size(?!\s+\[)/g)].map((m) => Number(m[1]));
+  const most = Math.min(...sizes);
+  return sizes.length === 0 ? undefined : most < 99 ? most : null;
+}
+
 /** The windows `fmlibre-probe windows` reads for the competition `uid`: the days this season and next. */
 function probeWindows(probe, uid) {
   const day = `(\\d{4}-\\d{2}-\\d{2})`;
@@ -82,6 +91,10 @@ export async function run({ app, report, probe, connection, writes: mayWrite }) 
       read.lists.every((one, at) => one.team === seen[at].team && one.kind === seen[at].kind && one.most === seen[at].most &&
         same(one.registered, seen[at].on)),
     JSON.stringify(seen.map((one) => [one.team, one.kind, one.most, one.on.length])));
+  const sizes = read.lists.map((one) => one.competitions.map((c) => probeMost(probe, c.uid)).find((most) => most !== undefined));
+  report.check("a list takes as many as its competition's rule on a squad's size says",
+    read.lists.every((one, at) => sizes[at] === undefined || one.most === sizes[at]),
+    JSON.stringify(read.lists.map((one, at) => [one.most, sizes[at] ?? "no such rule"])));
   const own = new Set(read.players.map((p) => p.uid));
   report.check("everyone on a list plays for the club", read.lists.every((one) => one.registered.every((uid) => own.has(uid))));
   report.check("the limits count players of the club alone",

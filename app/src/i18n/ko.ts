@@ -284,6 +284,7 @@ const errors: ErrorTexts = {
   "template.full": () => "템플릿을 더 만들 수 없습니다. 먼저 하나를 삭제하세요.",
   "template.taken": (p) => `'${p.name}' 템플릿이 이미 있습니다.`,
   "template.notOne": () => "FMLibreEditor 템플릿이 아닙니다.",
+  "template.unknownPart": (p) => `이 버전은 템플릿의 “${p.part}”을(를) 알지 못합니다. 더 새로운 버전의 템플릿일 수 있습니다.`,
   "template.step": (p) => `템플릿의 ${p.number}번 변경을 읽을 수 없습니다.`,
   "template.condition": (p) =>
     `${p.field === "age" ? "나이" : field(p.field)} 조건에는 작은 값부터 최소 또는 최대 값이 필요합니다.`,
@@ -293,6 +294,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `한계값은 순서에 맞게 ${p.min}~${p.max} 사이여야 합니다.`,
   "freezer.until": () => `이미 지난 날짜입니다.`,
+  "freezer.held": (p) => `${field(p.field)}은(는) 고정 한계로 유지되고 있습니다. 되돌리기 전에 한계를 해제하세요.`,
   "team.noTactics": () => "이 팀이 전술을 얼마나 익혔는지 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 팀이 직접 고른 전술을 쓰지 않습니다.",
   "guard.unknownBuild": () =>
     "FMLibreEditor는 이 게임 버전에서 아직 확인되지 않아 게임에 쓰지 않습니다. 위쪽 알림의 '그래도 편집'을 누르면 " +
@@ -342,7 +344,7 @@ const errors: ErrorTexts = {
     "게임이 스스로 새 계약 자리를 만들기 전까지는 계약을 더 넣을 자리가 없습니다. 게임에서 하루 진행한 뒤 다시 " +
     "시도하세요.",
   "arrange.unknown": () => "이 게임 버전에서 게임이 이적 정보를 어디에 보관하는지 에디터가 찾지 못했습니다.",
-  "arrange.underWay": () => "선수에게 이미 합의된 이동이 있거나, 아직 응답하지 않은 제안이 있습니다.",
+  "arrange.underWay": () => "선수에게 이미 합의된 이동이 있거나, 아직 응답하지 않은 제안이 있습니다. 합의된 이동은 ‘이적 예정’에서 취소할 수 있습니다.",
   "arrange.noMemory": () =>
     "에디터가 이를 위한 게임 메모리를 확보하지 못했습니다. 시스템이 게임 자체의 함수를 대신 실행하도록 허용하지 " +
     "않았습니다.",
@@ -354,6 +356,8 @@ const errors: ErrorTexts = {
     p.latest === "0"
       ? `이동 날짜는 빨라도 ${dayText(p.earliest)}입니다.`
       : `이동 날짜는 ${dayText(p.earliest)}부터 ${dayText(p.latest)}까지여야 합니다. 오늘 이후이면서 떠나는 구단과 계약 중인 기간입니다.`,
+  "arrange.dayOver": (p) => `예정일인 ${dayText(p.day)}이 지났습니다. 이동을 다시 예약하세요.`,
+  "move.noValue": () => "게임에 이 선수의 가치가 없습니다. 대신 모두 같은 금액을 선택하세요.",
   "arrange.notPending": () => "이 이동은 더 이상 예정되어 있지 않습니다. 게임이 이미 진행했거나 취소되었습니다.",
   "arrange.clauseLayout": () => "이 게임 버전에서는 분할 지급, 보너스, 재영입 이적료, 급료 분담을 지원하지 않습니다.",
   "arrange.buyBackDays": (p) => `재영입 이적료는 빨라도 ${dayText(p.earliest)}부터, 그보다 늦은 날까지 유효해야 합니다.`,
@@ -1709,8 +1713,8 @@ export const ko: Strings = {
       foreignOver: (age) => `${format(age)}세 이상 외국인 선수`,
       goalkeepersOver: (age) => `${format(age)}세 이상 골키퍼`,
       outfieldOver: (age) => `${format(age)}세 이상 필드 플레이어`,
-      homegrown: (from, fromAge, toAge) => {
-        const ages = `${format(fromAge)}–${format(toAge)}세에 육성`;
+      homegrown: (from, fromAge, toAge, butLoans) => {
+        const ages = `${format(fromAge)}–${format(toAge)}세에 육성${butLoans ? ", 임대 제외" : ""}`;
         if (from === "club") {
           return `구단 육성 선수(${ages})`;
         }
@@ -2050,6 +2054,7 @@ export const ko: Strings = {
     swappedWith: (name) => `${name}와(과) 맞교환`,
     released: (name) => `${name} 방출됨`,
     workPermit: (name) => `${name}에게 취업 비자 부여`,
+    noWorkPermit: (name) => `${name}에게 취업 비자가 필요하지만 부여하지 못했습니다`,
     fee: (amount) => `이적료 ${amount}`,
     arranged: (date) => `게임이 ${date}에 이동을 진행합니다`,
     arrangedLoan: (day, until) => `게임이 ${day}에 임대를 진행합니다 (${until}까지)`,
@@ -4328,6 +4333,7 @@ export const ko: Strings = {
     buildMenu: "선수 설계…",
     buildTitle: "선수 설계",
     buildNote: "포지션, 역할, 능력, 선수 유형에 맞는 새 능력치",
+    others: (count) => `그 밖에 바뀌는 값 (${format(count)})`,
     buildIntro: "그 포지션의 게임 속 선수들처럼 새 능력치를 나눕니다.",
     written: (count: number) => `값 ${format(count)}개 씀`,
     search: "복사해 올 선수",

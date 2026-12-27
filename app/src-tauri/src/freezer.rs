@@ -4,18 +4,21 @@
 //! A rule holds an attribute, a position rating, or the current or potential ability: at exactly what it is, from
 //! getting worse, or within limits, for good or until a day of the game is over. Where he is frozen as a whole too, the
 //! rule decides for its value. A value the user writes becomes what an exact rule holds and what one against getting
-//! worse starts from; limits stay as they were set, and bring the value back within them. While a boost for the match
-//! holds a player's attributes at their best, his rules wait.
+//! worse starts from; limits stay as they were set, and bring the value back within them. What a limit makes of a value
+//! it was set on, or of one the user writes, is a change of his, and logged; what the rules take back from the game is
+//! not. While a boost for the match holds a player's attributes at their best, his rules wait, and a rule set meanwhile
+//! holds what each attribute was before it.
 //!
 //! What a rule holds is remembered with it: a value the game changed while the app was closed goes back once it connects
-//! to the save again. A rule whose last day is over stays in the list, ended, until the user takes it away: a save of
-//! before that day may be loaded again.
+//! to the save again. One against getting worse starts again in a save of before the day he last got better, which has
+//! none of what he gained since. A rule whose last day is over stays in the list, ended, until the user takes it away: a
+//! save of before that day may be loaded again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-use fmlibre_core::{Change, EditError, Entity, Field, FmDate, Scale, lower_is_better};
+use fmlibre_core::{Change, EditError, Entity, Field, FmDate, Scale, Target, lower_is_better};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -24,8 +27,7 @@ use crate::{AppState, Connection, Failure, FrozenFile, MassFailure, TeamFreeze, 
 /// The rules of one person, by the key of the field each holds.
 pub(crate) type Rules = BTreeMap<String, Rule>;
 
-/// How long after what a rule holds rose, or was written by the user, the file remembers it: a day of the game can
-/// raise many, one after another.
+/// How long after what a rule holds rose the file remembers it: a day of the game can raise many, one after another.
 const REMEMBER_AFTER: Duration = Duration::from_secs(20);
 
 /// The fields a rule can hold besides the attributes, and a player's position ratings.
@@ -54,6 +56,12 @@ pub(crate) struct Rule {
     /// The last day of the game it holds on, as a number like 20340630; none for good.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) until: Option<i64>,
+    /// For a rule against getting worse: the day of the game its `at` is from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) day: Option<i64>,
+    /// Whether what limits make of the value next is the user's doing: he set them, or wrote the value, just now.
+    #[serde(skip)]
+    pub(crate) fresh: bool,
 }
 
 /// What a rule makes of a value read.
@@ -61,7 +69,7 @@ pub(crate) struct Rule {
 enum Look {
     /// It is as the rule has it.
     Right,
-    /// It got better: the rule keeps it from here on.
+    /// It got better, or the rule has none to hold yet: it holds this from here on.
     Better,
     /// It goes back to this value.
     Back(i64),
@@ -71,6 +79,12 @@ impl Rule {
     /// Whether it still holds on the game's day `today` (a number like 20340630); one whose day cannot be told does.
     pub(crate) fn lasts(&self, today: Option<i64>) -> bool {
         self.until.zip(today).is_none_or(|(until, today)| today <= until)
+    }
+
+    /// Whether what it holds is from a later day than the game's day `today`: a save of an earlier day was loaded, and a
+    /// rule against getting worse starts again from what he has there.
+    fn is_ahead(&self, today: Option<i64>) -> bool {
+        self.hold == Hold::Keep && self.day.zip(today).is_some_and(|(day, today)| today < day)
     }
 
     /// What it makes of `now`, the value of the field `key` as stored, which the game shows on `scale`.
@@ -86,6 +100,7 @@ impl Rule {
                 let limit = least.filter(|&least| shown < least).or(most.filter(|&most| shown > most));
                 limit.map_or(Look::Right, |limit| Look::Back(scale.stored(limit)))
             }
+            (Hold::Exact | Hold::Keep, None) => Look::Better,
             _ => Look::Right,
         }
     }
@@ -94,6 +109,33 @@ impl Rule {
 /// Whether the rules of the person `uid` in `people` hold the field `key` on the game's day `today`.
 pub(crate) fn holds(people: &BTreeMap<u32, Rules>, uid: u32, key: &str, today: Option<i64>) -> bool {
     people.get(&uid).and_then(|rules| rules.get(key)).is_some_and(|rule| rule.lasts(today))
+}
+
+/// Takes the rules of the person `uid` in `people` for the fields `keys` away, all of them when none are named. Whether
+/// he had any of them.
+fn drop_from(people: &mut BTreeMap<u32, Rules>, uid: u32, keys: &[String]) -> bool {
+    let Some(rules) = people.get_mut(&uid) else {
+        return false;
+    };
+    let before = rules.len();
+    rules.retain(|key, _| !keys.is_empty() && !keys.contains(key));
+    let dropped = rules.len() < before;
+    if rules.is_empty() {
+        people.remove(&uid);
+    }
+    dropped
+}
+
+/// The most the current ability of the player `uid` may be under a rule of his that holds it on the game's day `today`:
+/// what an exact one holds it at, or an upper limit. His development pace stops there (see
+/// `Connection::hold_development`).
+pub(crate) fn most_ability(people: &BTreeMap<u32, Rules>, uid: u32, today: Option<i64>) -> Option<i64> {
+    let rule = people.get(&uid)?.get(ABILITIES[0]).filter(|rule| rule.lasts(today))?;
+    match rule.hold {
+        Hold::Exact => rule.at,
+        Hold::Keep => None,
+        Hold::Limits { most, .. } => most,
+    }
 }
 
 /// What a row of the list of all that is frozen holds.
@@ -196,8 +238,9 @@ impl Connection {
 
     /// Gives each of the people `uids` the rule `hold` for each of the fields `keys`, until the day `until` is over, or
     /// with no `hold` takes their rules for those fields away. An exact rule, and one against getting worse, hold what
-    /// the game has now. Refused at once while the fields may not be written; someone whose values cannot be read is
-    /// said, and the others get theirs all the same. The file at `path` remembers it for this save.
+    /// the game has now, or had before a boost that holds. Refused at once while the fields may not be written; someone
+    /// whose values cannot be read is said, and the others get theirs all the same. The file at `path` remembers it for
+    /// this save.
     pub(crate) fn set_rules(
         &mut self,
         path: Option<&Path>,
@@ -213,6 +256,7 @@ impl Connection {
             for uid in uids {
                 changed += usize::from(self.drop_rules(entity, *uid, keys));
             }
+            self.forget_waiting(path, entity, uids, keys);
             self.remember_rules(path);
             return Ok(TeamFreeze { changed, failed });
         };
@@ -248,13 +292,18 @@ impl Connection {
                     continue;
                 }
             };
-            let rules = self.rules_by(entity).entry(uid).or_default();
+            let limits = matches!(hold, Hold::Limits { .. });
+            let day = today.map(FmDate::to_number).filter(|_| hold == Hold::Keep);
+            let mut given = Vec::new();
             for (field, now) in fields.iter().zip(values) {
-                let at = now.filter(|_| !matches!(hold, Hold::Limits { .. }));
-                if at.is_some() || matches!(hold, Hold::Limits { .. }) {
-                    rules.insert(field.key.clone(), Rule { hold, at, until });
+                let before = self.before_boost(entity, uid, &field.key);
+                let at = before.or(now).filter(|_| !limits);
+                if at.is_some() || limits {
+                    given.push((field.key.clone(), Rule { hold, at, until, day, fresh: limits }));
                 }
             }
+            let rules = self.rules_by(entity).entry(uid).or_default();
+            rules.extend(given);
             if rules.is_empty() {
                 self.rules_by(entity).remove(&uid);
             } else {
@@ -270,38 +319,61 @@ impl Connection {
     /// Takes the rules of the person `uid` for the fields `keys` away, all of them when none are named. Whether he had
     /// any of them.
     fn drop_rules(&mut self, entity: Entity, uid: u32, keys: &[String]) -> bool {
-        let people = self.rules_by(entity);
-        let Some(rules) = people.get_mut(&uid) else {
-            return false;
-        };
-        let before = rules.len();
-        rules.retain(|key, _| !keys.is_empty() && !keys.contains(key));
-        let dropped = rules.len() < before;
-        if rules.is_empty() {
-            people.remove(&uid);
-        }
-        dropped
+        drop_from(self.rules_by(entity), uid, keys)
     }
 
-    /// Has the file at `path` remember the rules of this save as they are.
-    fn remember_rules(&mut self, path: Option<&Path>) {
-        self.frozen.rules_moved = None;
+    /// Takes the rules of the people `uids` for the fields `keys` out of the file at `path` where the rules it
+    /// remembers wait (see `Frozen::waiting`): those in force are remembered as they are.
+    fn forget_waiting(&self, path: Option<&Path>, entity: Entity, uids: &[u32], keys: &[String]) {
+        if !self.frozen.waiting {
+            return;
+        }
+        self.remember(path, |save| {
+            let people = if entity == Entity::Staff { &mut save.staff_rules } else { &mut save.player_rules };
+            for &uid in uids {
+                drop_from(people, uid, keys);
+            }
+        });
+    }
+
+    /// Has the file at `path` remember the rules of this save as they are, beside those that wait (see
+    /// `Frozen::waiting`).
+    pub(crate) fn remember_rules(&mut self, path: Option<&Path>) {
+        (self.frozen.rules_moved, self.frozen.rules_written) = (None, false);
+        let waiting = self.frozen.waiting;
         let (players, staff) = (self.frozen.player_rules.clone(), self.frozen.staff_rules.clone());
         self.remember(path, |save| {
-            save.player_rules = players;
-            save.staff_rules = staff;
+            for (kept, now) in [(&mut save.player_rules, players), (&mut save.staff_rules, staff)] {
+                if !waiting {
+                    kept.clear();
+                }
+                for (uid, rules) in now {
+                    kept.entry(uid).or_default().extend(rules);
+                }
+            }
         });
+    }
+
+    /// What the field `key` of the person `uid` was before a boost that holds it now: a player's attribute the user has
+    /// not written himself since.
+    fn before_boost(&self, entity: Entity, uid: u32, key: &str) -> Option<i64> {
+        let boost = self.frozen.boosts.get(&uid).filter(|boost| entity == Entity::Player && boost.active)?;
+        boost.originals.get(key).copied()
     }
 
     /// Holds every value a rule is for as the rule says, while its days last (see the module's notes). Not while the
     /// game may have loaded another save since the lists were read, and not for a player whose attributes a boost holds.
-    /// The writes are not logged, as a freeze's are not.
+    /// The writes are not logged, as a freeze's are not, but for what limits make of a value they were just set on, or
+    /// the user just wrote. What he wrote is remembered at once, also while the rules wait for the lists to be read.
     pub(crate) fn hold_rules(&mut self, path: Option<&Path>) {
+        if self.frozen.rules_written {
+            self.remember_rules(path);
+        }
         if self.frozen.player_rules.is_empty() && self.frozen.staff_rules.is_empty() || self.session.save_changed() {
             return;
         }
         let today = self.today();
-        let mut written: Vec<(Change, i64)> = Vec::new();
+        let mut written: Vec<(Change, bool)> = Vec::new();
         for entity in [Entity::Player, Entity::Staff] {
             let mut people = std::mem::take(self.rules_by(entity));
             for (&uid, rules) in &mut people {
@@ -315,23 +387,30 @@ impl Connection {
             *self.rules_by(entity) = people;
         }
         // The lists show what the rules wrote, and a freeze of all his attributes goes on from it.
-        for (change, value) in written {
-            self.note_value(&change, value);
+        for (change, _) in &written {
+            self.note_value(change, change.new);
+        }
+        let own: Vec<Change> = written.into_iter().filter(|(_, fresh)| *fresh).map(|(change, _)| change).collect();
+        let batch = (own.len() > 1).then(|| self.fresh_id());
+        for change in own {
+            let name = self.person_name(change.entity, change.uid);
+            let entry = self.entry(change, name, batch);
+            self.push_log(entry);
         }
         if self.frozen.rules_moved.is_some_and(|moved| moved.elapsed() >= REMEMBER_AFTER) {
             self.remember_rules(path);
         }
     }
 
-    /// Holds the values of the person `uid` as his `rules` say, adding what it wrote to `written`. Whether what one of
-    /// them holds rose.
+    /// Holds the values of the person `uid` as his `rules` say, adding what it wrote to `written`, with whether it is
+    /// the user's doing (see `Rule::fresh`). Whether what one of them holds rose.
     fn hold_person(
         &self,
         entity: Entity,
         uid: u32,
         rules: &mut Rules,
         today: Option<i64>,
-        written: &mut Vec<(Change, i64)>,
+        written: &mut Vec<(Change, bool)>,
     ) -> bool {
         let Ok((target, _)) = self.target(entity, uid) else {
             return false;
@@ -349,16 +428,20 @@ impl Connection {
             let (Some(now), Some(rule)) = (now, rules.get_mut(&field.key)) else {
                 continue;
             };
+            if rule.is_ahead(today) {
+                rule.at = None;
+            }
             match rule.look(&field.key, field.scale, now) {
-                Look::Right => {}
+                Look::Right => rule.fresh = false,
                 Look::Better => {
                     rule.at = Some(now);
+                    rule.day = today.filter(|_| rule.hold == Hold::Keep);
                     rose = true;
                 }
                 Look::Back(value) => {
                     // Only while the game still holds what was read: a day it is working out is left to it.
                     if let Ok(change) = self.session.write_field_if(&target, field, now, value) {
-                        written.push((change, value));
+                        written.push((change, std::mem::take(&mut rule.fresh)));
                     }
                 }
             }
@@ -366,18 +449,49 @@ impl Connection {
         rose
     }
 
-    /// The user wrote `value` to the field `change` names: an exact rule holds it from now on, and one against getting
-    /// worse starts from it.
+    /// The user wrote `value` to the field `change` names, by an edit or an undo: an exact rule holds it from now on, and
+    /// one against getting worse starts from it. An undo that has a boost hold the field again (see `Frozen::let_go`)
+    /// has the rule hold what it was before the boost.
     pub(crate) fn written_by_user(&mut self, change: &Change, value: i64) {
         if !matches!(change.entity, Entity::Player | Entity::Staff) {
             return;
         }
+        let value = self.before_boost(change.entity, change.uid, &change.field).unwrap_or(value);
+        let today = self.today();
         let rules = self.rules_by(change.entity).get_mut(&change.uid);
-        if let Some(rule) = rules.and_then(|rules| rules.get_mut(&change.field))
-            && rule.at.is_some_and(|at| at != value)
-        {
+        let Some(rule) = rules.and_then(|rules| rules.get_mut(&change.field)) else {
+            return;
+        };
+        rule.fresh = matches!(rule.hold, Hold::Limits { .. });
+        if rule.at.is_some_and(|at| at != value) {
             rule.at = Some(value);
-            self.frozen.rules_moved.get_or_insert_with(std::time::Instant::now);
+            rule.day = today.filter(|_| rule.hold == Hold::Keep);
+            self.frozen.rules_written = true;
+        }
+    }
+
+    /// `change`, as an undo of it finds it while limits hold its field: what they made of the value it wrote is what the
+    /// game holds now. Refused where they would take back the value it had before.
+    pub(crate) fn under_limits(&self, target: &Target, change: &Change) -> Result<Change, Failure> {
+        let people = match change.entity {
+            Entity::Player if !self.frozen.boosted(change.uid) => &self.frozen.player_rules,
+            Entity::Staff => &self.frozen.staff_rules,
+            _ => return Ok(change.clone()),
+        };
+        let rule = people.get(&change.uid).and_then(|rules| rules.get(&change.field));
+        let limits = |rule: &&Rule| matches!(rule.hold, Hold::Limits { .. }) && rule.lasts(self.today());
+        let Some(rule) = rule.filter(limits) else {
+            return Ok(change.clone());
+        };
+        let field = self.session.field(change.entity, &change.field)?;
+        let look = |value: i64| rule.look(&field.key, field.scale, value);
+        if matches!(look(change.old), Look::Back(_)) {
+            let failure = Failure::new("freezer.held", "Limits hold this value: take them off before undoing this.");
+            return Err(failure.with("field", &change.field));
+        }
+        match look(change.new) {
+            Look::Back(new) if self.session.read_field(target, &field)? == new => Ok(Change { new, ..change.clone() }),
+            _ => Ok(change.clone()),
         }
     }
 
@@ -457,7 +571,10 @@ impl Connection {
         for row in rows {
             let frozen = &mut self.frozen;
             ended += usize::from(match (row.kind, row.entity) {
-                (Held::Rules, entity) => self.drop_rules(entity, row.uid, &row.fields),
+                (Held::Rules, entity) => {
+                    self.forget_waiting(path, entity, &[row.uid], &row.fields);
+                    self.drop_rules(entity, row.uid, &row.fields)
+                }
                 (Held::Attributes, Entity::Staff) => frozen.staff.remove(&row.uid).is_some(),
                 (Held::Attributes, _) => frozen.attributes.remove(&row.uid).is_some(),
                 (Held::Fitness, _) => frozen.fitness.remove(&row.uid).is_some(),
@@ -538,7 +655,7 @@ mod tests {
     const PACE: &str = "attribute.pace";
 
     fn rule(hold: Hold, at: Option<i64>) -> Rule {
-        Rule { hold, at, until: None }
+        Rule { hold, at, until: None, day: None, fresh: false }
     }
 
     #[test]
@@ -559,6 +676,39 @@ mod tests {
         let injury = "attribute.injury_proneness";
         assert_eq!(keep.look(injury, Scale::Attribute, 80), Look::Back(75));
         assert_eq!(keep.look(injury, Scale::Attribute, 70), Look::Better);
+    }
+
+    #[test]
+    fn a_rule_against_getting_worse_starts_again_in_an_earlier_save() {
+        let keep = Rule { day: Some(20_340_301), ..rule(Hold::Keep, Some(75)) };
+        assert!(keep.is_ahead(Some(20_340_228)) && !keep.is_ahead(Some(20_340_301)) && !keep.is_ahead(None));
+        // What an exact rule holds is what the user froze, in any save.
+        assert!(!Rule { hold: Hold::Exact, ..keep }.is_ahead(Some(20_340_228)));
+        // With none to hold, it holds what he has.
+        assert_eq!(rule(Hold::Keep, None).look(PACE, Scale::Attribute, 60), Look::Better);
+    }
+
+    #[test]
+    fn a_pace_stops_where_a_rule_holds_the_ability() {
+        let most = |rule: Rule| {
+            let people = BTreeMap::from([(7, Rules::from([(ABILITIES[0].to_owned(), rule)]))]);
+            most_ability(&people, 7, Some(20_340_301))
+        };
+        assert_eq!(most(rule(Hold::Exact, Some(140))), Some(140));
+        assert_eq!(most(rule(Hold::Limits { least: Some(100), most: Some(150) }, None)), Some(150));
+        assert_eq!(most(rule(Hold::Keep, Some(140))), None);
+        assert_eq!(most(Rule { until: Some(20_340_228), ..rule(Hold::Exact, Some(140)) }), None);
+    }
+
+    #[test]
+    fn rules_are_taken_away_by_field_or_all_at_once() {
+        let rules = Rules::from([PACE, "position.dm"].map(|key| (key.to_owned(), rule(Hold::Keep, Some(75)))));
+        let mut people = BTreeMap::from([(7, rules.clone()), (8, rules)]);
+        assert!(drop_from(&mut people, 7, &[PACE.to_owned()]) && people[&7].len() == 1);
+        assert!(!drop_from(&mut people, 7, &[PACE.to_owned()]));
+        assert!(drop_from(&mut people, 7, &["position.dm".to_owned()]) && !people.contains_key(&7));
+        assert!(drop_from(&mut people, 8, &[]) && people.is_empty());
+        assert!(!drop_from(&mut people, 9, &[]));
     }
 
     #[test]
@@ -594,9 +744,9 @@ mod tests {
     #[test]
     fn rules_are_written_and_read_back() {
         let rules = [
-            Rule { hold: Hold::Keep, at: Some(75), until: Some(20_340_630) },
-            Rule { hold: Hold::Exact, at: Some(60), until: None },
-            Rule { hold: Hold::Limits { least: Some(12), most: None }, at: None, until: None },
+            Rule { until: Some(20_340_630), day: Some(20_340_101), ..rule(Hold::Keep, Some(75)) },
+            rule(Hold::Exact, Some(60)),
+            rule(Hold::Limits { least: Some(12), most: None }, None),
         ];
         for rule in rules {
             let written = serde_json::to_string(&rule).expect("written");

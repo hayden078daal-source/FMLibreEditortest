@@ -107,7 +107,7 @@ function notesOf(change: LoggedChange): string[] {
   if (moved?.released !== undefined) {
     notes.push(text.released(moved.released));
   }
-  notes.push(...(moved?.permits ?? []).map(text.workPermit));
+  notes.push(...(moved?.permits ?? []).map(text.workPermit), ...(moved?.noPermit ?? []).map(text.noWorkPermit));
   if (moved?.fee !== undefined) {
     notes.push(text.fee(formatMoney(moved.fee)));
   }

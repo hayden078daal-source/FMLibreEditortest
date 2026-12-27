@@ -599,12 +599,13 @@ dd,
   color: var(--on-strip);
 }
 
-.masthead button:hover:not(:disabled) {
+/* The view that is open stays readable under the pointer. */
+.masthead button:hover:not(:disabled, .active) {
   border-color: var(--on-strip);
   background: rgb(246 247 249 / 0.1);
 }
 
-.masthead button:active:not(:disabled) {
+.masthead button:active:not(:disabled, .active) {
   background: rgb(246 247 249 / 0.18);
 }
 
@@ -5997,6 +5998,11 @@ button.destroy[aria-disabled="true"]:hover {
 .registration-lists {
   width: fit-content;
   max-width: 100%;
+}
+
+/* How many ticks of a list not on show are still to be saved. */
+.registration-lists .tag {
+  margin-left: 6px;
 }
 
 .registration-figures {
