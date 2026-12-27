@@ -312,6 +312,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Il n'y a plus de place pour un modèle. Supprimez-en un d'abord.",
   "template.taken": (p) => `Un modèle nommé ${p.name} existe déjà.`,
   "template.notOne": () => "Ceci n'est pas un modèle de FMLibreEditor.",
+  "template.unknownPart": (p) => `Cette version ne connaît pas « ${p.part} » dans le modèle. Il vient peut-être d'une version plus récente.`,
   "template.step": (p) => `Le changement ${p.number} du modèle est illisible.`,
   "template.condition": (p) =>
     `La condition sur ${p.field === "age" ? "l'âge" : quoted(p.field)} demande un minimum ou un maximum, le plus petit d'abord.`,

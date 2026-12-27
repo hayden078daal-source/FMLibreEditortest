@@ -148,6 +148,7 @@ const errors: ErrorTexts = {
   "template.full": () => "There is no room for another template. Delete one first.",
   "template.taken": (p) => `There is a template called ${p.name} already.`,
   "template.notOne": () => "This is not a template of FMLibreEditor.",
+  "template.unknownPart": (p) => `This version does not know “${p.part}” in the template. It may be from a later version.`,
   "template.step": (p) => `Change ${p.number} of the template cannot be read.`,
   "template.condition": (p) =>
     `A condition on ${p.field === "age" ? "age" : field(p.field)} needs a least or a most value, the least first.`,

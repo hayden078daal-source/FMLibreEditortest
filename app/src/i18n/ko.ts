@@ -284,6 +284,7 @@ const errors: ErrorTexts = {
   "template.full": () => "템플릿을 더 만들 수 없습니다. 먼저 하나를 삭제하세요.",
   "template.taken": (p) => `'${p.name}' 템플릿이 이미 있습니다.`,
   "template.notOne": () => "FMLibreEditor 템플릿이 아닙니다.",
+  "template.unknownPart": (p) => `이 버전은 템플릿의 “${p.part}”을(를) 알지 못합니다. 더 새로운 버전의 템플릿일 수 있습니다.`,
   "template.step": (p) => `템플릿의 ${p.number}번 변경을 읽을 수 없습니다.`,
   "template.condition": (p) =>
     `${p.field === "age" ? "나이" : field(p.field)} 조건에는 작은 값부터 최소 또는 최대 값이 필요합니다.`,

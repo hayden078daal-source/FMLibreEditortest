@@ -139,6 +139,7 @@ const errors: ErrorTexts = {
   "template.full": () => "これ以上テンプレートを作れません。先に1つ削除してください。",
   "template.taken": (p) => `「${p.name}」というテンプレートはすでにあります。`,
   "template.notOne": () => "これはFMLibreEditorのテンプレートではありません。",
+  "template.unknownPart": (p) => `このバージョンはテンプレート内の「${p.part}」に対応していません。新しいバージョンのものかもしれません。`,
   "template.step": (p) => `テンプレートの変更${p.number}を読み取れません。`,
   "template.condition": (p) =>
     `${p.field === "age" ? "年齢" : field(p.field)}の条件には下限か上限が必要です（小さい値が先）。`,

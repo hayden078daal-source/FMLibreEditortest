@@ -148,6 +148,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Não há espaço para outro modelo. Exclua um antes.",
   "template.taken": (p) => `Já existe um modelo chamado ${p.name}.`,
   "template.notOne": () => "Isto não é um modelo do FMLibreEditor.",
+  "template.unknownPart": (p) => `Esta versão não conhece “${p.part}” no modelo. Ele pode ser de uma versão mais nova.`,
   "template.step": (p) => `Não é possível ler a alteração ${p.number} do modelo.`,
   "template.condition": (p) =>
     `A condição de ${p.field === "age" ? "Idade" : field(p.field)} precisa de um mínimo ou um máximo, o menor primeiro.`,

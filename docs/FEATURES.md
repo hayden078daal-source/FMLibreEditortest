@@ -149,8 +149,8 @@ shows them.
   Injury-proof and Extend his career for a player; Make the club rich and Top facilities for a
   club. A recipe only ever raises a value to what it gives: one that is better already stays.
 - **Templates**: your own recipes. A template sets a value, adds to it, takes a percentage of it
-  or keeps it at least or at most at one, for single fields or a whole group of attributes, and
-  can heal injuries and keep a player from retiring. Conditions say whom it is for (players of up
+  or keeps it at least or at most at one, for single fields or a whole group of attributes, one
+  change after another, and can heal injuries and keep a player from retiring. Conditions say whom it is for (players of up
   to 21, say), and it can leave better values alone. Apply it to one from the Recipes menu, or to
   many from a mass edit; **Mass edit…** in a squad's More actions menu does a whole team.
   **Edit templates…** in the Recipes menu makes, changes, copies, exports and imports them: a

@@ -1962,6 +1962,8 @@ export interface MassPreview {
   skippedCount: number;
   /** The first 500 of them. */
   skipped: SkippedField[];
+  /** Why it heals nobody, or keeps nobody from retiring, where the editor cannot do it in this game at all. */
+  left: LeftOutStep[];
 }
 
 /** From `apply_mass_edit`. */

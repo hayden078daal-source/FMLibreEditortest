@@ -141,6 +141,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Tidak ada ruang untuk templat lagi. Hapus satu dulu.",
   "template.taken": (p) => `Sudah ada templat bernama ${p.name}.`,
   "template.notOne": () => "Ini bukan templat FMLibreEditor.",
+  "template.unknownPart": (p) => `Versi ini tidak mengenal “${p.part}” dalam templat. Mungkin berasal dari versi yang lebih baru.`,
   "template.step": (p) => `Perubahan ${p.number} pada templat tidak bisa dibaca.`,
   "template.condition": (p) =>
     `Syarat ${p.field === "age" ? "Usia" : field(p.field)} perlu nilai minimal atau maksimal, yang terkecil lebih dulu.`,

@@ -173,6 +173,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Места для нового шаблона нет. Сначала удалите один.",
   "template.taken": (p) => `Шаблон «${p.name}» уже есть.`,
   "template.notOne": () => "Это не шаблон FMLibreEditor.",
+  "template.unknownPart": (p) => `Эта версия не знает «${p.part}» в шаблоне. Возможно, он из более новой версии.`,
   "template.step": (p) => `Изменение ${p.number} в шаблоне не читается.`,
   "template.condition": (p) =>
     `Условию «${p.field === "age" ? "Возраст" : field(p.field)}» нужен минимум или максимум, сначала меньший.`,

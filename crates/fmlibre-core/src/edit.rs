@@ -362,6 +362,11 @@ impl Field {
             && (self.kind != Kind::Date || value == 0 || FmDate::from_number(value).is_some())
     }
 
+    /// Whether the stored `value` means that there is none: the field's blank, or a date the game has not set.
+    pub fn is_unset(&self, value: i64) -> bool {
+        self.blank == Some(value) || (self.kind == Kind::Date && value == 0)
+    }
+
     /// Where the field is, given where its record starts.
     fn address(&self, record: u64, target: &Target) -> u64 {
         record + self.offset + if self.shifted { target.shift } else { 0 }

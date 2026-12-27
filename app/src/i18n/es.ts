@@ -264,6 +264,7 @@ const errors: ErrorTexts = {
   "template.full": () => "No caben más plantillas. Elimina una primero.",
   "template.taken": (p) => `Ya hay una plantilla llamada ${p.name}.`,
   "template.notOne": () => "Esto no es una plantilla de FMLibreEditor.",
+  "template.unknownPart": (p) => `Esta versión no conoce «${p.part}» en la plantilla. Puede ser de una versión posterior.`,
   "template.step": (p) => `No se puede leer el cambio ${p.number} de la plantilla.`,
   "template.condition": (p) =>
     `La condición de ${p.field === "age" ? "Edad" : field(p.field)} necesita un mínimo o un máximo, el menor primero.`,

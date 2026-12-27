@@ -151,6 +151,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Yeni bir şablona yer yok. Önce birini sil.",
   "template.taken": (p) => `${p.name} adlı bir şablon zaten var.`,
   "template.notOne": () => "Bu bir FMLibreEditor şablonu değil.",
+  "template.unknownPart": (p) => `Bu sürüm şablondaki “${p.part}” bölümünü tanımıyor. Daha yeni bir sürümden olabilir.`,
   "template.step": (p) => `Şablonun ${p.number}. değişikliği okunamıyor.`,
   "template.condition": (p) =>
     `${p.field === "age" ? "Yaş" : field(p.field)} koşulu için en az ya da en çok değeri gerekir; küçük olan önce.`,

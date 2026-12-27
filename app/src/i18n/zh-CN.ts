@@ -164,6 +164,7 @@ const errors: ErrorTexts = {
   "template.full": () => "没有空间存放更多模板。请先删除一个。",
   "template.taken": (p) => `已有名为“${p.name}”的模板。`,
   "template.notOne": () => "这不是 FMLibreEditor 的模板。",
+  "template.unknownPart": (p) => `此版本不认识模板中的“${p.part}”。它可能来自更新的版本。`,
   "template.step": (p) => `无法读取模板的第 ${p.number} 项改动。`,
   "template.condition": (p) =>
     `${p.field === "age" ? "年龄" : field(p.field)}的条件需要最小值或最大值，且最小值在前。`,

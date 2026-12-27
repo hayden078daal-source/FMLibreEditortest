@@ -295,6 +295,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Für eine weitere Vorlage ist kein Platz. Löschen Sie zuerst eine.",
   "template.taken": (p) => `Eine Vorlage namens „${p.name}“ gibt es schon.`,
   "template.notOne": () => "Das ist keine Vorlage von FMLibreEditor.",
+  "template.unknownPart": (p) => `Diese Version kennt „${p.part}“ in der Vorlage nicht. Sie stammt vielleicht aus einer neueren Version.`,
   "template.step": (p) => `Änderung ${p.number} der Vorlage kann nicht gelesen werden.`,
   "template.condition": (p) =>
     `Die Bedingung zu „${p.field === "age" ? "Alter" : field(p.field)}“ braucht einen Mindest- oder Höchstwert, den kleineren zuerst.`,
