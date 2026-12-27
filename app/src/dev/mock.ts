@@ -6891,6 +6891,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         arrangesClauses: true,
         registersSquads: true,
         changesWindows: true,
+        givesPermits: true,
         health: mockHealth(),
       };
       mockConnection = info;

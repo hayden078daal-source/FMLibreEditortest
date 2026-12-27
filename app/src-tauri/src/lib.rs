@@ -2539,6 +2539,7 @@ impl Connection {
             arranges_clauses: self.session.arranges_clauses(),
             registers_squads: self.session.registers_squads(),
             changes_windows: self.session.changes_windows(),
+            gives_permits: self.session.gives_permits(),
             health: Health::clone(&self.session.health()),
             refrozen: None,
         }
@@ -4933,6 +4934,8 @@ struct ConnectionInfo {
     /// Whether the editor can register a club's players for its competitions, and give transfer windows other days.
     registers_squads: bool,
     changes_windows: bool,
+    /// Whether it can give a player the work permit he lacks.
+    gives_permits: bool,
     /// What the checks the editor makes before it writes found on this game.
     health: Health,
     /// Only from `connect`: what it froze again of what was frozen in this save before, when there was any.

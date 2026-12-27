@@ -82,6 +82,17 @@ The calendar the game makes of the windows (entries of 16 bytes with a day, a ti
 ahead) is made at a load. It leads to the news of a deadline day, not to whether a window is open: until the save is
 loaded again, the news keep to the old days.
 
+## On the Mac
+
+Read with the probe on Steam build 27314995 for Apple silicon, on a save of 19 July 2027: 453 windows of 86 nations,
+laid out as on Windows, England's and Italy's with the days above. What leads to them sits further on in three places: a
+rule group's rules of its nation at `+0x1F0`, the season's year at `+0x1E0` of what holds the windows (2027 for 76 of
+the nations), and the two records of a nation's container at `+0x578` and `+0x590` (`fm27-league-rules.md`, "On the
+Mac").
+
+The Premier League's summer window was made to close on 10 September, and then, with the seasons after it, to run from
+10 June to 12 September. Each change was read back and undone with the probe.
+
 ## How the game asks
 
 The rule `CLUB_IS_IN_TRANSFER_WINDOW` takes the club's first team. Its league (`+0x50`, a `db::COMP`) leads to the

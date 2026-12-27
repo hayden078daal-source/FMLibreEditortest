@@ -189,6 +189,7 @@ out further on:
 | Where | Windows | Mac |
 | --- | --- | --- |
 | `sicomps::ACTUAL_COMP`: its own rules, its `db::COMP`, its rule group | `+0x38`, `+0x120`, `+0x370` | `+0x50`, `+0x138`, `+0x388` |
+| The same: the day its rules count ages by, the day of its first match | `+0xB8`, `+0x7D4` | `+0xD0`, `+0x7FC` |
 | A rule group: its nation's rules | `+0x1E0` | `+0x1F0` |
 | The container of a nation's men's teams: the record its rule files make together, the list of the files' records | `+0x570`, `+0x588` | `+0x578`, `+0x590` |
 

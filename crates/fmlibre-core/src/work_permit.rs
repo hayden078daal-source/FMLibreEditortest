@@ -316,9 +316,11 @@ impl Session {
         Ok(found)
     }
 
-    /// The transfer manager's list of permits; empty in a save without any.
+    /// The transfer manager's list of permits; empty in a save without any. Read also where the editor cannot give one
+    /// (see [`Session::gives_permits`]).
     fn permit_list(&self, p: &PermitLayout) -> Result<PointerList, MoveError> {
-        let header = self.transfer_manager(self.transfers_layout()?)? + p.list;
+        let layout = self.layout.transfers.as_ref().ok_or(MoveError::NoTransfers)?;
+        let header = self.transfer_manager(layout)? + p.list;
         let list = match PointerList::read_up_to(&self.process, header, MOST_PERMITS)? {
             None => PointerList::read_or_empty(&self.process, header)?,
             found => found,
