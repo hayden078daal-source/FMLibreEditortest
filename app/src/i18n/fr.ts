@@ -312,6 +312,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Il n'y a plus de place pour un modèle. Supprimez-en un d'abord.",
   "template.taken": (p) => `Un modèle nommé ${p.name} existe déjà.`,
   "template.notOne": () => "Ceci n'est pas un modèle de FMLibreEditor.",
+  "template.unknownPart": (p) => `Cette version ne connaît pas « ${p.part} » dans le modèle. Il vient peut-être d'une version plus récente.`,
   "template.step": (p) => `Le changement ${p.number} du modèle est illisible.`,
   "template.condition": (p) =>
     `La condition sur ${p.field === "age" ? "l'âge" : quoted(p.field)} demande un minimum ou un maximum, le plus petit d'abord.`,
@@ -321,6 +322,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Les limites doivent être dans l'ordre et entre ${p.min} et ${p.max}.`,
   "freezer.until": () => `Ce jour est déjà passé.`,
+  "freezer.held": (p) => `Des limites de gel tiennent ${field(p.field)}. Retire-les avant d'annuler ceci.`,
   "team.noTactics": () =>
     "L'éditeur ne peut pas lire à quel point cette équipe connaît sa tactique\u00a0: cette version du jeu n'a pas " +
     "été vérifiée pour cela, ou l'équipe ne joue pas une tactique que vous choisissez.",
@@ -4336,6 +4338,7 @@ export const fr: Strings = {
     buildMenu: "Composer un joueur…",
     buildTitle: "Composer un joueur",
     buildNote: "De nouveaux attributs selon le poste, le rôle, le niveau et le type de joueur",
+    others: (count) => `Autres valeurs modifiées (${format(count)})`,
     buildIntro: "Répartit de nouveaux attributs comme chez les joueurs du jeu à ce poste.",
     written: (count: number) => `${format(count)} valeur${plural(count) ? "s écrites" : " écrite"}`,
     search: "Joueur à copier",

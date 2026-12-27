@@ -22,12 +22,15 @@
 //! ```
 //!
 //! Values are written as the game shows them: an attribute from 1 to 20, money in pounds, a day as 20340630. A step
-//! names a field the editor writes (see [`crate::edit`]) or a whole group of attributes; a later step for a field takes
-//! the place of an earlier one. Two steps change the game's own lists and have a plan of their own, healing
-//! ([`ListStep::Heal`]) and keeping a player from retiring ([`ListStep::KeepPlaying`]).
+//! names a field the editor writes (see [`crate::edit`]) or a whole group of attributes; several steps for a field work
+//! one after another, each on what the one before it made. A value nobody has set (no asking price, a contract without an
+//! end) meets no condition, and is only changed by a step that sets it, a day not even then. Two steps change the game's
+//! own lists and have a plan of their own, healing ([`ListStep::Heal`]) and keeping a player from retiring
+//! ([`ListStep::KeepPlaying`]).
 //!
-//! A plan says which values change, which stay because they are as good already, which are left alone and why, and
-//! which of the steps on the game's lists have nothing to do.
+//! A plan never has someone's current ability above his potential: a step on one of the two stops at the other, and
+//! where both are changed the potential goes up to the ability. It says which values change, which stay because they
+//! are as good already, which are left alone and why, and which of the steps on the game's lists have nothing to do.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -54,6 +57,10 @@ pub const MOST_CONDITIONS: usize = 10;
 
 /// The condition on someone's age, which is no field.
 const AGE: &str = "age";
+
+/// The two abilities, the first of which is never above the second.
+const ABILITY: &str = "current_ability";
+const POTENTIAL: &str = "potential_ability";
 
 /// The key a shared template starts with, and the version of the format it says.
 const MARK: &str = "fmlibreTemplate";
@@ -227,6 +234,21 @@ pub enum Change {
 }
 
 impl Change {
+    /// `err`, about what the change asks of `field`, with the values as the game shows them, as the change has them.
+    fn as_shown(&self, field: &Field, err: EditError) -> EditError {
+        let asked = match self {
+            Change::Set(shown) | Change::AtLeast(shown) | Change::AtMost(shown) => Some(*shown),
+            _ => None,
+        };
+        match (err, asked) {
+            (EditError::OutOfRange { field: key, .. }, Some(value)) => {
+                let (min, max) = (field.scale.shown(field.min), field.scale.shown(field.max));
+                EditError::OutOfRange { field: key, value, min, max }
+            }
+            (err, _) => err,
+        }
+    }
+
     /// The operation the change is for `field` and the one `facts` describe, with its value as the field stores it.
     fn operation(&self, field: &Field, facts: &Facts) -> Result<Operation, EditError> {
         let unsupported = |reason| EditError::Unsupported { field: field.key.clone(), reason };
@@ -394,6 +416,12 @@ impl<'a> Ready<'a> {
             };
             ready.only.push((condition, place));
         }
+        // One of the two abilities is changed with an eye on the other (see `order_abilities`).
+        if ready.fields.iter().any(|field| [ABILITY, POTENTIAL].contains(&field.key.as_str())) {
+            for key in [ABILITY, POTENTIAL] {
+                let _ = ready.place(table, key);
+            }
+        }
         Ok(ready)
     }
 
@@ -406,10 +434,10 @@ impl<'a> Ready<'a> {
         Some(self.fields.len() - 1)
     }
 
-    /// The operations the steps come to for the one `facts` describe, field by field.
+    /// The operations the steps come to for the one `facts` describe, field by field, in their order.
     #[cfg(test)]
-    pub(crate) fn operations(&self, facts: &Facts) -> Vec<(&Field, Result<Operation, EditError>)> {
-        self.placed_operations(facts).into_iter().map(|(place, operation)| (&self.fields[place], operation)).collect()
+    pub(crate) fn operations(&self, facts: &Facts) -> Vec<(&Field, Result<Vec<Operation>, EditError>)> {
+        self.placed_operations(facts).into_iter().map(|(place, found)| (&self.fields[place], found)).collect()
     }
 
     /// The fields the steps name that the editor writes nobody's of, and why.
@@ -418,16 +446,25 @@ impl<'a> Ready<'a> {
         &self.closed
     }
 
-    /// The operations the steps come to for the one `facts` describe, by the fields' places: one for each field, or why
-    /// there is none, a later step for a field taking the place of an earlier one.
-    fn placed_operations(&self, facts: &Facts) -> Vec<(usize, Result<Operation, EditError>)> {
-        let mut operations: Vec<(usize, Result<Operation, EditError>)> = Vec::new();
+    /// The operations the steps come to for the one `facts` describe, by the fields' places: those of each field in
+    /// their order, or why one of them cannot be done.
+    fn placed_operations(&self, facts: &Facts) -> Vec<(usize, Result<Vec<Operation>, EditError>)> {
+        let mut operations: Vec<(usize, Result<Vec<Operation>, EditError>)> = Vec::new();
         for step in self.steps.iter().filter(|step| step.who.includes(facts)) {
             for &place in &step.places {
                 let field = &self.fields[place];
                 let operation = step.change.operation(field, facts);
-                operations.retain(|(earlier, _)| *earlier != place);
-                operations.push((place, operation.and_then(|operation| operation.fits(field).map(|()| operation))));
+                let operation = operation.and_then(|operation| operation.fits(field).map(|()| operation));
+                match operations.iter_mut().find(|(earlier, _)| *earlier == place) {
+                    None => operations.push((place, operation.map(|operation| vec![operation]))),
+                    Some((_, found)) => match (operation, found.as_mut()) {
+                        (Ok(operation), Ok(earlier)) => earlier.push(operation),
+                        // A value set does not ask what came before it.
+                        (Ok(operation @ Operation::Set { .. }), Err(_)) => *found = Ok(vec![operation]),
+                        (Ok(_), Err(_)) => {}
+                        (Err(err), _) => *found = Err(err),
+                    },
+                }
             }
         }
         operations
@@ -438,7 +475,11 @@ impl<'a> Ready<'a> {
     fn unmet(&self, facts: &Facts, values: Option<&[Option<i64>]>) -> Vec<Unmet> {
         let shown = |place: &Option<usize>| match place {
             None => facts.age.map(i64::from),
-            Some(place) => values?.get(*place).copied().flatten().map(|stored| self.fields[*place].scale.shown(stored)),
+            Some(place) => {
+                let field = &self.fields[*place];
+                let stored = values?.get(*place).copied().flatten().filter(|&stored| !field.is_unset(stored));
+                stored.map(|stored| field.scale.shown(stored))
+            }
         };
         let asked = self.only.iter().filter(|(_, place)| place.is_none() || values.is_some());
         asked
@@ -446,6 +487,32 @@ impl<'a> Ready<'a> {
             .filter(|(condition, value)| !value.is_some_and(|value| condition.met(value)))
             .map(|(condition, value)| Unmet { condition: (*condition).clone(), value })
             .collect()
+    }
+
+    /// Keeps the current ability `plan` would write at or under the potential (see [`abilities_in_order`]); `values` are
+    /// those of the fields.
+    fn order_abilities(&self, plan: &mut TemplatePlan, values: &[Option<i64>]) {
+        let held = |key: &str| {
+            let place = self.fields.iter().position(|field| field.key == key)?;
+            values.get(place).copied().flatten()
+        };
+        let (Some(ability), Some(potential)) = (held(ABILITY), held(POTENTIAL)) else {
+            return;
+        };
+        let new = |key: &str| plan.planned.iter().find(|change| change.field == key).map(|change| change.new);
+        let planned = (new(ABILITY), new(POTENTIAL));
+        let (now_ability, now_potential) = abilities_in_order((ability, potential), planned);
+        for (key, old, new) in [(ABILITY, ability, now_ability), (POTENTIAL, potential, now_potential)] {
+            let Some(at) = plan.planned.iter().position(|change| change.field == key) else {
+                continue;
+            };
+            if new == old {
+                plan.planned.remove(at);
+                plan.kept.push(Kept { field: key.to_owned(), value: old });
+            } else {
+                plan.planned[at].new = new;
+            }
+        }
     }
 
     /// Whether the template may be for `subject`, by what is known of him without a look at the game: his age.
@@ -462,18 +529,25 @@ impl<'a> Ready<'a> {
 /// Whether `new` is a worse value of the field `key` than `old`: lower, or higher where lower is better; never where
 /// neither way is better (a date, a wage, a trait).
 fn worse(field: &Field, old: i64, new: i64) -> bool {
-    const RATED: [&str; 6] =
-        ["attribute.", "personality.", "position.", "reputation.", "facilities.", "international."];
-    const RATED_ALONE: [&str; 9] = [
-        "current_ability",
-        "potential_ability",
+    const RATED: [&str; 7] =
+        ["attribute.", "personality.", "position.", "reputation.", "facilities.", "international.", "stadium."];
+    const RATED_ALONE: [&str; 16] = [
+        ABILITY,
+        POTENTIAL,
+        "reputation",
         "condition",
         "match_sharpness",
         "morale",
+        "contract.happiness",
+        "contract.playing_time_happiness",
         "youth_rating",
         "finance.balance",
         "finance.transfer_budget",
+        "finance.wage_budget",
         "finance.total_wage_budget",
+        "attendance",
+        "min_attendance",
+        "max_attendance",
     ];
     let key = field.key.as_str();
     if lower_is_better(key) || matches!(key, "personality.controversy" | "jadedness") {
@@ -555,6 +629,9 @@ pub struct MassPlan {
     pub heals: Vec<(u32, String, usize)>,
     /// Whom it keeps from retiring, and the day the game planned, where it had planned one.
     pub keeps_playing: Vec<(u32, String, Option<FmDate>)>,
+    /// The steps on the game's lists that it could not even look at for some of them, each reason once: a check of the
+    /// game did not pass. One with nothing to do for someone is not among them.
+    pub left: Vec<LeftOut>,
 }
 
 #[derive(Debug)]
@@ -572,6 +649,10 @@ pub enum TemplateError {
     Edit(EditError),
     /// What was given is no template.
     NotOne,
+    /// It has a part this version does not know, or says it is of a later version of the format.
+    Unknown {
+        part: String,
+    },
     /// Its step with this number, from 1, does not read, or does something its field does not take.
     Step {
         number: usize,
@@ -594,6 +675,9 @@ impl fmt::Display for TemplateError {
             TemplateError::Locked(lock) => write!(f, "{lock}"),
             TemplateError::Edit(err) => write!(f, "{err}"),
             TemplateError::NotOne => f.write_str("this is not a template of FMLibreEditor"),
+            TemplateError::Unknown { part } => {
+                write!(f, "this version does not know {part} in the template, which may come from a later one")
+            }
             TemplateError::Step { number } => write!(f, "change {number} of the template cannot be read"),
             TemplateError::Condition { field } => {
                 write!(f, "the condition on {field} needs a least or a most value, the least first")
@@ -616,6 +700,7 @@ impl Coded for TemplateError {
             TemplateError::Locked(lock) => lock.code(),
             TemplateError::Edit(err) => err.code(),
             TemplateError::NotOne => "template.notOne",
+            TemplateError::Unknown { .. } => "template.unknownPart",
             TemplateError::Step { .. } => "template.step",
             TemplateError::Condition { .. } => "template.condition",
             TemplateError::NoSteps => "mass.noOperations",
@@ -629,6 +714,7 @@ impl Coded for TemplateError {
             TemplateError::WrongEntity { entity } => vec![("entity", entity.to_string())],
             TemplateError::Locked(lock) => lock.params(),
             TemplateError::Edit(err) => err.params(),
+            TemplateError::Unknown { part } => vec![("part", part.clone())],
             TemplateError::Step { number } => vec![("number", number.to_string())],
             TemplateError::Condition { field } => vec![("field", field.clone())],
             TemplateError::TooLong => {
@@ -697,7 +783,7 @@ impl Template {
                         return Err(wrong());
                     }
                     for field in fields {
-                        change.operation(field, &facts)?.fits(field)?;
+                        change.operation(field, &facts)?.fits(field).map_err(|err| change.as_shown(field, err))?;
                     }
                 }
             }
@@ -718,8 +804,16 @@ impl Template {
     pub fn from_text(text: &str) -> Result<Self, TemplateError> {
         let value: serde_json::Value =
             serde_json::from_str(text.trim_start_matches('\u{feff}').trim()).map_err(|_| TemplateError::NotOne)?;
-        if value.get(MARK).is_none() {
+        let (Some(whole), Some(version)) = (value.as_object(), value.get(MARK)) else {
             return Err(TemplateError::NotOne);
+        };
+        // Reading it would pass over what it does not know without a word: a template meant for a few would be for all.
+        const PARTS: [&str; 6] = [MARK, "name", "entity", "only", "keepBetter", "steps"];
+        if version.as_u64() != Some(u64::from(FORMAT)) {
+            return Err(TemplateError::Unknown { part: format!("{MARK}: {version}") });
+        }
+        if let Some(part) = whole.keys().find(|key| !PARTS.contains(&key.as_str())) {
+            return Err(TemplateError::Unknown { part: part.clone() });
         }
         let steps = value.get("steps").and_then(|steps| steps.as_array()).ok_or(TemplateError::NoSteps)?;
         if steps.len() > MOST_STEPS {
@@ -756,13 +850,13 @@ enum Settled {
 }
 
 /// What `operation` makes of `value`, read from `field`, for a template: as a mass edit judges it, but a value the game
-/// already shows as the template would have it stays, and with `keep_better` one it would make worse. An attribute is
-/// stored on a finer scale than the 1 to 20 the game shows, so one stored as 98 is a 20 already, and is not written to
-/// 100.
+/// already shows at a limit stays, and with `keep_better` one it would make worse. An attribute is stored on a finer
+/// scale than the 1 to 20 the game shows, so one stored as 98 is 20 at least already, and is not written to 100.
 fn settle(field: &Field, operation: Operation, value: Option<i64>, keep_better: bool) -> Settled {
+    let limit = matches!(operation, Operation::AtLeast { .. } | Operation::AtMost { .. });
     match operation.judge(field, value) {
         Verdict::Change { old, new }
-            if (field.scale != Scale::Plain && field.scale.shown(old) == field.scale.shown(new))
+            if (limit && field.scale != Scale::Plain && field.scale.shown(old) == field.scale.shown(new))
                 || (keep_better && worse(field, old, new)) =>
         {
             Settled::Kept(old)
@@ -770,6 +864,36 @@ fn settle(field: &Field, operation: Operation, value: Option<i64>, keep_better: 
         Verdict::Change { old, new } => Settled::Change { old, new },
         Verdict::Same { value } => Settled::Kept(value),
         Verdict::Skip(err) => Settled::Skip(err),
+    }
+}
+
+/// What `operations` make of `value` one after another (see [`settle`]).
+fn settle_all(field: &Field, operations: &[Operation], value: Option<i64>, keep_better: bool) -> Settled {
+    let Some(old) = value else {
+        return Settled::Skip(EditError::NoRecord { field: field.key.clone() });
+    };
+    let mut now = old;
+    for &operation in operations {
+        match settle(field, operation, Some(now), keep_better) {
+            Settled::Change { new, .. } => now = new,
+            Settled::Kept(_) => {}
+            Settled::Skip(err) => return Settled::Skip(err),
+        }
+    }
+    if now == old { Settled::Kept(old) } else { Settled::Change { old, new: now } }
+}
+
+/// The current and the potential ability `planned` would leave someone with, whose values are `ability` and
+/// `potential` now: the first never above the second (see the module's notes). As they are planned where they are in
+/// order, and where they were not before.
+fn abilities_in_order(now: (i64, i64), planned: (Option<i64>, Option<i64>)) -> (i64, i64) {
+    let (ability, potential) = (planned.0.unwrap_or(now.0), planned.1.unwrap_or(now.1));
+    if ability <= potential || now.0 > now.1 {
+        return (ability, potential);
+    }
+    match planned {
+        (Some(_), None) => (potential.max(now.0), potential),
+        _ => (ability, ability),
     }
 }
 
@@ -829,10 +953,10 @@ impl Session {
             params: err.params().into_iter().collect(),
         };
         plan.skipped = ready.closed.iter().map(|(field, err)| skip(field, err)).collect();
-        for (place, operation) in ready.placed_operations(&facts) {
+        for (place, operations) in ready.placed_operations(&facts) {
             let field = &ready.fields[place];
-            let settled = match operation {
-                Ok(operation) => settle(field, operation, values[place], ready.template.keep_better),
+            let settled = match operations {
+                Ok(operations) => settle_all(field, &operations, values[place], ready.template.keep_better),
                 Err(err) => Settled::Skip(err),
             };
             // A goalkeeper's squad status is not for an outfield player, nor the other way round.
@@ -856,6 +980,7 @@ impl Session {
                 Settled::Skip(err) => plan.skipped.push(skip(&field.key, &err)),
             }
         }
+        ready.order_abilities(&mut plan, &values);
 
         if let Subject::Player(player) = subject {
             let mut leave = |step: ListStep, err: &MoveError| {
@@ -936,6 +1061,13 @@ impl Session {
             if let Some(retirement) = &plan.retirement {
                 mass.keeps_playing.push((plan.uid, plan.name.clone(), retirement.date));
             }
+            for left in plan.left {
+                let nothing_to_do = matches!(left.code, "heal.notInjured" | "retirement.none");
+                let known = mass.left.iter().any(|other| (other.step, other.code) == (left.step, left.code));
+                if !nothing_to_do && !known {
+                    mass.left.push(left);
+                }
+            }
             mass.planned.extend(plan.planned);
             mass.skipped.extend(plan.skipped);
         }
@@ -1007,6 +1139,13 @@ mod tests {
         let code = |text: &str| Template::from_text(text).expect_err("no template").code();
         assert_eq!(code("hello"), "template.notOne");
         assert_eq!(code("{}"), "template.notOne");
+        // A part or a version it does not know is not passed over.
+        assert_eq!(code(&EXAMPLE.replace(r#""only""#, r#""conditions""#)), "template.unknownPart");
+        assert_eq!(code(&EXAMPLE.replace(r#""keepBetter""#, r#""keep_better""#)), "template.unknownPart");
+        assert_eq!(
+            code(&EXAMPLE.replace(r#""fmlibreTemplate": 1"#, r#""fmlibreTemplate": 2"#)),
+            "template.unknownPart"
+        );
         assert_eq!(code(r#"{ "name": "x", "entity": "player", "steps": [] }"#), "template.notOne");
         assert_eq!(code(r#"{ "fmlibreTemplate": 1, "name": "x", "entity": "player" }"#), "mass.noOperations");
         let odd = r#"{ "fmlibreTemplate": 1, "name": "x", "entity": "player",
@@ -1032,6 +1171,11 @@ mod tests {
         assert_eq!(refused(Vec::new()), "mass.noOperations");
         assert_eq!(refused(vec![Step::field("attribute.telepathy", Change::Set(20))]), "edit.unknownField");
         assert_eq!(refused(vec![Step::field("attribute.pace", Change::Set(21))]), "edit.outOfRange");
+        let above = template(vec![Step::field("attribute.pace", Change::AtLeast(25))]).check(&table);
+        let above = above.expect_err("above the range").params();
+        assert_eq!(above[1..], [("value", "25".to_owned()), ("min", "1".to_owned()), ("max", "20".to_owned())]);
+        // The 31st of February is no day.
+        assert_eq!(refused(vec![Step::field("contract.expires", Change::Set(20270231))]), "edit.notADate");
         assert_eq!(refused(vec![Step::group("magic", Who::Anyone, Change::Set(20))]), "template.step");
         assert_eq!(refused(vec![Step::field("contract.expires", Change::Add(1))]), "edit.unsupported");
         assert_eq!(refused(vec![Step::field("attribute.pace", Change::Set(20)); MOST_STEPS + 1]), "template.tooLong");
@@ -1071,23 +1215,43 @@ mod tests {
     }
 
     #[test]
-    fn a_later_step_for_a_field_takes_the_place_of_an_earlier_one() {
+    fn the_steps_for_a_field_work_one_after_another() {
         let table = all(Entity::Player);
         let mental = template(vec![
             Step::group("mental", Who::Anyone, Change::AtLeast(12)),
             Step::field("attribute.determination", Change::Set(16)),
             Step::group("goalkeeping", Who::Goalkeepers, Change::AtLeast(14)),
+            Step::field(POTENTIAL, Change::Add(15)),
+            Step::field(POTENTIAL, Change::AtMost(190)),
         ]);
         let ready = Ready::new(&mental, &table, None, |_| None).expect("ready");
         let of = |facts: &Facts, key: &str| {
             let found = ready.operations(facts).into_iter().find(|(field, _)| field.key == key);
-            found.map(|(_, operation)| operation.expect("an operation"))
+            found.map(|(_, operations)| operations.expect("operations"))
         };
         let outfield = facts(20, false);
-        assert_eq!(of(&outfield, "attribute.vision"), Some(Operation::AtLeast { value: 60 }));
-        assert_eq!(of(&outfield, "attribute.determination"), Some(Operation::Set { value: 80 }));
+        assert_eq!(of(&outfield, "attribute.vision"), Some(vec![Operation::AtLeast { value: 60 }]));
+        let both = vec![Operation::AtLeast { value: 60 }, Operation::Set { value: 80 }];
+        assert_eq!(of(&outfield, "attribute.determination"), Some(both.clone()));
         assert_eq!(of(&outfield, "attribute.handling"), None);
-        assert_eq!(of(&facts(20, true), "attribute.handling"), Some(Operation::AtLeast { value: 70 }));
+        assert_eq!(of(&facts(20, true), "attribute.handling"), Some(vec![Operation::AtLeast { value: 70 }]));
+        // Each on what the one before it made: a finishing set to 18 is 12 at least, and 15 more is not above 190.
+        let settled = |key: &str, operations: &[Operation], value: i64| match settle_all(
+            &named(key),
+            operations,
+            Some(value),
+            false,
+        ) {
+            Settled::Change { new, .. } => new,
+            Settled::Kept(value) => value,
+            Settled::Skip(err) => panic!("{key}: {err}"),
+        };
+        assert_eq!(settled("attribute.determination", &both, 30), 80);
+        let after = [Operation::Set { value: 90 }, Operation::AtLeast { value: 60 }];
+        assert_eq!(settled("attribute.finishing", &after, 45), 90);
+        let potential = of(&outfield, POTENTIAL).expect("both steps");
+        assert_eq!(settled(POTENTIAL, &potential, 180), 190);
+        assert_eq!(settled(POTENTIAL, &potential, 120), 135);
         let named: Vec<&str> = ready.operations(&outfield).iter().map(|(field, _)| field.key.as_str()).collect();
         assert_eq!(named.len(), named.iter().collect::<std::collections::BTreeSet<_>>().len());
     }
@@ -1116,6 +1280,19 @@ mod tests {
         // Nobody meets a condition on what he does not have, or what is not known.
         assert_eq!(ready.unmet(&facts(19, false), Some(&values(None)))[0].value, None);
         assert_eq!(ready.unmet(&Facts::default(), None).len(), 1);
+        // Nor on what nobody has set: an asking price of -1 is none, and a contract's end of 0 is no day.
+        let cheap = Template {
+            only: vec![
+                Condition { field: "asking_price".into(), at_least: None, at_most: Some(1_000_000) },
+                Condition { field: "contract.expires".into(), at_least: None, at_most: Some(20270630) },
+            ],
+            ..template(vec![Step::field("contract.wage", Change::Percent(110))])
+        };
+        let ready = Ready::new(&cheap, &table, None, |_| None).expect("ready");
+        let values = |price: i64, end: i64| [Some(5_000), Some(price), Some(end)];
+        assert!(ready.unmet(&facts(19, false), Some(&values(900_000, 20270630))).is_empty());
+        assert_eq!(ready.unmet(&facts(19, false), Some(&values(-1, 20270630)))[0].value, None);
+        assert_eq!(ready.unmet(&facts(19, false), Some(&values(0, 0)))[0].condition.field, "contract.expires");
     }
 
     #[test]
@@ -1137,9 +1314,26 @@ mod tests {
         // Lower is better there.
         assert_eq!(settled("attribute.injury_proneness", Operation::Set { value: 30 }, 10, true), None);
         assert_eq!(settled("attribute.injury_proneness", Operation::Set { value: 30 }, 70, true), Some(30));
+        // A club's reputation and a player's happiness, whose keys stand alone.
+        let clubs = all(Entity::Club);
+        let reputation = clubs.iter().find(|field| field.key == "reputation").expect("reputation");
+        assert!(matches!(settle(reputation, Operation::Set { value: 6_000 }, Some(9_000), true), Settled::Kept(9_000)));
+        assert_eq!(settled("contract.happiness", Operation::Set { value: 50 }, 90, true), None);
         // Neither way is better: a wage, and a trait taken away.
         assert_eq!(settled("contract.wage", Operation::Set { value: 1_000 }, 5_000, true), Some(1_000));
         assert_eq!(settled("trait.3", Operation::Set { value: 0 }, 1, true), Some(0));
+    }
+
+    #[test]
+    fn a_current_ability_never_passes_the_potential() {
+        // Raised alone, it stops at the potential; the potential lowered alone stops at it.
+        assert_eq!(abilities_in_order((130, 135), (Some(150), None)), (135, 135));
+        assert_eq!(abilities_in_order((140, 160), (None, Some(120))), (140, 140));
+        // Both given out of order: the potential goes up to the ability.
+        assert_eq!(abilities_in_order((100, 120), (Some(150), Some(140))), (150, 150));
+        // In order, they stay as planned; what was out of order before is left to the user.
+        assert_eq!(abilities_in_order((100, 120), (Some(110), Some(140))), (110, 140));
+        assert_eq!(abilities_in_order((150, 140), (Some(155), None)), (155, 140));
     }
 
     #[test]
@@ -1160,7 +1354,11 @@ mod tests {
     fn a_value_the_game_shows_as_asked_already_stays() {
         let (fitness, proneness) = (named("attribute.natural_fitness"), named("attribute.injury_proneness"));
         let best = Operation::AtLeast { value: fitness.scale.stored(20) };
-        // 98 shows as 20 already; 97 shows as 19.
+        // 98 shows as 20 already; 97 shows as 19. Set to 20, or raised by a few percent, it is written all the same.
+        let set = Operation::Set { value: 100 };
+        assert!(matches!(settle(&fitness, set, Some(98), false), Settled::Change { old: 98, new: 100 }));
+        let more = Operation::Scale { percent: 105 };
+        assert!(matches!(settle(&fitness, more, Some(40), false), Settled::Change { old: 40, new: 42 }));
         assert!(matches!(settle(&fitness, best, Some(98), false), Settled::Kept(98)));
         assert!(matches!(settle(&fitness, best, Some(97), false), Settled::Change { old: 97, new: 100 }));
         assert!(matches!(settle(&fitness, best, Some(100), false), Settled::Kept(100)));

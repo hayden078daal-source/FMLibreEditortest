@@ -229,8 +229,16 @@ struct Frozen {
     /// `freezer.rs`): a rule decides for its value where he is frozen as a whole too.
     player_rules: BTreeMap<u32, Rules>,
     staff_rules: BTreeMap<u32, Rules>,
-    /// Since when the file does not remember what those rules hold, where it changed (see `Connection::hold_rules`).
+    /// Since when the file does not remember what those rules hold, where it rose (see `Connection::hold_rules`), and
+    /// whether the user wrote a value they hold, which it remembers at once.
     rules_moved: Option<Instant>,
+    rules_written: bool,
+    /// Whether the file remembers rules, boosts and squad rules of this career that are not in force: they wait for the
+    /// user's word (see `Connection::open_career`), or for a game the editor may write to (see `restore_frozen`). What
+    /// is remembered meanwhile is added to them.
+    waiting: bool,
+    /// The game's day, as a number like 20340630, the hold last looked at what is frozen on.
+    day: Option<i64>,
     /// The stadiums renamed in the editor, by the UID of a club that plays there: the game gives a stadium its own
     /// name back whenever it loads the save, as it keeps no stadium names in it, and the app gives it the new one again.
     stadiums: BTreeMap<u32, HeldName>,
@@ -371,16 +379,19 @@ impl Frozen {
         }
     }
 
-    /// A value the editor just wrote to a frozen field becomes what it is held at, so it is not taken back as if the
-    /// game had changed it.
-    fn note(&mut self, change: &Change, value: i64) {
-        // An ability the user wrote starts the player's line again from it.
+    /// An ability the user wrote, `value`, starts the line of a player whose development is paced again from it.
+    fn pace_from(&mut self, change: &Change, value: i64) {
         if change.entity == Entity::Player
             && change.field == ABILITY
             && let Some(pace) = self.development.get_mut(&change.uid)
         {
             pace.written(value);
         }
+    }
+
+    /// A value the editor just wrote to a frozen field becomes what it is held at, so it is not taken back as if the
+    /// game had changed it.
+    fn note(&mut self, change: &Change, value: i64) {
         let held = match change.entity {
             Entity::Club if change.field == "finance.balance" => self.money.get_mut(&change.uid),
             Entity::Player if change.field.starts_with("position.") => {
@@ -1346,6 +1357,7 @@ impl Connection {
             let _ = known.write(careers);
         }
         self.held_back = self.file.is_none() && self.remembered(path).is_some_and(|entry| !entry.is_empty());
+        self.frozen.waiting = self.held_back;
         if self.held_back { Refrozen::default() } else { self.restore_frozen(path) }
     }
 
@@ -1543,6 +1555,11 @@ impl Connection {
         let (Some(path), Some(save)) = (path, self.save.clone()) else {
             return refrozen;
         };
+        // What was held while the rest waited is remembered with it, down to the last of it.
+        if self.frozen.rules_moved.is_some() || self.frozen.rules_written {
+            self.remember_rules(Some(path));
+        }
+        self.frozen.waiting = false;
         let mut remembered = Remembered::read(path);
         let Some(entry) = remembered.saves.get_mut(&save) else {
             return refrozen;
@@ -1585,6 +1602,7 @@ impl Connection {
             let _ = remembered.write(path);
         }
         let safe = self.session.known_build() && self.session.process.can_write();
+        self.frozen.waiting = !safe;
         for uid in players {
             match safe.then(|| self.freeze_player(uid)) {
                 Some(Ok(())) => refrozen.players.push(self.player_name(uid)),
@@ -1812,12 +1830,14 @@ impl Connection {
         if self.frozen.development.is_empty() || self.session.save_changed() {
             return;
         }
-        let Some(today) = self.session.game_date().map(day_number) else {
+        let date = self.session.game_date();
+        let Some(today) = date.map(day_number) else {
             return;
         };
         if self.frozen.development_read == Some(today) {
             return;
         }
+        let day = date.map(FmDate::to_number);
         let (Ok(ability), Ok(potential)) =
             (self.session.field(Entity::Player, ABILITY), self.session.field(Entity::Player, POTENTIAL))
         else {
@@ -1833,9 +1853,16 @@ impl Connection {
             let Ok(values) = self.session.read_fields(&target, &fields) else {
                 continue;
             };
-            let (Some(now), Some(most)) = (values[0], values[1]) else {
+            let (Some(now), Some(mut most)) = (values[0], values[1]) else {
                 continue;
             };
+            // Where a rule holds his ability no higher than this, his line waits, and starts again from there after it.
+            if let Some(held) = freezer::most_ability(&self.frozen.player_rules, uid, day) {
+                most = most.min(held);
+                if now >= held {
+                    pace.restart();
+                }
+            }
             if let Some(to) = pace.look(today, now, most)
                 && self.session.write_field_if(&target, &ability, now, to).is_ok()
             {
@@ -2007,10 +2034,16 @@ impl Connection {
         }
     }
 
-    /// Has the file at `path` remember the boosts of this save as they are.
+    /// Has the file at `path` remember the boosts of this save as they are, beside those that wait (see
+    /// `Frozen::waiting`).
     fn remember_boosts(&self, path: Option<&Path>) {
-        let boosts = self.frozen.boosts.clone();
-        self.remember(path, |save| save.boosts = boosts);
+        let (waiting, boosts) = (self.frozen.waiting, self.frozen.boosts.clone());
+        self.remember(path, |save| {
+            if !waiting {
+                save.boosts.clear();
+            }
+            save.boosts.extend(boosts);
+        });
     }
 
     /// Boosts the players `uids` for the game's day, or with `on` false puts back those whose boost holds now, and has
@@ -2161,11 +2194,13 @@ impl Connection {
             return;
         }
         let original = at.map_or(before, |at| self.frozen.rules.remove(at).original);
-        if value != original {
-            self.frozen.rules.push(HeldRule { rule, value, original });
-        }
-        let rules = self.frozen.rules.clone();
-        self.remember(path, |save| save.rules = rules);
+        let held = (value != original).then(|| HeldRule { rule: rule.clone(), value, original });
+        self.frozen.rules.extend(held.clone());
+        // Beside the others the file remembers, which may wait (see `Frozen::waiting`).
+        self.remember(path, |save| {
+            save.rules.retain(|other| other.rule != rule);
+            save.rules.extend(held);
+        });
     }
 
     /// Gives the stadium of the club `uid` the name `name`, unless it has it already: whether it has it now. Not
@@ -3563,9 +3598,10 @@ impl Connection {
             },
             None => {
                 let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
+                let change = self.under_limits(&target, &entry.change)?;
                 // A squad number a team-mate has been given since is refused, naming him.
-                self.session.revert(&target, &entry.change).map_err(|err| self.with_names(err.into()))?;
-                self.note_change(&entry.change, entry.change.old);
+                self.session.revert(&target, &change).map_err(|err| self.with_names(err.into()))?;
+                self.note_change(&change, change.old);
             }
         }
         Ok(self.mark_undone(id))
@@ -3582,8 +3618,8 @@ impl Connection {
                  then: change it back by hand.",
             ));
         }
-        let change = &entry.change;
-        let (target, _) = self.target(change.entity, change.uid)?;
+        let (target, _) = self.target(entry.change.entity, entry.change.uid)?;
+        let change = &self.under_limits(&target, &entry.change)?;
         let field = self.session.field(change.entity, &change.field)?;
         let written = self.session.write_field_if(&target, &field, change.new, change.old);
         written.map_err(|err| self.with_names(err.into()))?;
@@ -3815,6 +3851,7 @@ impl Connection {
         }
         self.hold_money();
         let today = self.session.game_date().map(FmDate::to_number);
+        self.frozen.day = today.or(self.frozen.day);
         if !self.frozen.attributes.is_empty() {
             let fields = self.attribute_fields(Entity::Player);
             let target_of = |uid| self.players.get(uid).map(|player| player.target());
@@ -3838,6 +3875,32 @@ impl Connection {
             let target_of = |uid| self.players.get(uid).map(|player| player.target());
             let ruled = |uid, key: &str| freezer::holds(&self.frozen.player_rules, uid, key, today);
             hold_positions(&self.session, target_of, &mut self.frozen.positions, ruled, &fields);
+        }
+    }
+
+    /// Freezes what is frozen as a whole again at what the save just loaded has, where it is of an earlier day than the
+    /// hold last looked at it on: that save has none of what was gained since, as when the app connects to it. Position
+    /// ratings stay as they were frozen, and single values as their rules say (see `Rule`).
+    fn refreeze_earlier(&mut self) {
+        let today = self.session.game_date().map(FmDate::to_number);
+        if today.zip(self.frozen.day).is_none_or(|(today, last)| today >= last) {
+            return;
+        }
+        let uids = |held: &BTreeMap<u32, BTreeMap<String, i64>>| held.keys().copied().collect::<Vec<u32>>();
+        let (players, fitness) = (uids(&self.frozen.attributes), uids(&self.frozen.fitness));
+        let (staff, clubs) = (uids(&self.frozen.staff), self.frozen.money.keys().copied().collect::<Vec<u32>>());
+        // One who cannot be read stays held at what he was.
+        for uid in players {
+            let _ = self.freeze_player(uid);
+        }
+        for uid in fitness {
+            let _ = self.freeze_fitness(uid);
+        }
+        for uid in staff {
+            let _ = self.freeze_member(uid);
+        }
+        for uid in clubs {
+            let _ = self.freeze_club(uid);
         }
     }
 
@@ -3906,6 +3969,7 @@ impl Connection {
             self.frozen.let_go(change, value, best_value(&field));
         }
         self.written_by_user(change, value);
+        self.frozen.pace_from(change, value);
         self.note_value(change, value);
     }
 
@@ -5340,6 +5404,9 @@ async fn reload(
             connection.give_held_rules();
             let mut settled = Refrozen::default();
             connection.settle_boosts(path.as_deref(), &mut settled, false);
+            if loaded {
+                connection.refreeze_earlier();
+            }
             connection.take_record();
             connection.check_watch(None);
             return Ok((connection, (!settled.is_empty()).then_some(settled)));
@@ -9084,7 +9151,13 @@ mod tests {
         let file = r#"{ "saves": { "Steam:1000": { "players": [1], "clubs": [], "fitness": [], "staff": [] } } }"#;
         let remembered: Remembered = serde_json::from_str(file).expect("an earlier file");
         assert!(remembered.saves["Steam:1000"].player_rules.is_empty());
-        let rule = freezer::Rule { hold: freezer::Hold::Keep, at: Some(75), until: Some(20_340_630) };
+        let rule = freezer::Rule {
+            hold: freezer::Hold::Keep,
+            at: Some(75),
+            until: Some(20_340_630),
+            day: Some(20_340_101),
+            fresh: false,
+        };
         let mut save = RememberedSave::default();
         save.player_rules.insert(7, Rules::from([("attribute.pace".to_owned(), rule)]));
         assert!(!save.is_empty());

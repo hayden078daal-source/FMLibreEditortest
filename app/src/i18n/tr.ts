@@ -151,6 +151,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Yeni bir şablona yer yok. Önce birini sil.",
   "template.taken": (p) => `${p.name} adlı bir şablon zaten var.`,
   "template.notOne": () => "Bu bir FMLibreEditor şablonu değil.",
+  "template.unknownPart": (p) => `Bu sürüm şablondaki “${p.part}” bölümünü tanımıyor. Daha yeni bir sürümden olabilir.`,
   "template.step": (p) => `Şablonun ${p.number}. değişikliği okunamıyor.`,
   "template.condition": (p) =>
     `${p.field === "age" ? "Yaş" : field(p.field)} koşulu için en az ya da en çok değeri gerekir; küçük olan önce.`,
@@ -160,6 +161,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Sınırlar sıralı ve ${p.min} ile ${p.max} arasında olmalı.`,
   "freezer.until": () => `O gün çoktan geçti.`,
+  "freezer.held": (p) => `${field(p.field)} dondurma sınırlarıyla tutuluyor. Bunu geri almadan önce sınırı kaldır.`,
   "team.noTactics": () =>
     "Editör bu takımın taktiğini ne kadar bildiğini okuyamıyor: oyunun bu sürümü bunun için kontrol edilmedi ya da " +
     "takım senin seçtiğin bir taktiği oynamıyor.",
@@ -4143,6 +4145,7 @@ export const tr: Strings = {
     buildMenu: "Oyuncu tasarla…",
     buildTitle: "Oyuncu tasarla",
     buildNote: "Mevki, rol, yetenek ve oyuncu türüne göre yeni özellikler",
+    others: (count) => `Değişecek diğer değerler (${format(count)})`,
     buildIntro: "Yeni özellikleri oyunun o mevkideki kendi oyuncularındaki gibi dağıtır.",
     written: (count: number) => `${format(count)} değer yazıldı`,
     search: "Kopyalanacak oyuncu",

@@ -33,10 +33,10 @@ import {
   type PersonalityType,
   type PersonalityValues,
 } from "./personality";
-import { GOALKEEPING, MENTAL, PHYSICAL, TECHNICAL } from "./playerAttributes";
+import { GOALKEEPING, isGoalkeeper, MENTAL, PHYSICAL, TECHNICAL } from "./playerAttributes";
 import { LOWER_IS_BETTER, RatingGroup, type RatingRow } from "./ProfileParts";
 import { roleName } from "./ScoutParts";
-import { ShapeDialog, useShapeWrite } from "./ShapeParts";
+import { ShapeDialog, useShapeWrite, ValueTable, type ValueRow } from "./ShapeParts";
 import type { EditField, FieldEdit, FieldValues, Phase, PlayerDetails, TypicalShape } from "./types";
 import { EditorContext } from "./useProfileEditing";
 
@@ -65,6 +65,16 @@ function typed(value: string, min: number, max: number): number | null {
   const number = Number(value);
   return value.trim() !== "" && Number.isInteger(number) && number >= min && number <= max ? number : null;
 }
+
+/** The attributes the groups do not show for someone built for `position`: those only the other kind of player needs. */
+const unseen = (position: string): string[] => {
+  const [seen, other] = position === "gk" ? [GOALKEEPING, TECHNICAL] : [TECHNICAL, GOALKEEPING];
+  return other.filter((key) => !seen.includes(key));
+};
+
+/** How far `row` moves the value the game shows. */
+const step = (field: EditField | undefined, row: ValueRow) =>
+  field ? Math.abs(shownValue(field, row.new) - shownValue(field, row.old)) : 0;
 
 /** The game's answer, with what it was asked. */
 interface Answer {
@@ -182,6 +192,16 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
   let built = null;
   let wanted: PersonalityValues | null = null;
   if (shape && answer && own && fields.length > 0) {
+    // Someone who stays a goalkeeper, or an outfield player, keeps what only the other needs as it is.
+    const kept: Record<string, number> = {};
+    if ((answer.position === "gk") === isGoalkeeper(player)) {
+      for (const key of unseen(answer.position)) {
+        const now = own[`attribute.${key}`];
+        if (now !== undefined && !stands.includes(key) && !lacks.includes(key)) {
+          kept[key] = now;
+        }
+      }
+    }
     const request: BuildRequest = {
       position: answer.position,
       ability: answer.ability,
@@ -193,6 +213,7 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
       strongFoot: foot,
       weakFoot: weak ?? start.weak,
       seed,
+      fixed: kept,
     };
     built = buildPlayer(shape, request);
     if (chosenType !== "") {
@@ -209,13 +230,14 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
       );
       if (wanted) {
         // Built again around the two that the type decides, so that all of it still fits the ability.
-        const kept = (key: "determination" | "leadership", stored: number) =>
+        const decided = (key: "determination" | "leadership", stored: number) =>
           shown(key, stored) === wanted![key] ? stored : wanted![key] * 5;
         built = buildPlayer(shape, {
           ...request,
           fixed: {
-            determination: kept("determination", determination),
-            leadership: kept("leadership", leadership),
+            ...kept,
+            determination: decided("determination", determination),
+            leadership: decided("leadership", leadership),
           },
         });
       }
@@ -250,6 +272,15 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
     }
   }
 
+  // What changes beside what the form says and the groups show: the ratings of positions, and what only the other of the
+  // two, a goalkeeper or an outfield player, needs. The biggest changes first.
+  const beside = answer ? new Set<string>(unseen(answer.position).map((key) => `attribute.${key}`)) : new Set<string>();
+  const others = edits
+    .filter(({ field }) => field.startsWith("position.") || beside.has(field))
+    .map(({ field, value }): ValueRow => ({ field, old: own?.[field] ?? value, new: value }))
+    .filter((row) => step(byKey.get(row.field), row) > 0)
+    .sort((a, b) => step(byKey.get(b.field), b) - step(byKey.get(a.field), a));
+
   const rows = (keys: readonly (typeof MENTAL)[number][]): RatingRow[] =>
     keys.flatMap((key) => {
       const stored = built?.attributes[key];
@@ -271,6 +302,13 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
         },
       ];
     });
+
+  /** The potential is never below the current ability, once either is typed. */
+  const raisePotential = () => {
+    if (potential !== null && ability !== null && potential < ability) {
+      setPotential(String(ability));
+    }
+  };
 
   const locked = write.report !== null || write.busy !== null;
   const goalkeeper = answer?.position === "gk";
@@ -295,6 +333,8 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
               min={14}
               max={50}
               value={ageText}
+              // An age is written as a day of birth, from the game's date.
+              disabled={gameDate === null || start.age === null}
               aria-invalid={!ageFits || undefined}
               onChange={(e) => setAge(e.currentTarget.value)}
             />
@@ -349,6 +389,7 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
               value={abilityText}
               aria-invalid={ability === null || undefined}
               onChange={(e) => setAbility(e.currentTarget.value)}
+              onBlur={raisePotential}
             />
           </label>
           <label>
@@ -361,12 +402,7 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
               value={potentialText}
               aria-invalid={potential === null || undefined}
               onChange={(e) => setPotential(e.currentTarget.value)}
-              // Never below the current ability, once it is typed.
-              onBlur={() => {
-                if (potential !== null && ability !== null && potential < ability) {
-                  setPotential(String(ability));
-                }
-              }}
+              onBlur={raisePotential}
             />
           </label>
           <label>
@@ -458,6 +494,12 @@ export function BuildDialog({ player, onClose }: BuildDialogProps) {
             <RatingGroup title={profileText.mental} rows={rows(MENTAL)} />
             <RatingGroup title={profileText.physical} rows={rows(PHYSICAL)} />
           </div>
+          {others.length > 0 && (
+            <details className="mass-skipped build-others">
+              <summary>{text.others(others.length)}</summary>
+              <ValueTable rows={others} fields={byKey} label={text.others(others.length)} />
+            </details>
+          )}
         </>
       )}
     </ShapeDialog>

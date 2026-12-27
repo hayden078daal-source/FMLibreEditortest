@@ -164,6 +164,7 @@ const errors: ErrorTexts = {
   "template.full": () => "没有空间存放更多模板。请先删除一个。",
   "template.taken": (p) => `已有名为“${p.name}”的模板。`,
   "template.notOne": () => "这不是 FMLibreEditor 的模板。",
+  "template.unknownPart": (p) => `此版本不认识模板中的“${p.part}”。它可能来自更新的版本。`,
   "template.step": (p) => `无法读取模板的第 ${p.number} 项改动。`,
   "template.condition": (p) =>
     `${p.field === "age" ? "年龄" : field(p.field)}的条件需要最小值或最大值，且最小值在前。`,
@@ -173,6 +174,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `界限须按顺序排列，且在 ${p.min} 到 ${p.max} 之间。`,
   "freezer.until": () => `那一天已经过去了。`,
+  "freezer.held": (p) => `${field(p.field)}受冻结范围限制。请先取消限制，再撤销此更改。`,
   "team.noTactics": () => "无法读取这支球队对其战术的熟悉程度：此游戏版本尚未验证该功能，或这支球队使用的不是你选择的战术。",
   "edit.unknownField": (p) => `此处没有可编辑的字段“${p.field}”。`,
   "edit.outOfRange": (p) => `${p.value} 不是有效的${field(p.field)}；取值范围为 ${p.min}–${p.max}。`,
@@ -4452,6 +4454,7 @@ export const zhCN: Strings = {
     buildMenu: "打造球员…",
     buildTitle: "打造球员",
     buildNote: "按位置、角色、能力和球员类型生成新属性",
+    others: (count: number) => `其他会改变的数值（${format(count)}）`,
     buildIntro: "按游戏中该位置球员的属性分布生成新属性。",
     written: (count: number) => `已写入 ${format(count)} 个值`,
     search: "复制来源球员",

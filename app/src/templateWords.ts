@@ -11,6 +11,9 @@ import type { EditEntity, EditField, Template, TemplateCondition, TemplateStep }
 export const recipeName = (key: string) => (recipeText.names as Partial<Record<string, string>>)[key] ?? key;
 export const recipeNote = (key: string) => (recipeText.notes as Partial<Record<string, string>>)[key] ?? "";
 
+/** What the lists of changes call the steps on the game's lists. */
+export const STEP_FIELDS = { heal: "injuries", keepPlaying: "retirement" } as const;
+
 type Fields = ReadonlyMap<string, EditField>;
 
 /** A value a template writes, written out: it is as the game shows it, and money is in pounds. */

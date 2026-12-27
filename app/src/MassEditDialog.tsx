@@ -35,6 +35,7 @@ import {
   undoFailureLines,
   type TemplateDraft,
 } from "./massDraft";
+import { STEP_FIELDS } from "./templateWords";
 import type { EditField, Entity, LoggedChange, MassFilters, MassPreview, MassReport, Template } from "./types";
 import { useModal } from "./useModal";
 import { askToLeave, EditorContext } from "./useProfileEditing";
@@ -501,7 +502,9 @@ export function MassEditDialog({ entity, scope, onClose }: { entity: Entity; sco
                 {previewed ? summaryText(entity, previewed, preview?.conditional === true) : ""}
               </p>
               {current !== null && <PreviewTable entity={entity} preview={current} fields={byKey} />}
-              {current !== null && current.skippedCount > 0 && <SkippedList entity={entity} preview={current} />}
+              {current !== null && current.skippedCount + current.left.length > 0 && (
+                <SkippedList entity={entity} preview={current} />
+              )}
             </>
           )}
         </div>
@@ -755,7 +758,7 @@ function SkippedList({ entity, preview }: { entity: Entity; preview: MassPreview
   const more = preview.skippedCount - preview.skipped.length;
   return (
     <details className="mass-skipped">
-      <summary>{text.skippedHeading(preview.skippedCount)}</summary>
+      <summary>{text.skippedHeading(preview.skippedCount + preview.left.length)}</summary>
       <div className="mass-table-wrap" role="region" aria-label={text.skippedLabel} tabIndex={0}>
         <table className="grid mass-grid">
           <thead>
@@ -767,6 +770,17 @@ function SkippedList({ entity, preview }: { entity: Entity; preview: MassPreview
             </tr>
           </thead>
           <tbody>
+            {/* What the editor cannot do in this game at all, whoever it is for. */}
+            {preview.left.map((step) => (
+              <tr key={step.step}>
+                <td className="name" />
+                <td className="uid" />
+                <td>{fieldLabel(entity, STEP_FIELDS[step.step])}</td>
+                <td className="reason">
+                  {describeError({ code: step.code, params: step.params, message: step.reason })}
+                </td>
+              </tr>
+            ))}
             {preview.skipped.map((skipped) => (
               <tr key={`${skipped.uid}:${skipped.field}`}>
                 <td className="name">{skipped.name}</td>

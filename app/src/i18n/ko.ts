@@ -284,6 +284,7 @@ const errors: ErrorTexts = {
   "template.full": () => "템플릿을 더 만들 수 없습니다. 먼저 하나를 삭제하세요.",
   "template.taken": (p) => `'${p.name}' 템플릿이 이미 있습니다.`,
   "template.notOne": () => "FMLibreEditor 템플릿이 아닙니다.",
+  "template.unknownPart": (p) => `이 버전은 템플릿의 “${p.part}”을(를) 알지 못합니다. 더 새로운 버전의 템플릿일 수 있습니다.`,
   "template.step": (p) => `템플릿의 ${p.number}번 변경을 읽을 수 없습니다.`,
   "template.condition": (p) =>
     `${p.field === "age" ? "나이" : field(p.field)} 조건에는 작은 값부터 최소 또는 최대 값이 필요합니다.`,
@@ -293,6 +294,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `한계값은 순서에 맞게 ${p.min}~${p.max} 사이여야 합니다.`,
   "freezer.until": () => `이미 지난 날짜입니다.`,
+  "freezer.held": (p) => `${field(p.field)}은(는) 고정 한계로 유지되고 있습니다. 되돌리기 전에 한계를 해제하세요.`,
   "team.noTactics": () => "이 팀이 전술을 얼마나 익혔는지 읽을 수 없습니다. 이 게임 버전에서 아직 확인되지 않았거나, 팀이 직접 고른 전술을 쓰지 않습니다.",
   "guard.unknownBuild": () =>
     "FMLibreEditor는 이 게임 버전에서 아직 확인되지 않아 게임에 쓰지 않습니다. 위쪽 알림의 '그래도 편집'을 누르면 " +
@@ -4097,6 +4099,7 @@ export const ko: Strings = {
     buildMenu: "선수 설계…",
     buildTitle: "선수 설계",
     buildNote: "포지션, 역할, 능력, 선수 유형에 맞는 새 능력치",
+    others: (count) => `그 밖에 바뀌는 값 (${format(count)})`,
     buildIntro: "그 포지션의 게임 속 선수들처럼 새 능력치를 나눕니다.",
     written: (count: number) => `값 ${format(count)}개 씀`,
     search: "복사해 올 선수",

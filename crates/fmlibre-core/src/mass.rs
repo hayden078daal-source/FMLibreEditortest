@@ -66,6 +66,14 @@ impl Operation {
             | Operation::AtMost { value }
             | Operation::AtLeast { value }
             | Operation::AtLeastByYears { value }
+                if field.kind == Kind::Date && field.takes(value) && FmDate::from_number(value).is_none() =>
+            {
+                Err(EditError::NotADate { field: field.key.clone(), value })
+            }
+            Operation::Set { value }
+            | Operation::AtMost { value }
+            | Operation::AtLeast { value }
+            | Operation::AtLeastByYears { value }
                 if !field.takes(value) =>
             {
                 Err(EditError::OutOfRange { field: field.key.clone(), value, min: field.min, max: field.max })
@@ -122,7 +130,10 @@ impl Operation {
         if !field.is_plausible(old) {
             return Verdict::Skip(EditError::Implausible { field: field.key.clone(), value: old });
         }
-        if field.kind == Kind::Date && old == 0 {
+        // One that is not set can only be set: no asking price is not one of -1 to add to. A date is left as it is even
+        // then, as what has none (a contract without an end) is meant to.
+        let set = matches!(self, Operation::Set { .. });
+        if field.is_unset(old) && (field.kind == Kind::Date || !set) {
             return Verdict::Skip(EditError::Unset { field: field.key.clone() });
         }
         let new = self.apply(field, old);

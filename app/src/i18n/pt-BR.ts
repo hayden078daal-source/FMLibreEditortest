@@ -148,6 +148,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Não há espaço para outro modelo. Exclua um antes.",
   "template.taken": (p) => `Já existe um modelo chamado ${p.name}.`,
   "template.notOne": () => "Isto não é um modelo do FMLibreEditor.",
+  "template.unknownPart": (p) => `Esta versão não conhece “${p.part}” no modelo. Ele pode ser de uma versão mais nova.`,
   "template.step": (p) => `Não é possível ler a alteração ${p.number} do modelo.`,
   "template.condition": (p) =>
     `A condição de ${p.field === "age" ? "Idade" : field(p.field)} precisa de um mínimo ou um máximo, o menor primeiro.`,
@@ -157,6 +158,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Os limites precisam estar em ordem e entre ${p.min} e ${p.max}.`,
   "freezer.until": () => `Esse dia já passou.`,
+  "freezer.held": (p) => `Limites de congelamento seguram ${field(p.field)}. Retire-os antes de desfazer isto.`,
   "team.noTactics": () =>
     "O editor não consegue ler o quanto este time conhece a tática: esta versão do jogo ainda não foi verificada para isso, ou o time não joga com uma tática que você escolhe.",
   "edit.unknownField": (p) => `Não existe um campo editável “${p.field}” aqui.`,
@@ -4523,6 +4525,7 @@ export const ptBR: Strings = {
     buildMenu: "Montar um jogador…",
     buildTitle: "Montar um jogador",
     buildNote: "Novos atributos para posição, função, habilidade e tipo de jogador",
+    others: (count: number) => `Outros valores que mudam (${format(count)})`,
     buildIntro: "Distribui novos atributos como os têm os jogadores do jogo nessa posição.",
     written: (count: number) => (count === 1 ? "1 valor gravado" : `${format(count)} valores gravados`),
     search: "Jogador a copiar",

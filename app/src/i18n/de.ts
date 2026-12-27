@@ -295,6 +295,7 @@ const errors: ErrorTexts = {
   "template.full": () => "Für eine weitere Vorlage ist kein Platz. Löschen Sie zuerst eine.",
   "template.taken": (p) => `Eine Vorlage namens „${p.name}“ gibt es schon.`,
   "template.notOne": () => "Das ist keine Vorlage von FMLibreEditor.",
+  "template.unknownPart": (p) => `Diese Version kennt „${p.part}“ in der Vorlage nicht. Sie stammt vielleicht aus einer neueren Version.`,
   "template.step": (p) => `Änderung ${p.number} der Vorlage kann nicht gelesen werden.`,
   "template.condition": (p) =>
     `Die Bedingung zu „${p.field === "age" ? "Alter" : field(p.field)}“ braucht einen Mindest- oder Höchstwert, den kleineren zuerst.`,
@@ -304,6 +305,7 @@ const errors: ErrorTexts = {
   "freezer.limits": (p) =>
     `Die Grenzen müssen in der richtigen Reihenfolge und zwischen ${p.min} und ${p.max} liegen.`,
   "freezer.until": () => `Dieser Tag ist schon vorbei.`,
+  "freezer.held": (p) => `Grenzen beim Einfrieren halten ${field(p.field)}. Nimm sie weg, bevor du das rückgängig machst.`,
   "team.noTactics": () =>
     "Der Editor kann nicht lesen, wie gut diese Mannschaft ihre Taktik kennt: Diese Version des Spiels wurde dafür " +
     "nicht geprüft, oder die Mannschaft spielt keine Taktik, die Sie wählen.",
@@ -4306,6 +4308,7 @@ export const de: Strings = {
     buildMenu: "Spieler entwerfen…",
     buildTitle: "Spieler entwerfen",
     buildNote: "Neue Attribute für Position, Rolle, Fähigkeit und Spielertyp",
+    others: (count) => `Weitere Werte, die sich ändern (${format(count)})`,
     buildIntro: "Verteilt neue Attribute so, wie die Spieler des Spiels auf dieser Position sie haben.",
     written: (count: number) => (count === 1 ? "1 Wert geschrieben" : `${format(count)} Werte geschrieben`),
     search: "Spieler als Vorlage",
