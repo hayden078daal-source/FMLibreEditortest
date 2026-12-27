@@ -25,7 +25,8 @@ export const LIMITS = { search: 100, filter: 200, profile: 150, tab: 50, held: 1
  * In the page: the stopwatch. `command` times one call of the app; `until` runs an action and waits for the page to
  * show what `done` looks for, which a change of the page tells at once (a timer only looks again where nothing
  * changed); `ping` asks the window whether it has the focus, over and over: the window's own thread answers that, so
- * its slowest answer is how long that thread was held.
+ * its slowest answer is how long that thread was held. With every core busy, as while the game is read, both the window
+ * and the page wait for their turn: what the page's own timer was late by meanwhile is not the window's.
  */
 const STOPWATCH = `(() => {
   if (window.smokeTiming) return true;
@@ -73,14 +74,25 @@ const STOPWATCH = `(() => {
     async ping() {
       this.pings = [];
       this.pinging = true;
+      let [late, last] = [0, performance.now()];
+      const waited = () => {
+        const gap = performance.now() - last;
+        return gap > 20 ? gap : 0;
+      };
+      const tick = () => {
+        late += waited();
+        last = performance.now();
+        if (this.pinging) setTimeout(tick, 4);
+      };
+      tick();
       while (this.pinging) {
-        const start = performance.now();
+        const [start, before] = [performance.now(), late];
         try {
           await invoke("plugin:window|is_focused", { label: "main" });
         } catch (e) {
           this.pingError = String(e);
         }
-        this.pings.push(performance.now() - start);
+        this.pings.push(Math.max(0, performance.now() - start - (late + waited() - before)));
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
     },
