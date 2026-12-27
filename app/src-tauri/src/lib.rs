@@ -5369,9 +5369,11 @@ async fn connect(
 }
 
 /// Finds the game's transfer manager beside the connection just made: that takes a pass over the game's memory, which a
-/// player's work permit or a move he waits for would ask of the first question about either.
+/// player's work permit or a move he waits for would ask of the first question about either. One such read goes on at a
+/// time, and My club asks for its next match as soon as there is a connection: that one goes first.
 fn find_transfers(app: tauri::AppHandle) {
     std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(1));
         let find = |session: &Session, ()| {
             session.find_transfer_manager();
             None::<()>

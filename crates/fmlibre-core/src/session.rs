@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -248,6 +249,8 @@ pub struct Session {
     /// The C runtime's functions that take and give back blocks of the game's heap (see `heap.rs`), found the first
     /// time they are needed: none where the game has no such runtime loaded.
     pub(crate) runtime: OnceLock<Option<crate::heap::Runtime>>,
+    /// Where the tables of the game's database were found, by the records they hold (see `tables.rs`).
+    pub(crate) tables_found: Mutex<HashMap<&'static str, crate::tables::TablePlace>>,
     /// The game's transfer manager, once looked for (see `arranged.rs`).
     pub(crate) transfer_manager: Mutex<crate::arranged::TransferManager>,
     /// The vtables of the game's transfer offers and loan offers, found by their class names the first time they are
@@ -255,7 +258,7 @@ pub struct Session {
     pub(crate) offer_classes: OnceLock<crate::arranged::OfferClasses>,
     /// The game's names for the kinds of squad rule, read from its table the first time they are needed (see
     /// `rules.rs`): empty where the layout does not place the rules or the table is not found.
-    pub(crate) rule_kinds: OnceLock<Arc<std::collections::HashMap<u16, String>>>,
+    pub(crate) rule_kinds: OnceLock<Arc<HashMap<u16, String>>>,
     /// What the checks found: worked out the first time it is needed, and again by [`Session::recheck`].
     health: Mutex<Option<Arc<Health>>>,
     /// Whether editing a build without a profile was allowed.
@@ -323,6 +326,7 @@ impl Session {
             pools_read: Mutex::new(Vec::new()),
             next_sale_class: OnceLock::new(),
             runtime: OnceLock::new(),
+            tables_found: Mutex::default(),
             transfer_manager: Mutex::default(),
             offer_classes: OnceLock::new(),
             rule_kinds: OnceLock::new(),
@@ -786,6 +790,7 @@ impl Session {
             pools_read: Mutex::new(Vec::new()),
             next_sale_class: OnceLock::new(),
             runtime: OnceLock::new(),
+            tables_found: Mutex::default(),
             transfer_manager: Mutex::default(),
             offer_classes: OnceLock::new(),
             rule_kinds: OnceLock::new(),
