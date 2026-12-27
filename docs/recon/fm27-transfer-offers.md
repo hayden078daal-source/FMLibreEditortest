@@ -212,6 +212,11 @@ share of the next sale and one of the profit, instalments over 24 and 36 months,
 caps and goals, one for winning the Premier League and one for staying up in it, a wage contribution, and a buy-back
 price with days and one without. A buy-back price with its days where Windows has them was dropped without a word.
 
+Cody Gakpo's transfer from Liverpool to Arsenal on 20 July 2027, with every kind of clause at once, is on the game's
+Finances › Clauses page with all ten of them: the instalments as two halves, each July until 2029, the buy-back price
+from 20 July 2028 to 20 July 2029, the wage contribution until his contract ends. After another save was loaded in the
+same run of the game, Miloš Kerkez went from Liverpool to Manchester United with bonuses for two competitions.
+
 **The kind does not tell a loan.** 6,092 of these transfer offers have the kind of a loan (1) at `+0x86` (6,860 on the
 later save), 38 of them agreed for a later day, with a fee, clauses and a full contract. What a loan offer holds past
 `0xD0` is the next offer's there. So the editor goes by the class, `LOAN_OFFER` or `FULL_TRANSFER_OFFER`, and by the kind
