@@ -336,7 +336,7 @@ game gave apart from what the app added. The app remembers it for the save.
   view keeps the changes of each career. There, give a change a note, undo several at once,
   write an undone one again, and put marks in the history to undo back to.
 - Start a mass edit from a recipe or a **template** of yours, and keep what the form says as a
-  template. In the Changes view, picked changes make one too.
+  template. In the Changes view, picked changes make one too, or a package (see below).
 - Export the player, staff or club list, with its search and filters, to CSV or JSON for a
   spreadsheet or your own tools: attributes, positions, personality, contracts, club finances
   and more, with the in-game date. Players come with their club's UID, which the club export has
@@ -344,6 +344,21 @@ game gave apart from what the app added. The app remembers it for the save.
 - Export your own players from **My club**: the team shown or all the club's teams, its linked B
   team included, with the columns of the player list's export. They are picked by player, so a
   namesake club's players never slip in.
+
+## Scenarios and packages
+
+**Packages…** in the Changes view changes many things at once and shares them:
+
+- **Scenarios**, ready to use: no limit on foreign players in a competition, healthier clubs,
+  every club with the same money, the world's best players at 18 again, better youth setups in
+  the lower leagues, or a golden generation. Pick the competition, league or nation and how much.
+- One of your templates, or a recipe, for a club, a league or a nation.
+- Your own **packages**: made from the changes of a career, or from scenarios put together. Copy
+  one, or export it to a file, and another FM27 player can import it into their own career.
+
+Before anything is written you see every player, club and competition it would change, each value
+before and after, and whom your save does not have. Leave out any part. **Undo this package** takes
+all of it back.
 
 ## Care with your save
 

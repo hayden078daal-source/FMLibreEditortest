@@ -5,6 +5,8 @@ mod careers;
 mod club_records;
 mod development;
 mod freezer;
+mod named_list;
+mod packages;
 mod people;
 mod planner;
 mod registration;
@@ -58,6 +60,7 @@ use crate::careers::{Career, Careers};
 use crate::club_records::{ClubNote, UndoRecord};
 use crate::development::{Pace, day_number};
 use crate::freezer::Rules;
+use crate::packages::{Origin, PACKAGES_FILE, PendingPackage};
 use crate::people::PersonNote;
 use crate::registration::{RegistrationNote, WindowNote};
 use crate::seasons::SeasonRead;
@@ -128,6 +131,10 @@ struct Connection {
     mass: Option<PendingMass>,
     /// The recipe or template last worked out for one and shown, until it is applied or replaced.
     template: Option<PendingTemplate>,
+    /// The package last worked out and shown, until it is applied or replaced.
+    package: Option<PendingPackage>,
+    /// What the changes logged now are written by, while it is not the user's own hand (see `Origin`).
+    origin: Option<Origin>,
     /// The next id for a mass-edit preview or batch.
     next_id: u32,
     frozen: Frozen,
@@ -720,6 +727,8 @@ struct StoredChange {
     change: Change,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     batch: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<Origin>,
     /// Whether undoing it was writing values back and no more: a change of a value, or a recall from loan. A move,
     /// healing, a tie, a clause, a name, ... changed the game's lists and records, at addresses that are gone once the
     /// game has loaded a save.
@@ -773,6 +782,7 @@ impl StoredChange {
             name: logged.name.clone(),
             change: logged.change.clone(),
             batch: logged.batch,
+            origin: logged.origin.clone(),
             plain,
             option,
             moved: logged.moved.clone(),
@@ -803,6 +813,7 @@ impl StoredChange {
             change: self.change,
             undone_at: None,
             batch,
+            origin: self.origin,
             earlier: true,
             undoable: self.plain,
             in_game: None,
@@ -944,8 +955,9 @@ struct DataFolders {
     watch: Option<PathBuf>,
     /// The file that keeps the careers' names (see `careers.rs`).
     careers: Option<PathBuf>,
-    /// The file that keeps the templates (see `Templates`).
+    /// The files that keep the templates and the packages (see `NamedList`).
     templates: Option<PathBuf>,
+    packages: Option<PathBuf>,
 }
 
 /// Where the app remembers what was frozen in each save; none when it has no data folder.
@@ -1163,6 +1175,8 @@ impl Connection {
             watch,
             mass: None,
             template: None,
+            package: None,
+            origin: None,
             next_id,
             frozen,
             save,
@@ -2679,6 +2693,7 @@ impl Connection {
             change,
             undone_at: None,
             batch,
+            origin: self.origin.clone(),
             earlier: false,
             undoable: true,
             in_game: None,
@@ -3340,10 +3355,10 @@ impl Connection {
     }
 
     /// Sets squad rules of the competition `uid`: each the rule at a place of a season's list, as `competition_rules`
-    /// listed it, to a new count of players. Each rule changed is logged as a change of the competition, in one batch
-    /// when there are more. Only on the builds whose profile says the squad rules were checked there, and while the
-    /// game may be written to; each rule must still be the one the window showed, at the value it showed. A count
-    /// that is what it was already is left out.
+    /// listed it, to a new count of players. Each rule changed is logged as a change of the competition, in the batch
+    /// `batch`, or in one of their own when there are more. Only on the builds whose profile says the squad rules were
+    /// checked there, and while the game may be written to; each rule must still be the one the window showed, at the
+    /// value it showed. A count that is what it was already is left out.
     ///
     /// A rule of a competition whose rules the game keeps in no record (UEFA's) is written to its list alone, and is
     /// held from then on (see `hold_rule`): what `path` remembers of this save is written to the list again whenever
@@ -3353,6 +3368,7 @@ impl Connection {
         path: Option<&Path>,
         uid: u32,
         changes: &[RuleInput],
+        batch: Option<u32>,
     ) -> Result<Vec<LoggedChange>, Failure> {
         if !self.session.profile.as_ref().is_some_and(|profile| profile.squad_rules) {
             return Err(Failure::new("rule.unavailable", RuleUnavailable::Build.to_string()));
@@ -3376,7 +3392,7 @@ impl Connection {
         let names: HashMap<u32, String> = (self.rules.iter().flatten())
             .map(|rules| (rules.competition.uid, rules.competition.name.clone()))
             .collect();
-        let batch = (changes.len() > 1).then(|| self.fresh_id());
+        let batch = batch.or_else(|| (changes.len() > 1).then(|| self.fresh_id()));
         let mut logged = Vec::new();
         for &(season, at, to) in &wanted {
             // As the changes before left them.
@@ -3407,6 +3423,7 @@ impl Connection {
                 compare: rule.compare,
                 condition: rule.condition.clone(),
                 condition_competition: rule.condition_competition.and_then(|uid| names.get(&uid).cloned()),
+                condition_uid: rule.condition_competition,
                 nation: read.competition.nation.clone(),
                 shared: read.shared_with.len(),
             };
@@ -4169,6 +4186,9 @@ struct LoggedChange {
     undone_at: Option<u64>,
     /// The mass edit it was part of, if any.
     batch: Option<u32>,
+    /// What wrote it, where that was a package.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    origin: Option<Origin>,
     /// Whether it was written before this connection, and is listed from the history of the career.
     earlier: bool,
     /// Whether Undo may take it back: a change of this connection, or an earlier one as `Connection::check_earlier`
@@ -4288,6 +4308,9 @@ struct RuleNote {
     /// that division's name where the rules read name it.
     condition: Option<String>,
     condition_competition: Option<String>,
+    /// That division's UID: none for a change an earlier version logged.
+    #[serde(default)]
+    condition_uid: Option<u32>,
     /// The competition's nation, where it has one.
     nation: Option<String>,
     /// How many other competitions are played under the same lists, and so by the changed rule too.
@@ -4301,10 +4324,7 @@ fn rule_field(season: Season, rule: &SquadRule) -> String {
         Season::Current => "current",
         Season::Next => "next",
     };
-    match &rule.name {
-        Some(name) => format!("rule.{season}.{name}"),
-        None => format!("rule.{season}.kind{}", rule.kind),
-    }
+    format!("rule.{season}.{}", rule.key())
 }
 
 /// A stadium's name before and after a rename.
@@ -6212,7 +6232,7 @@ fn set_competition_rules(
 ) -> Result<CompetitionRulesSet, Failure> {
     let mut guard = state.lock()?;
     let connection = guard.as_mut().ok_or_else(not_connected)?;
-    let changes = connection.set_competition_rules(file.0.as_deref(), competition, &changes)?;
+    let changes = connection.set_competition_rules(file.0.as_deref(), competition, &changes, None)?;
     Ok(CompetitionRulesSet {
         changes,
         competitions: connection.listed_competitions(),
@@ -8834,6 +8854,7 @@ pub fn run() {
                 watch: data.as_ref().map(|folder| folder.join(WATCH_FOLDER)),
                 careers: data.as_ref().map(|folder| folder.join(careers::CAREERS_FILE)),
                 templates: data.as_ref().map(|folder| folder.join(TEMPLATES_FILE)),
+                packages: data.as_ref().map(|folder| folder.join(PACKAGES_FILE)),
             });
             app.manage(FrozenFile(data.map(|folder| folder.join(FROZEN_FILE))));
             let exports = std::env::var_os(EXPORTS_FOLDER)
@@ -9015,6 +9036,19 @@ pub fn run() {
             templates::apply_mass_edit,
             templates::recipes,
             templates::plan_recipe,
+            packages::packages,
+            packages::keep_package,
+            packages::delete_package,
+            packages::package_text,
+            packages::export_package,
+            packages::read_package,
+            packages::package_of_changes,
+            packages::package_places,
+            packages::limited_competitions,
+            packages::scenarios,
+            packages::order_scenario,
+            packages::plan_package,
+            packages::apply_package,
             undo_batch,
             plan_club_move,
             room_makers,
@@ -9446,6 +9480,7 @@ mod tests {
             change: Change { entity: Entity::Player, uid: 1000 + id as u32, field: field.to_owned(), old, new },
             undone_at: None,
             batch,
+            origin: None,
             earlier: false,
             undoable: true,
             in_game: None,

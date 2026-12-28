@@ -25,8 +25,8 @@ use fmlibre_core::{
     secondary_nation_names, sort_players, trained_names,
 };
 use fmlibre_core::{
-    Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, PendingMove, PerformerRequest, SeasonPlayer, StatGroup,
-    TransferClauses, TransferDeal,
+    Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, NationalIndex, Package, PendingMove, PerformerRequest,
+    SaveLists, ScenarioOrder, SeasonPlayer, StatGroup, TransferClauses, TransferDeal,
 };
 #[cfg(target_os = "macos")]
 use fmlibre_mem::MachImage;
@@ -1124,6 +1124,16 @@ enum Command {
         #[arg(long, default_value_t = 8)]
         show: usize,
     },
+    /// What a package of changes would do to the save, part by part, as the app shows it before it is applied. Only reads
+    /// memory.
+    Package {
+        /// The package's file, its text, or a scenario ordered the way the app orders one:
+        /// {"scenario":"healthyClubs","place":{"nation":{"uid":799}}}.
+        package: String,
+        /// How many changes to name for each part.
+        #[arg(long, default_value_t = 10)]
+        show: usize,
+    },
     /// What a player did this season, beside those at his part of the pitch in his league; without a UID, the players who
     /// play best for what they cost, for the human manager's club, as the app lists them. Only reads memory.
     Season {
@@ -2150,6 +2160,14 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Planner { club, place, uid, anyone, limits, limit } => {
             planner(&connect(process, ArraySource::ProfileFirst)?, club, place, uid, anyone, limits, limit)
+        }
+        Command::Package { package, show } => {
+            let text = if package.trim_start().starts_with('{') { package } else { std::fs::read_to_string(&package)? };
+            let package = match serde_json::from_str::<ScenarioOrder>(&text) {
+                Ok(order) => order.package()?,
+                Err(_) => Package::from_text(&text)?,
+            };
+            plan_package(&connect(process, ArraySource::ProfileFirst)?, &package, show)
         }
         Command::Season { uid, club, group, league, order, max_age, max_value, affordable, own_level, limit } => {
             let group = group.map(|group| serde_json::from_value(serde_json::Value::String(group)));
@@ -9002,6 +9020,69 @@ fn planner(
 }
 
 /// What one player did this season, or those who play best for what they cost.
+fn plan_package(session: &Session, package: &Package, show: usize) -> Result<()> {
+    package.check(|entity| session.fields(entity))?;
+    let staff = StaffIndex::new(session.staff()?);
+    let own_clubs: Vec<u32> = staff.iter().filter(|s| s.is_human).filter_map(|s| s.club_uid).collect();
+    let (players, clubs) = (PlayerIndex::new(session.players()?), ClubIndex::new(session.clubs()?));
+    let nationals = session.national_teams().ok().map(NationalIndex::new);
+    let started = Instant::now();
+    let rules = package.has_rules().then(|| session.checked_squad_rules().ok()).flatten();
+    println!(
+        "{} competitions' squad rules read in {:.3} s",
+        rules.iter().flatten().count(),
+        started.elapsed().as_secs_f64()
+    );
+    let lists = SaveLists {
+        players: &players,
+        staff: &staff,
+        clubs: &clubs,
+        nationals: nationals.as_ref(),
+        own_clubs: &own_clubs,
+        rules: rules.as_deref(),
+    };
+    let started = Instant::now();
+    let plan = session.plan_package(package, &lists)?;
+    println!("{} changes, worked out in {:.3} s", plan.changes(), started.elapsed().as_secs_f64());
+    for (part, number) in plan.parts.iter().zip(1..) {
+        println!(
+            "part {number}: for {} ({} more have no such values), {} changes",
+            part.found,
+            part.without,
+            part.changes()
+        );
+        for change in part.planned.iter().take(show) {
+            println!("  {} ({}) {}: {} -> {}", change.name, change.uid, change.field, change.old, change.new);
+        }
+        for rule in part.rules.iter().take(show) {
+            println!(
+                "  {} ({}) {}: {} -> {}",
+                rule.name,
+                rule.season,
+                rule.kind_name.as_deref().unwrap_or("-"),
+                rule.old,
+                rule.new
+            );
+        }
+        for (uid, name, injuries) in part.heals.iter().take(show) {
+            println!("  {name} ({uid}) healed of {injuries}");
+        }
+        for missing in part.missing.iter().take(show) {
+            println!("  not in this save: {} {} {}", missing.entity, missing.uid, missing.name);
+        }
+        if !part.skipped.is_empty() {
+            println!("  {} values left alone", part.skipped.len());
+        }
+        for left in part.closed.iter().chain(&part.skipped).take(show) {
+            println!(
+                "  left alone: {} {} {}: {}",
+                left.entity, left.skipped.name, left.skipped.field, left.skipped.reason
+            );
+        }
+    }
+    Ok(())
+}
+
 fn season(session: &Session, uid: Option<u32>, club: Option<u32>, request: &PerformerRequest) -> Result<()> {
     let lists = Lists::read(session, club)?;
     let started = Instant::now();

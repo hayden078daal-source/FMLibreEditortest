@@ -462,6 +462,12 @@ dated on or after it no longer count. Nothing is recorded without a human manage
 where the checks of the players' values or of their attributes fail. Deleting the file starts the
 records afresh.
 
+The user's templates and packages are in `templates.json` and `packages.json` there, for every
+career (see `NamedList` in `app/src-tauri/src/named_list.rs`). A package is shared as JSON whose
+format, and what each part can say, heads `crates/fmlibre-core/src/packages.rs`; whom a part is for
+is in `whom.rs`, and the scenarios the app comes with are in `scenarios.rs`. What a later version
+adds is refused by name, never dropped in silence.
+
 The watch lists of a career and their notices are in `watch\<storefront>-<UIDs of the human
 managers>.json` (see `app/src-tauri/src/watching.rs` and `crates/fmlibre-core/src/watch.rs`):
 the lists, the newest 200 notices, and what was last told of each player, so that nothing is told
@@ -616,6 +622,7 @@ fmlibre-probe rules                                  # the competitions with squ
 fmlibre-probe rules 130286 --current 1 16 --restore  # change rule 1 of this season's list and back: this writes too
 fmlibre-probe rules 11 --where --sources             # where its lists are, and what each of the nation's records holds
 fmlibre-probe rules 1301394 --current 4 30 --restore # the Champions League's: no record keeps them, so the list alone
+fmlibre-probe package open-league.json               # what a package would change in this save; writes nothing
 fmlibre-probe sponsorships 2188                      # a club's sponsorship deals: kind, term, amounts (reads only)
 fmlibre-probe next-sale 49056279                    # a player's sell-on clauses, owed or over; --club 1126 for a club's
 fmlibre-probe scan                                   # find arrays of game objects in game_plugin.dll

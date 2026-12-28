@@ -55,6 +55,8 @@ export interface EditorState {
   openFreezes?: () => void;
   /** Opens the templates, to make and change them; none outside the app's window. */
   openTemplates?: () => void;
+  /** Opens the scenarios and the packages (see `PackagesDialog`); none while the game cannot be written to. */
+  openPackages?: () => void;
 }
 
 export const EditorContext = createContext<EditorState>({

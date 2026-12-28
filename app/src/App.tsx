@@ -17,6 +17,7 @@ import { describeError, describeGame, formatDate } from "./format";
 import { FreezeRulesDialog } from "./FreezeRulesDialog";
 import { FreezesDialog } from "./FreezesDialog";
 import { TemplatesDialog } from "./TemplatesDialog";
+import { PackagesDialog } from "./PackagesDialog";
 import { FrozenNotice, NOTHING_REFROZEN, useBoostsOver } from "./FrozenNotice";
 import { useGraphicsNotes } from "./GraphicsStatus";
 import { loadKept } from "./kept";
@@ -32,6 +33,7 @@ import {
   nationalText,
   homeText,
   openProfilesText,
+  packageText,
   paletteText,
   templateText,
   playerListText,
@@ -299,6 +301,10 @@ function App() {
   // The templates, to make and change them.
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const openTemplates = useCallback(() => setTemplatesOpen(true), []);
+  // The scenarios and packages. One writes to anyone, whom the open profile may be about: its pending edits are asked
+  // about first.
+  const [packagesOpen, setPackagesOpen] = useState(false);
+  const openPackages = useCallback(() => askToLeave(() => setPackagesOpen(true)), []);
   const focusBefore = useRef<Element | null>(null);
   const [request, setRequest] = useState<Request | null>(null);
   // The keys the user gave the shortcuts: the hover texts and the palette are drawn again when they change.
@@ -583,6 +589,7 @@ function App() {
       onEdited: edited,
       openFreezes,
       openTemplates,
+      openPackages: editable ? openPackages : undefined,
     }),
     [
       editable,
@@ -601,6 +608,7 @@ function App() {
       edited,
       openFreezes,
       openTemplates,
+      openPackages,
     ],
   );
 
@@ -790,6 +798,9 @@ function App() {
     if (connection) {
       commands.push({ id: "freezes", label: freezerText.menu, run: openFreezes });
       commands.push({ id: "templates", label: templateText.command, run: openTemplates });
+    }
+    if (editable) {
+      commands.push({ id: "packages", label: packageText.command, run: openPackages });
     }
     // The national teams have no tab of their own: the Clubs tab lists them behind its switch.
     commands.push({
@@ -1195,6 +1206,11 @@ function App() {
       {connection && templatesOpen && (
         <EditorContext.Provider value={editor}>
           <TemplatesDialog onClose={() => setTemplatesOpen(false)} />
+        </EditorContext.Provider>
+      )}
+      {editable && packagesOpen && (
+        <EditorContext.Provider value={editor}>
+          <PackagesDialog onClose={() => setPackagesOpen(false)} />
         </EditorContext.Provider>
       )}
       {connection && <MiniProfiles version={dataVersion} />}

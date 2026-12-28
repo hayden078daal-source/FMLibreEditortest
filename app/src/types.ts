@@ -1862,6 +1862,8 @@ export interface LoggedChange {
   undoneAt: number | null;
   /** The mass edit it was part of (see `undo_batch`); null for an edit made in a profile. */
   batch: number | null;
+  /** What wrote it, where that was no hand: a package, by its name. */
+  origin?: ChangeOrigin;
   /**
    * Whether it was written before this connection: by this app before it was closed or connected again, or by another
    * copy of it. Such changes are listed from the history the app keeps of each career (a file per career in its data
@@ -1911,8 +1913,9 @@ export interface LoggedChange {
     kindName: string | null;
     compare: number;
     condition: string | null;
-    /** For a rule about the teams of a division: that division's name, where it was known. */
+    /** For a rule about the teams of a division: that division's name, where it was known, and its UID. */
     conditionCompetition: string | null;
+    conditionUid?: number | null;
     nation: string | null;
     /** How many other competitions are played under the same lists. */
     shared: number;
@@ -2621,7 +2624,9 @@ export type TemplateChange =
   | { atLeastByAge: [number, number][] }
   | { addYears: number }
   /** A date made to run until this many years after the game's date at least. */
-  | { yearsAhead: number };
+  | { yearsAhead: number }
+  /** A date of birth moved to the year that makes him this old on the game's date. */
+  | { yearsOld: number };
 
 /** A step on one of the game's own lists, a player's: healing him, and keeping him from retiring. */
 export type TemplateListStep = "heal" | "keepPlaying";
@@ -2701,6 +2706,157 @@ export interface TemplatePreview {
   keepsPlaying: { retires: FmDate | null } | null;
   /** The steps on the game's lists with nothing to do, or that cannot run. */
   left: LeftOutStep[];
+}
+
+/** What wrote a change that was not made by hand (see `LoggedChange.origin`). */
+export interface ChangeOrigin {
+  kind: "package";
+  /** What it is called. */
+  name: string;
+}
+
+/** Something of the game's database by its UID, with the name it had where it was picked. */
+export interface NamedThing {
+  uid: number;
+  name?: string;
+}
+
+/** Whom a group of changes is for: every part given must hold, and any one of a list is enough for it. */
+export interface Whom {
+  /** Women's football alone, or men's. */
+  women?: boolean;
+  nations?: NamedThing[];
+  leagues?: NamedThing[];
+  clubs?: NamedThing[];
+  /** The clubs the user's managers run. */
+  myClubs?: boolean;
+  division?: "top" | "lower";
+}
+
+/** A squad rule of a competition set to a count: by the game's name for its kind, or every limit on foreign players. */
+export interface PackageRulePart {
+  competition: NamedThing;
+  rule: string;
+  /** One of the two. */
+  atMost?: number;
+  atLeast?: number;
+  condition?: string;
+  teamsFrom?: NamedThing;
+  /** Without it, both seasons' lists. */
+  season?: RuleSeason;
+}
+
+/** Values given to people, clubs or national teams one by one, as the game stores them. */
+export interface PackageEachPart {
+  entity: EditEntity;
+  each: { uid: number; name?: string; born?: number; values: Record<string, number> }[];
+}
+
+/** A template's conditions and steps for everyone they are for `among` those named; for everyone, without it. */
+export type PackageGroupPart = Omit<Template, "name"> & { name?: string; among?: Whom };
+
+export type PackagePart = PackageRulePart | PackageEachPart | PackageGroupPart;
+
+/** A named set of changes made to be shared (see `PackagesDialog`), from `packages`. */
+export interface Package {
+  name: string;
+  /** What it is about, in its maker's words. */
+  about?: string;
+  parts: PackagePart[];
+}
+
+/** The scenarios the app comes with, by what their names and notes are filed under. */
+export type ScenarioKey =
+  | "openLeague"
+  | "healthyClubs"
+  | "equalBudgets"
+  | "youngStars"
+  | "lowerLeagueYouth"
+  | "goldenGeneration";
+
+/** A scenario there is and what it asks for, from `scenarios`. */
+export interface ScenarioAsks {
+  scenario: ScenarioKey;
+  /** Where it can be for: a competition with limits on foreign players, a nation, a league, every top division. */
+  place: "competition" | "nationOrLeague" | "anyClubs" | "nation" | null;
+  /** The number it asks for, as the game shows it: money in pounds. */
+  amount: { kind: "money" | "ability" | "level"; least: number; most: number; usual: number } | null;
+}
+
+/** A scenario with its choices made, for `order_scenario`. */
+export interface ScenarioOrder {
+  scenario: ScenarioKey;
+  place?: { competition: NamedThing } | { nation: NamedThing } | { league: NamedThing } | "topDivisions";
+  amount?: number;
+}
+
+/** From `package_places`: the nations with a club and the leagues clubs play in, and those of the user's club. */
+export interface PackagePlaces {
+  nations: { uid: number; name: string }[];
+  leagues: { uid: number; name: string; nation: string | null }[];
+  nation: number | null;
+  league: number | null;
+}
+
+/** From `limited_competitions`: a competition that limits foreign players in a way the editor can change. */
+export interface LimitedCompetition {
+  uid: number;
+  name: string;
+  nation: string | null;
+}
+
+/** From `package_of_changes`: a package of what logged changes wrote, without a name. */
+export interface MadePackage {
+  package: Package;
+  /** How many of the changes are not in it: moves, names, clauses. */
+  left: number;
+  /** How many of its players the game made in this career, whom no other career has. */
+  newgens: number;
+}
+
+/** A squad rule a package changes. */
+export interface PlannedRule {
+  competition: number;
+  name: string;
+  season: RuleSeason;
+  rule: number;
+  kind: number;
+  kindName: string | null;
+  compare: number;
+  teamsFrom: string | null;
+  old: number;
+  new: number;
+}
+
+/** What one part of a package comes to in the save the game has loaded, in the order of the package's parts. */
+export interface PackagePartPreview {
+  /** How many it is for, and how many more it would be for if the game kept these values of them. */
+  found: number;
+  without: number;
+  changes: number;
+  /** The first 200 changes of values, and the rules it changes. */
+  rows: PlannedChange[];
+  rules: PlannedRule[];
+  heals: { uid: number; name: string; injuries: number }[];
+  keepsPlaying: { uid: number; name: string; retires: FmDate | null }[];
+  /** Whom it names that the save does not have. */
+  missingCount: number;
+  missing: { entity: EditEntity; uid: number; name: string }[];
+  skippedCount: number;
+  skipped: SkippedField[];
+  /** What the editor changes nobody's of in this game, each with the reason; the names are empty. */
+  closed: SkippedField[];
+  left: LeftOutStep[];
+}
+
+/** From `plan_package`: what applying a package would do. Nothing is written yet. */
+export interface PackagePreview {
+  /** Pass to `apply_package` to write exactly these changes. */
+  id: number;
+  changes: number;
+  /** How many of each kind of thing it changes something of. */
+  affected: Partial<Record<EditEntity, number>>;
+  parts: PackagePartPreview[];
 }
 
 /** From `team_action`: a mass report, and the steps of Team at its best it left out (none for any other action). */

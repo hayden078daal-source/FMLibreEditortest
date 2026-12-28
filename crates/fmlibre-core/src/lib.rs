@@ -50,6 +50,7 @@ mod next_sale;
 mod object_pool;
 mod outlook;
 mod own_memory;
+mod packages;
 mod payment;
 mod pending;
 mod people;
@@ -66,6 +67,7 @@ pub mod rtti;
 mod rules;
 mod save_file;
 mod scan;
+mod scenarios;
 mod scout_lists;
 mod scouting;
 mod season_stats;
@@ -95,6 +97,7 @@ mod typical;
 mod unity;
 mod vision;
 mod watch;
+mod whom;
 mod windows;
 mod wonderkids;
 mod work_permit;
@@ -172,6 +175,10 @@ pub use outlook::{
     Character, FutureProfile, FutureYear, NEAR_POTENTIAL, Outlook, Prospect, Recent, Scenario, TraitEffect, ValueModel,
     YEARS_AHEAD, YearAhead, decides_growth, future_profile, value_ahead,
 };
+pub use packages::{
+    EachPart, FOREIGNERS, GroupPart, LeftAlone, MOST_IN_GROUP, MOST_NAMED, MOST_PARTS, Missing, One, Package,
+    PackageError, PackagePlan, Part, PartPlan, PlannedRule, RulePart, SaveLists,
+};
 pub use payment::{
     Bonus, BonusFor, BuyBack, Feat, INSTALMENT_MONTHS, Instalments, MOST_BONUSES, MOST_COUNT, MOST_SHARE,
     TransferClauses,
@@ -205,6 +212,9 @@ pub use rules::{
 };
 pub use save_file::{LoadedSave, SaveFile};
 pub use scan::{ArrayCandidate, ScanOptions, VtableCount, scan_object_arrays};
+pub use scenarios::{
+    AmountAsked, AmountKind, CareerScenario, PlaceAsked, ScenarioAsks, ScenarioOrder, ScenarioPlace, scenarios,
+};
 pub use scout_lists::{
     KIND_MOST, KindCount, OPPORTUNITY_KINDS, Opportunities, Opportunity, OpportunityKind, OpportunityRequest,
     POOL_MOST, Similar, SimilarPlayer, SimilarRequest, Starter, Why,
@@ -247,7 +257,7 @@ pub use substitutes::{
 };
 pub use tactical_areas::area_options;
 pub use templates::{
-    Change as TemplateChange, Condition, Fields as TemplateFields, Kept, LeftOut, ListStep, MOST_STEPS, MassPlan,
+    AGES, Change as TemplateChange, Condition, Fields as TemplateFields, Kept, LeftOut, ListStep, MOST_STEPS, MassPlan,
     Ready, Step, Subject, Template, TemplateError, TemplatePlan, Unmet, Who,
 };
 pub use tendencies::{MOST_TENDENCY, TENDENCIES, Tendency, TendencySet};
@@ -266,6 +276,7 @@ pub use watch::{
     Keeps, MOST_LISTS, MOST_NOTICES, MOST_WATCHED, Notice, NoticeKind, OwnClub, Told, Watch, WatchList, Watched,
     WatchedRow, World,
 };
+pub use whom::{Division, Named, Places, Whom, top_leagues};
 pub use windows::{TransferWindow, WindowChange, WindowKind};
 pub use wonderkids::{
     Gained, SALE_YEARS, Talent, Wonderkid, WonderkidOrder, WonderkidRequest, Wonderkids, YouthClub, YouthNation,
