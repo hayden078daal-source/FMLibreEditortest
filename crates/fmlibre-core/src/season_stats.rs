@@ -456,7 +456,7 @@ impl Tally {
             return None;
         }
         let per90 = |count: f32| (self.minutes > 0).then(|| count * 90.0 / f32::from(self.minutes));
-        let share = |part: u32, all: u32| (all > 0).then(|| part as f32 * 100.0 / all as f32);
+        let share = |part: u32, all: u32| (all > 0).then_some(part as f32 * 100.0 / all as f32);
         let whole = |count: u8| Some(f32::from(count));
         let detail = self.detail.as_ref();
         let counted = |count: fn(&Detail) -> u16| detail.and_then(|d| per90(f32::from(count(d))));
