@@ -180,6 +180,8 @@ async function profile(app, report, probe, best) {
   report.check("Show all lists every figure",
     (await app.js(`${panel}.querySelectorAll(".season-figures tbody tr").length`)) === league.figures.length,
     `${league.figures.length}`);
+  // The next profile opens on the tab left here, and its table would count among the rows of the list beside it.
+  await app.profileTab("Overview");
   await app.setInput(`${VIS}(".search input")`, "");
 }
 
