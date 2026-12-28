@@ -68,6 +68,7 @@ mod save_file;
 mod scan;
 mod scout_lists;
 mod scouting;
+mod season_stats;
 mod selection;
 mod session;
 mod signing;
@@ -140,7 +141,7 @@ pub use export::{ChangeRow, ExportFormat, ExportHeader, Exported, export_changes
 pub use familiarity::{Familiarity, TacticsPlan, TacticsSet, TrainingHistory};
 pub use filter::{
     AttributeBound, ClubFilter, PlayerFilter, PlayerListFilter, PlayerOrder, PlayerSort, StaffFilter, StaffOrder,
-    StaffSort, StrongFoot, sort_players, sort_players_by, sort_staff, sort_staff_by,
+    StaffSort, StatBound, StrongFoot, sort_players, sort_players_by, sort_staff, sort_staff_by,
 };
 pub use fixtures::{FixtureError, Fixtures, Match};
 pub use formations::{FORMATIONS, FormationFit, FormationPlayer, formation_name};
@@ -212,6 +213,10 @@ pub use scouting::{
     Buyer, ClubTactic, ElevenOf, Fitting, LIKELY, Line, NOT_FOR_SALE, Phase, Purpose, ROLES, Reason, Role,
     RoleAttribute, RoleFit, SCOUT_POSITIONS, ScoutError, ScoutOrder, ScoutPosition, ScoutRequest, Scouted, Side,
     Suggestion, TacticSlot, role, role_fit, role_of_mask, roles_at, scout_position,
+};
+pub use season_stats::{
+    Compared, LeagueChoice, LeagueSeason, MatchKind, Performer, PerformerOrder, PerformerRequest, Performers, STATS,
+    SeasonLine, SeasonPlayer, SeasonRow, SeasonStats, Stat, StatGroup, Strength, fill_season,
 };
 pub use session::{
     ArraySource, FinanceClass, IGNORE_PROFILES, SaveVouched, Session, SessionError, find_game, profiles_ignored,

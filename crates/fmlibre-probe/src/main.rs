@@ -25,7 +25,8 @@ use fmlibre_core::{
     secondary_nation_names, sort_players, trained_names,
 };
 use fmlibre_core::{
-    Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, PendingMove, TransferClauses, TransferDeal,
+    Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, PendingMove, PerformerRequest, SeasonPlayer, StatGroup,
+    TransferClauses, TransferDeal,
 };
 #[cfg(target_os = "macos")]
 use fmlibre_mem::MachImage;
@@ -1123,6 +1124,35 @@ enum Command {
         #[arg(long, default_value_t = 8)]
         show: usize,
     },
+    /// What a player did this season, beside those at his part of the pitch in his league; without a UID, the players who
+    /// play best for what they cost, for the human manager's club, as the app lists them. Only reads memory.
+    Season {
+        /// The player's UID.
+        uid: Option<u32>,
+        #[arg(long)]
+        club: Option<u32>,
+        /// Only one part of the pitch: goalkeeper, centreBack, fullBack, midfielder, attackingMidfielder or striker.
+        #[arg(long)]
+        group: Option<String>,
+        /// Only the league with this UID.
+        #[arg(long)]
+        league: Option<u32>,
+        /// price, wage or performance.
+        #[arg(long, default_value = "price")]
+        order: String,
+        #[arg(long)]
+        max_age: Option<u16>,
+        #[arg(long)]
+        max_value: Option<i64>,
+        /// Only players the club can pay.
+        #[arg(long)]
+        affordable: bool,
+        /// Only leagues about as strong as the club's own, or stronger.
+        #[arg(long)]
+        own_level: bool,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
     /// Show a club's youth intakes: the players the game made who began their careers there, by the day they joined.
     Youth {
         /// The club's UID.
@@ -2120,6 +2150,20 @@ fn run(cli: Cli) -> Result<()> {
         }
         Command::Planner { club, place, uid, anyone, limits, limit } => {
             planner(&connect(process, ArraySource::ProfileFirst)?, club, place, uid, anyone, limits, limit)
+        }
+        Command::Season { uid, club, group, league, order, max_age, max_value, affordable, own_level, limit } => {
+            let group = group.map(|group| serde_json::from_value(serde_json::Value::String(group)));
+            let request = PerformerRequest {
+                group: group.transpose().context("unknown part of the pitch")?,
+                league,
+                own_level,
+                max_age,
+                max_value,
+                within_budget: affordable,
+                order: serde_json::from_value(serde_json::Value::String(order)).context("unknown order")?,
+                limit: Some(limit),
+            };
+            season(&connect(process, ArraySource::ProfileFirst)?, uid, club, &request)
         }
         Command::Wonderkids { club, max_age, min_potential, order, affordable, limit, records, youth, future } => {
             let order = match order.as_str() {
@@ -4727,6 +4771,7 @@ impl PlayerFilterArgs {
             women: (self.women || self.men).then_some(self.women),
             made_by_game: (self.newgens || self.no_newgens).then_some(self.newgens),
             attributes,
+            stats: Vec::new(),
             uids: None,
         };
         let by = match self.sort.as_deref() {
@@ -8951,6 +8996,90 @@ fn planner(
             c.counts.iter().map(|&counts| u8::from(counts)).collect::<Vec<u8>>(),
             c.better_at.map_or_else(String::new, |place| format!("  better at {place}")),
             if cheaper.is_empty() { String::new() } else { format!("  cheaper: {}", cheaper.join(", ")) }
+        );
+    }
+    Ok(())
+}
+
+/// What one player did this season, or those who play best for what they cost.
+fn season(session: &Session, uid: Option<u32>, club: Option<u32>, request: &PerformerRequest) -> Result<()> {
+    let lists = Lists::read(session, club)?;
+    let started = Instant::now();
+    ensure!(session.season_stats_known(&lists.players), "the players' seasons cannot be read here");
+    println!("their records name them, seen in {:.3} s", started.elapsed().as_secs_f64());
+    let started = Instant::now();
+    let season = session
+        .season_stats(lists.players.iter().map(SeasonPlayer::from).collect())
+        .context("the layout does not place them")?;
+    println!("{} players' league matches read and placed in {:.3} s", season.len(), started.elapsed().as_secs_f64());
+    let figure = |value: Option<f32>| value.map_or_else(|| "-".to_owned(), |value| format!("{value:.2}"));
+    let Some(uid) = uid else {
+        let buyer = Buyer::new(&lists.club, lists.finances);
+        let women = season.women_leagues(&lists.players);
+        let started = Instant::now();
+        let found =
+            season.performers(request, &buyer, &lists.players, |league| women.get(&league).copied().unwrap_or(false));
+        println!(
+            "{}: {} found in {:.3} s; {} leagues to choose from",
+            lists.club.name,
+            found.found,
+            started.elapsed().as_secs_f64(),
+            found.leagues.len()
+        );
+        println!("performance  price  value        pay  wage      rating  apps  goals  assists  name");
+        for one in found.players {
+            let percentile = |cost: Option<u8>| cost.map_or_else(|| "-".to_owned(), |cost| cost.to_string());
+            let strengths: Vec<String> =
+                one.strengths.iter().map(|s| format!("{} {:.2} ({})", s.key, s.value, s.percentile)).collect();
+            println!(
+                "{:>11}  {:>5}  {:<11}  {:>3}  {:<8}  {:>6}  {:>4}  {:>5}  {:>7}  {} ({:?}, {}, {}, {:?}): {}",
+                one.performance,
+                percentile(one.price),
+                one.value.unwrap_or(0),
+                percentile(one.pay),
+                one.wage.unwrap_or(0),
+                figure(one.rating),
+                one.appearances,
+                one.goals,
+                one.assists,
+                one.player.name,
+                one.group,
+                one.player.club.as_deref().unwrap_or("-"),
+                one.league,
+                one.player.age,
+                strengths.join(", ")
+            );
+        }
+        return Ok(());
+    };
+    let player = lists.players.get(uid).with_context(|| format!("no player with UID {uid}"))?;
+    println!("{} ({:?}), {}", player.name, StatGroup::of(player), player.club.as_deref().unwrap_or("no club"));
+    for row in session.season_rows(player) {
+        println!("  {row:?}");
+    }
+    let Some(line) = season.line(uid) else {
+        println!("no league match this season");
+        return Ok(());
+    };
+    let league = season.league(line.league).context("his league cannot be read")?;
+    println!(
+        "{}: {} players with {} minutes or more, {} of them at his part of the pitch; level {}, counted in full: {}",
+        league.competition.name,
+        league.players,
+        league.needed,
+        season.peers(line),
+        league.level,
+        league.detailed
+    );
+    println!("performance {:?}, price {:?}, wage {:?}", line.performance, line.price, line.wage);
+    for one in season.compared(line) {
+        println!(
+            "  {} {:<20} {:>8}  average {:>8}  better than {}",
+            if one.main { "*" } else { " " },
+            one.key,
+            figure(one.value),
+            figure(one.average),
+            one.percentile.map_or_else(|| "-".to_owned(), |percentile| percentile.to_string())
         );
     }
     Ok(())

@@ -36,6 +36,7 @@ import { PermanentDialog } from "./PermanentDialog";
 import { RecommendedAbility } from "./RecommendedAbility";
 import { AbilityTrend, changeTitle, ProgressTab, useProgressPart, type ProgressPart } from "./PlayerProgress";
 import { attributeChanges, DEFAULT_RANGE, referenceOf, type Change } from "./progress";
+import { SeasonTab } from "./PlayerSeason";
 import { RecallDialog } from "./RecallDialog";
 import { renameLabel, renameNote, useRenameDialog } from "./NamesDialog";
 import { releaseLabel, releaseNote, useReleaseDialog } from "./ReleaseDialog";
@@ -131,14 +132,26 @@ export function PlayerDialog({ player, version, onClose, future }: Omit<PlayerPr
 }
 
 /**
- * The tabs of the profile: a digest, his attributes, his positions, his contract, his health, the rest of what he is,
- * how he developed, and what the editor wrote for him.
+ * The tabs of the profile: a digest, his attributes, his positions, what he did this season, his contract, his health,
+ * the rest of what he is, how he developed, and what the editor wrote for him.
  */
-type PlayerTab = "overview" | "attributes" | "tactics" | "contract" | "health" | "personal" | "progress" | "history";
+type PlayerTab =
+  | "overview"
+  | "attributes"
+  | "tactics"
+  | "season"
+  | "contract"
+  | "health"
+  | "personal"
+  | "progress"
+  | "history";
 
 const TABS: readonly PlayerTab[] = [
-  "overview", "attributes", "tactics", "contract", "health", "personal", "progress", "history",
+  "overview", "attributes", "tactics", "season", "contract", "health", "personal", "progress", "history",
 ];
+
+/** Those of a game whose season cannot be read. */
+const TABS_WITHOUT_SEASON = TABS.filter((tab) => tab !== "season");
 
 /**
  * The tab the profile last shown was on, beside the player list and as a dialog: the next player opens on it too, as
@@ -188,7 +201,10 @@ export function PlayerProfile({ player, version, onClose, comparison, modal, fut
   const release = useReleaseDialog("player", menuButton);
   const base = useId();
   const where = modal ? "dialog" : "list";
-  const [tab, setTab] = useState<PlayerTab>(future ? "progress" : lastTab[where]);
+  const { readsSeasons } = useContext(EditorContext);
+  const tabs = readsSeasons ? TABS : TABS_WITHOUT_SEASON;
+  const [picked, setTab] = useState<PlayerTab>(future ? "progress" : lastTab[where]);
+  const tab = tabs.includes(picked) ? picked : "overview";
   const [part, setPart] = useProgressPart(future);
   const select = (next: PlayerTab) => {
     lastTab[where] = next;
@@ -260,7 +276,7 @@ export function PlayerProfile({ player, version, onClose, comparison, modal, fut
       tabs={
         details ? (
           <ProfileTabs
-            tabs={TABS}
+            tabs={tabs}
             tab={tab}
             base={base}
             label={progressText.tabsLabel}
@@ -356,7 +372,7 @@ interface PlayerPanelsProps {
   progress: Loaded<PlayerProgress> | null;
   version: number;
   ids: (tab: PlayerTab) => PanelIds;
-  /** Whether a tab has been on show: Development and History are filled the first time they are opened. */
+  /** Whether a tab has been on show: Statistics, Development and History are filled the first time they are opened. */
   seen: (tab: PlayerTab) => boolean;
   /** What the Development tab shows: how he developed, or what he may become. */
   part: ProgressPart;
@@ -409,6 +425,12 @@ function PlayerPanels({ details, progress, version, ids, seen, part, onPart }: P
           <PositionRatings ratings={details.positionRatings} />
         </div>
         <RoleFitGroup details={details} />
+      </TabPanel>
+
+      <TabPanel ids={ids("season")} className="profile-panel">
+        {seen("season") && (
+          <SeasonTab uid={details.uid} name={details.name} goalkeeper={goalkeeper} version={version} />
+        )}
       </TabPanel>
 
       <TabPanel ids={ids("contract")} className="profile-panel">

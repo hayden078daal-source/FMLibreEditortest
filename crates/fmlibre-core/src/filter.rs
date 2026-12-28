@@ -9,6 +9,7 @@ use crate::date::FmDate;
 use crate::details::{ATTRIBUTE_GROUPS, POSITIONS};
 use crate::players::{PLAYABLE_RATING, PlayerSummary};
 use crate::scouting::known_value;
+use crate::season_stats::{SeasonLine, Stat};
 use crate::staff::{STAFF_ATTRIBUTE_GROUPS, StaffSummary};
 use crate::text::fold;
 
@@ -55,6 +56,30 @@ impl AttributeBound {
             }
             _ => false,
         }
+    }
+}
+
+/// A bound on one figure of a player's league matches this season: at least `min` and at most `max`, either of which may
+/// be unset.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StatBound {
+    /// The key of a figure (see [`crate::STATS`]).
+    pub key: String,
+    pub min: Option<f32>,
+    pub max: Option<f32>,
+}
+
+impl StatBound {
+    /// Whether `season` keeps to the bound: a player without the figure keeps to none, as one without league matches or
+    /// with too few minutes for it.
+    fn holds(&self, season: Option<&SeasonLine>) -> bool {
+        Stat::parse(&self.key).and_then(|stat| season?.listed(stat)).is_some_and(|figure| {
+            // As the list shows it, to two places: a player at 0.50 there is at least 0.5.
+            let shown = (figure * 100.0).round();
+            self.min.is_none_or(|min| shown >= (min * 100.0).round())
+                && self.max.is_none_or(|max| shown <= (max * 100.0).round())
+        })
     }
 }
 
@@ -255,6 +280,8 @@ pub struct PlayerFilter {
     pub made_by_game: Option<bool>,
     /// Bounds on attributes, every one of which must hold.
     pub attributes: Vec<AttributeBound>,
+    /// Bounds on what he did in his league this season, every one of which must hold.
+    pub stats: Vec<StatBound>,
     /// Only the players with these UIDs, e.g. the user's favourites; an empty list matches no one.
     pub uids: Option<Vec<u32>>,
 }
@@ -280,6 +307,8 @@ pub struct PlayerFilterNeeds {
     pub relations: bool,
     /// Whether he is injured and whether he is banned: [`PlayerSummary::injured`] and [`PlayerSummary::banned`].
     pub medical: bool,
+    /// What he did this season: [`PlayerSummary::season`].
+    pub season: bool,
 }
 
 impl PlayerFilter {
@@ -288,7 +317,7 @@ impl PlayerFilter {
     /// a search or export has not filled yet.
     pub fn prepare(&mut self, own_clubs: &[u32]) -> PlayerFilterNeeds {
         self.fill_own_clubs(own_clubs);
-        PlayerFilterNeeds { relations: self.asks_relations(), medical: self.asks_medical() }
+        PlayerFilterNeeds { relations: self.asks_relations(), medical: self.asks_medical(), season: self.asks_season() }
     }
 
     /// Whether the filter asks for secondary nationalities or trainings: only alongside a non-blank name, since without
@@ -300,6 +329,11 @@ impl PlayerFilter {
     /// Whether the filter asks for injuries and bans, which the summaries do not hold until read.
     pub fn asks_medical(&self) -> bool {
         self.injured.is_some() || self.banned.is_some()
+    }
+
+    /// Whether the filter asks for what the players did this season, which the summaries do not hold until read.
+    pub fn asks_season(&self) -> bool {
+        !self.stats.is_empty()
     }
 
     /// Fills the clubs `exclude_own_club` leaves out from the clubs the user's human managers run; empties them when
@@ -343,6 +377,7 @@ impl PlayerFilter {
             && self.banned.is_none_or(|banned| p.banned == banned)
             && (self.traits.is_empty() || self.traits.iter().any(|&bit| bit < 64 && p.traits >> bit & 1 == 1))
             && self.made_by_game.is_none_or(|made| p.made_by_game == Some(made))
+            && self.stats.iter().all(|bound| bound.holds(p.season.as_deref()))
     }
 }
 

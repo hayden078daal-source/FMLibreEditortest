@@ -523,6 +523,9 @@ changes many at once, and undo.
     The competition bonuses (`+0x80`) are not named or edited yet.
   - [x] Keep a player from retiring (see Wave 2 above).
   - [x] Team cohesion and tactical familiarity (see Phase 6).
+  - [x] What the players did this season, in the player list, the profile's Statistics tab and Value for money: read on
+    Windows, reckoned on the Mac and shown there only where the records name their players (see the
+    [season statistics notes](recon/fm27-season-stats.md)).
   - [ ] A competition's squad rules: how many foreign players a squad may register, how many goalkeepers, how many
     players in all. They are data the game keeps with the nation and makes its lists from, one for this season and
     one for the next; the probe's `rules` reads both and changes a rule in the list and in the record a save keeps

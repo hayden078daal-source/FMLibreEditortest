@@ -29,13 +29,24 @@ import { Ability } from "./Ability";
 import { PLAYER_ATTRIBUTES, STAFF_ATTRIBUTES } from "./AttributeFilters";
 import { formatDate, formatMoney, formatWage } from "./format";
 import { strings } from "./i18n";
-import { fieldLabel, jobLabel, playerListText, positionLabel, profileText, staffListText, wageLabel } from "./labels";
+import {
+  fieldLabel,
+  jobLabel,
+  playerListText,
+  positionLabel,
+  profileText,
+  seasonText,
+  staffListText,
+  wageLabel,
+} from "./labels";
 import { ClubLogo, NationFlag, PICTURE_SIZE, WithPicture } from "./Picture";
 import { GOALKEEPING } from "./playerAttributes";
 import { POSITION_ORDER } from "./PlayerFilters";
 import { LOWER_IS_BETTER, tierClass } from "./ProfileParts";
 import { isRecord } from "./restore";
 import { cleanName, MAX_NAME_LENGTH, MAX_SAVED, sameName } from "./savedFilters";
+import { fitBand } from "./ScoutParts";
+import { STAT_LISTS, statFigure, statHead, statLabel } from "./seasonStats";
 import { employerOf, HumanBadge } from "./StaffProfile";
 import type { FmDate, PlayerSummary, StaffSummary } from "./types";
 
@@ -193,6 +204,8 @@ export interface ReadyLayout {
   /** Its name in the Layout select. */
   name: string;
   columns: readonly string[];
+  /** The widths it gives columns that would not all fit at their own. */
+  widths?: Readonly<Record<string, number>>;
   orders: readonly SortKey[];
 }
 
@@ -348,7 +361,7 @@ export function useTableLayout<Row>(
           value: `ready:${layout.key}`,
           name: layout.name,
           columns: [NAME, ...layout.columns.filter((id) => id !== NAME && byId.has(id))],
-          widths: {},
+          widths: layout.widths ?? {},
           orders: layout.orders,
         }),
       ),
@@ -1122,6 +1135,16 @@ function ratingColumn<Row>(id: string, label: string, name: string, group: strin
 
 const general = text.general;
 
+/** The width of a letter of a head, in capitals as it is shown: the thin ones take less, the wide ones more. */
+const letterWidth = (letter: string) =>
+  letter > "\u2e80" ? 11.5 : /[Iİ.,/ ':()-]/u.test(letter) ? 4.6 : /[MWЖШЩЮФЫМ]/u.test(letter) ? 10.6 : 7.9;
+
+/** Wide enough for a head's words, its arrow and the room beside them. */
+const headWidth = (words: string) => {
+  const letters = [...words.toLocaleUpperCase()].reduce((sum, letter) => sum + letterWidth(letter), 0);
+  return Math.min(180, Math.max(62, Math.round(45 + letters)));
+};
+
 /** Every column the player list can have, as the columns menu offers them. */
 export const PLAYER_COLUMNS: readonly ListColumn<PlayerSummary>[] = [
   sorted<PlayerSummary>(
@@ -1262,7 +1285,7 @@ export const PLAYER_COLUMNS: readonly ListColumn<PlayerSummary>[] = [
       label: players.columns.value,
       title: players.sortBy(players.sortNames.value),
       group: general,
-      width: 96,
+      width: 112,
       numeric: true,
       sort: "value",
       cell: (p) => (
@@ -1356,7 +1379,46 @@ export const PLAYER_COLUMNS: readonly ListColumn<PlayerSummary>[] = [
       players.sortBy,
     ),
   ),
+  // What he did this season: `extra` has the figures in hundredths, and how he plays as his place among a hundred.
+  sorted<PlayerSummary>(
+    {
+      id: "season.performance",
+      label: seasonText.places.performance,
+      title: `${seasonText.how.note}\n${players.sortBy(seasonText.places.performance)}`,
+      group: STAT_LISTS[0].label,
+      width: headWidth(seasonText.places.performance),
+      numeric: true,
+      extra: true,
+      sort: "season.performance",
+      className: "col-extra",
+      cell: (_, extra) =>
+        extraCell(extra["season.performance"], (place) => <span className={`value tier-${fitBand(place)}`}>{place}</span>),
+    },
+    players.sortBy,
+  ),
+  ...STAT_LISTS.flatMap(({ label: group, keys }) =>
+    keys.map((key) =>
+      sorted<PlayerSummary>(
+        {
+          id: `season.${key}`,
+          label: statHead(key),
+          name: statLabel(key),
+          group,
+          width: headWidth(statHead(key)),
+          numeric: true,
+          extra: true,
+          sort: `season.${key}`,
+          className: "col-extra",
+          cell: (_, extra) => extraCell(extra[`season.${key}`], (hundredths) => statFigure(key, hundredths / 100)),
+        },
+        players.sortBy,
+      ),
+    ),
+  ),
 ];
+
+/** Those of a game whose season cannot be read. */
+export const PLAYER_COLUMNS_WITHOUT_SEASON = PLAYER_COLUMNS.filter(({ id }) => !id.startsWith("season."));
 
 /** The player list's own columns, shown until the user changes the layout. */
 export const PLAYER_DEFAULT_COLUMNS: readonly string[] = [
@@ -1449,7 +1511,21 @@ export const PLAYER_LAYOUTS: readonly ReadyLayout[] = [
     ],
     orders: [by("attribute.pace"), by("attribute.acceleration")],
   },
+  {
+    key: "season",
+    name: seasonText.title,
+    columns: [
+      "positions",
+      "club",
+      ...["performance", "rating", "appearances", "goals", "assists", "xg", "xa"].map((key) => `season.${key}`),
+      "value",
+    ],
+    widths: { name: 196, club: 160 },
+    orders: [by("season.performance")],
+  },
 ];
+
+export const PLAYER_LAYOUTS_WITHOUT_SEASON = PLAYER_LAYOUTS.filter(({ key }) => key !== "season");
 
 /** Every column the staff list can have, as the columns menu offers them. */
 export const STAFF_COLUMNS: readonly ListColumn<StaffSummary>[] = [

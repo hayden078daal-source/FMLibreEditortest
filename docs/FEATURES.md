@@ -23,8 +23,12 @@ The game shows a change once you press **Continue** in FM.
 - Arrange a list's columns: drag a head to move it, its edge to resize it, and add or hide
   columns from the button at the end of the heads (every attribute and position rating can be
   one). Shift+click a head to sort by a second and a third column. **Layout** keeps the
-  columns, their order and the sort under a name, with six ready-made ones (Wonderkid search,
-  Contract watch, Hidden attributes, Transfer list, Goalkeeper analysis, Physical performance).
+  columns, their order and the sort under a name, with seven ready-made ones (Wonderkid search,
+  Contract watch, Hidden attributes, Transfer list, Goalkeeper analysis, Physical performance,
+  This season).
+- See what players did this season in the list: 40 figures from the game's own counts can be
+  columns, and a filter keeps to those above or below a value in any of them (1.5 key passes per
+  90 minutes and more, say).
 - Pick several rows with Ctrl+click or Shift+click, and right-click a row for a menu: open, open
   in a new tab, compare, favourite, copy the UID or the name, mass edit.
 - The app opens on **My club**: the club you manage, its money, its next match, the team's
@@ -42,8 +46,8 @@ The game shows a change once you press **Continue** in FM.
   the pointer on a name shows a small profile. A club's logo opens the club, and in a profile
   its name does too: the club a player is on loan at, say, or the one he belongs to.
 - A profile is in tabs under a head that stays in place (a player's: Overview, Attributes,
-  Tactics, Contract, Health, Personal, Development, History); a button gives it the whole
-  window. History lists what the editor wrote for that player, member of staff or club.
+  Tactics, Statistics, Contract, Health, Personal, Development, History); a button gives it the
+  whole window. History lists what the editor wrote for that player, member of staff or club.
 - Keep several profiles open as tabs over the profile: a middle click or Ctrl+Enter opens
   another, a tab can be pinned, each goes back and forward through the profiles it showed,
   Ctrl+Shift+T brings back the one closed last, and two can stand side by side.
@@ -55,6 +59,9 @@ The game shows a change once you press **Continue** in FM.
   settings lists them and lets you change each.
 - A player's Tactics tab lists his fit for every role of the lines he can play, and which
   attributes each role leans on.
+- A player's **Statistics** tab has his season by kind of match, and where he stands among those
+  who play his part of the pitch in his league: a radar of the figures that count there, each
+  beside the league's average, and how well he plays beside what he is worth and earns.
 - See each nation's men's and women's national team in the Clubs tab (its **National teams**
   switch), with the players the game lists for its senior team. On Windows and Apple silicon
   Macs, its profile also shows, read only, the year its federation was founded, the nation's
@@ -89,6 +96,9 @@ shows them.
 - **Transfer advice** for a place, with a **Gain** column: how much the best XI would gain with that
   player. **Opportunities**: contracts running out, release clauses, unhappy and listed players.
   **Similar players**, the squad's depth line by line, and who could leave.
+- **Value for money**: who plays best this season for what he costs or earns, among those of his
+  part of the pitch in his own league, with what he is best at. Keep to a league, an age, a value or
+  your budget.
 - **Wonderkids**: how likely a youngster is to reach his potential, how fast he grows against
   others like him, what he gained over 3, 6 and 12 months, his character and injury risk, how good
   he is for his age, his price against his potential and the profit a sale might bring. Weigh two or

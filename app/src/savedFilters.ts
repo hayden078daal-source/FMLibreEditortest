@@ -10,6 +10,7 @@ import { intlLocale } from "./i18n";
 import { playerListText } from "./labels";
 import { convertWageBound, NO_PLAYER_FILTERS, POSITION_ORDER, type PlayerFilterFields } from "./PlayerFilters";
 import { isRecord } from "./restore";
+import { readStatRows, STAT_KEYS } from "./seasonStats";
 import type { ColumnOrder } from "./SortHeader";
 import { NO_STAFF_FILTERS, readStaffFields, type StaffFilterFields } from "./StaffFilters";
 import type { PlayerColumnSort, PlayerOrder, PlayerSort, StaffColumnSort, StaffOrder, StaffSort } from "./types";
@@ -88,6 +89,8 @@ const PLAYER_COLUMN_SORTS: ReadonlySet<string> = new Set([
   "loanListed",
   ...attributeIds(PLAYER_ATTRIBUTES.groups),
   ...POSITION_ORDER.map((key) => `position.${key}` as const),
+  ...STAT_KEYS.map((key) => `season.${key}` as const),
+  "season.performance",
 ] satisfies PlayerColumnSort[]);
 const STAFF_COLUMN_SORTS: ReadonlySet<string> = new Set([
   "fullName",
@@ -142,6 +145,7 @@ export function readFields(value: unknown): PlayerFilterFields {
     transferListed: typeof given.transferListed === "boolean" ? given.transferListed : none.transferListed,
     loanListed: typeof given.loanListed === "boolean" ? given.loanListed : none.loanListed,
     newgens: given.newgens === "only" || given.newgens === "excluded" ? given.newgens : none.newgens,
+    stats: readStatRows(given.stats),
     nationSecondary: typeof given.nationSecondary === "boolean" ? given.nationSecondary : none.nationSecondary,
   };
 }

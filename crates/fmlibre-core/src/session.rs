@@ -266,6 +266,9 @@ pub struct Session {
     /// Whom the leagues of the nations asked for take for their own and for Europeans, on the day of the game it was read
     /// (see `nation_terms.rs`).
     pub(crate) league_terms: Mutex<crate::nation_terms::TermsOnDay>,
+    /// Whether the game's records of the players' seasons are where the layout places them, once looked at (see
+    /// `season_stats.rs`).
+    pub(crate) season_known: OnceLock<bool>,
     /// What the checks found: worked out the first time it is needed, and again by [`Session::recheck`].
     health: Mutex<Option<Arc<Health>>>,
     /// Whether editing a build without a profile was allowed.
@@ -340,6 +343,7 @@ impl Session {
             affiliations_at: OnceLock::new(),
             rule_kinds: OnceLock::new(),
             league_terms: Mutex::default(),
+            season_known: OnceLock::new(),
             health: Mutex::new(None),
             unknown_build_allowed: AtomicBool::new(false),
             search_all: source == ArraySource::ScanOnly,
@@ -820,6 +824,7 @@ impl Session {
             affiliations_at: OnceLock::new(),
             rule_kinds: OnceLock::new(),
             league_terms: Mutex::default(),
+            season_known: OnceLock::new(),
             health: Mutex::new(None),
             unknown_build_allowed: AtomicBool::new(false),
             search_all: false,

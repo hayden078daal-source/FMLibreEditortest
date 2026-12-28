@@ -57,6 +57,7 @@ import {
   scoutingSuggest,
   youthIntakes,
 } from "./mockScouting";
+import { inSeasonBounds, performers, playerSeason, type SeasonFixtures, seasonValue } from "./mockSeason";
 import { changeWatch, type WatchFixtures, watchedRows, watchLists, watchNews } from "./mockWatch";
 import type {
   ApplyReport,
@@ -181,6 +182,7 @@ import type {
   ClubName,
   MovePreview,
   OpportunityRequest,
+  PerformerRequest,
   PlanRequest,
   MoveTerms,
   PlannedChange,
@@ -6359,7 +6361,8 @@ function matchesPlayerFilter(p: PlayerSummary, f: PlayerFilter): boolean {
     (f.traits === undefined || f.traits.length === 0 || f.traits.some((bit) => (d?.traits ?? []).includes(bit))) &&
     (f.women === undefined || isWoman(p.uid) === f.women) &&
     (f.madeByGame === undefined || madeByGame(p.uid) === f.madeByGame) &&
-    (f.attributes ?? []).every((bound) => holds(bound, d?.attributes[bound.key]?.value))
+    (f.attributes ?? []).every((bound) => holds(bound, d?.attributes[bound.key]?.value)) &&
+    ((f.stats?.length ?? 0) === 0 || inSeasonBounds(seasonFixtures(), p, f.stats ?? []))
   );
 }
 
@@ -6383,6 +6386,9 @@ function bySearchRank(a: PlayerSummary, b: PlayerSummary): number {
  * listings, from his profile; null where there is none, and for the full name, a text the row has.
  */
 function playerColumnValue(p: PlayerSummary, id: string): number | null {
+  if (id.startsWith("season.")) {
+    return seasonValue(seasonFixtures(), p, id.slice("season.".length));
+  }
   const d = details(p);
   switch (id) {
     case "height":
@@ -6923,6 +6929,14 @@ function gainedIn(player: PlayerSummary, months: number): number | null {
 
 const growthFixtures = (): GrowthFixtures => ({ players, clubs, ratings, women, detailsOf: details, gainedIn });
 
+const seasonFixtures = (): SeasonFixtures => ({
+  players,
+  clubs,
+  ratings,
+  women,
+  wageOf: (player) => details(player).contract?.wage ?? null,
+});
+
 const watchFixtures = (): WatchFixtures => ({
   players,
   clubs,
@@ -7010,6 +7024,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         findsStaff: true,
         changesWindows: true,
         givesPermits: true,
+        readsSeasons: !recordsAsked.has("noseason"),
         health: mockHealth(),
       };
       mockConnection = info;
@@ -7863,6 +7878,15 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       await new Promise((resolve) => setTimeout(resolve, RULES_MS));
       limitsRead = true;
       return true as T;
+    case "player_season": {
+      const player = players.find((p) => p.uid === Number(args?.uid));
+      if (!player) {
+        throw notFound("player", Number(args?.uid));
+      }
+      return playerSeason(seasonFixtures(), player) as T;
+    }
+    case "performers":
+      return performers(seasonFixtures(), args?.request as PerformerRequest) as T;
     case "wonderkids":
       return wonderkids(growthFixtures(), (args?.request ?? {}) as WonderkidRequest) as T;
     case "prospects":

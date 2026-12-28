@@ -195,6 +195,10 @@ For a build without one, or where a place a profile names does not check out, th
   hundredth of a second. `fmlibre-probe save-file` prints it. Where the object is not found, or is laid out otherwise,
   the editor goes by the paths of saves in the game's memory alone.
 
+- **What the players did this season** (`docs/recon/fm27-season-stats.md`) is in the layout and not in the profiles. The
+  editor looks at 400 players and shows the figures only where 95 of 100 of their records name them; elsewhere the
+  Statistics tab, its columns and filters and Value for money are left out.
+
 With those, and the object layout of the newest build (see below), a build that keeps the layout of the last one shows
 ages, planned retirements, club finances and the tactic in use as before. What stays different for such a build:
 - **No writes by default.** The app says that this version of the game is new to it. It writes nothing until the user
@@ -563,6 +567,8 @@ fmlibre-probe scout --eleven                         # the best and the second e
 fmlibre-probe planner --place 8                      # who to sign for a place, with the costs; --uid for one player, --limits for the league's rules
 fmlibre-probe wonderkids --limit 20                  # the young players with the most to come; --youth: the nations and clubs
 fmlibre-probe wonderkids --future 2002105418         # what a player may be in one to five years
+fmlibre-probe season 2000183492                      # what a player did this season, beside the others of his part of the pitch
+fmlibre-probe season --order wage --max-age 23       # who plays best for what he earns (or price, performance)
 fmlibre-probe staff arteta                           # search staff; staff-member <id> for details; --export FILE as players
 fmlibre-probe clubs tottenham                        # search clubs; club <uid> for details; --export FILE as players
 fmlibre-probe national-teams italia --squad            # a nation's men's and women's teams, and the first one's squad; no writes
