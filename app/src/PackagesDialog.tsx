@@ -177,11 +177,12 @@ export function PackagesDialog({ onClose }: { onClose: () => void }) {
       }
     });
 
-  /** A package of every change of this career that was not undone, and that the save still has. */
+  /** A package of every change of this career by the user's own hand that was not undone, and that the save has. */
   const fromChanges = () =>
     run(async () => {
       const log = await changeLog();
-      const ids = log.filter((change) => change.undoneAt === null && change.inGame !== false).map(({ id }) => id);
+      const own = log.filter(({ origin }) => origin?.kind !== "automation");
+      const ids = own.filter((change) => change.undoneAt === null && change.inGame !== false).map(({ id }) => id);
       const made = await packageOfChanges(ids);
       if (alive.current) {
         open({ kind: "changes", made });

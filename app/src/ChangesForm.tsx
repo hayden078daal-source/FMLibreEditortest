@@ -318,7 +318,7 @@ interface ValueInputProps {
 }
 
 /** A value's input, with the units around it; a date is set in a date input, anything else is a number. */
-function ValueInput({ field, kind, value, label, noteId, hover, range: given, onChange }: ValueInputProps) {
+export function ValueInput({ field, kind, value, label, noteId, hover, range: given, onChange }: ValueInputProps) {
   const date = field?.kind === "date" && kind !== "addYears";
   const range = given ?? (field ? inputRange(field, kind) : { min: 0, max: 0 });
   // As wide as the longest number it takes, a minus sign included.

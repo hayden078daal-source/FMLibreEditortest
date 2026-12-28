@@ -1,6 +1,8 @@
+mod automations;
 mod backroom;
 mod boost;
 mod bridge;
+mod career_file;
 mod careers;
 mod club_records;
 mod development;
@@ -27,22 +29,22 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use fmlibre_core::{
-    Arranged, ArraySource, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change, ChangeRow, Check, Clause, ClauseSet,
-    ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded, CohesionSet, CompetitionPrizes, CompetitionRules,
-    DEVELOPMENT_GIVEN, DIRECTOR_OF_FOOTBALL, Earlier, EditError, Entity, EntityArrays, ExportFormat, ExportHeader,
-    Exported, FeePlan, Field, FixtureError, Fixtures, FmDate, GAME_EXE, GAME_PLUGIN, GameInfo, GamePictures,
-    GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health, Kind, LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted,
-    Listed, Loan, Lock, MANAGER, MoveError, MovePlan, MoveTerms, NameChange, NameKind, Nation, NationalIndex,
-    NationalSide, NationalTeamSummary, NationalUnavailable, NewContract, NewStaffContract, Operation, Paid,
-    PendingChanged, People, PermitSet, PersonNames, Picture, Planned, PlayerDetails, PlayerIndex, PlayerListFilter,
-    PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney, PrizeReadError, PrizeUnavailable,
-    Progress, ROLES, RegistrationSet, RelationSet, RetirementSet, Role, RuleChange, RuleError, RuleReadError,
-    RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, SaveFile, ScoutError, ScoutPosition, ScoutRequest, Scouted,
-    SearchIndex, Season, Session, SessionError, Sponsorship, SponsorshipReadError, SponsorshipUnavailable, SquadMember,
-    SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder,
-    StaffPlan, StaffSummary, TacticsSet, Target, TemplateError, Tie, TieTarget, Timeline, WindowChange,
-    competition_prizes, diagnostics_report, fill_tie_names, find_game, logo_accent, lower_is_better, nations,
-    secondary_nation_names, sort_players_by, sort_staff_by, timeline_values, trained_names,
+    Arranged, ArraySource, AutomationError, Automations, Buyer, COHESION_RANGE, CaptainRole, CaptainSet, Change,
+    ChangeRow, Check, Clause, ClauseSet, ClubDetails, ClubFilter, ClubIndex, ClubMove, ClubSummary, Coded, CohesionSet,
+    CompetitionPrizes, CompetitionRules, DEVELOPMENT_GIVEN, DIRECTOR_OF_FOOTBALL, Earlier, EditError, Entity,
+    EntityArrays, ExportFormat, ExportHeader, Exported, FeePlan, Field, FixtureError, Fixtures, FmDate, GAME_EXE,
+    GAME_PLUGIN, GameInfo, GamePictures, GraphicsCounts, GraphicsIndex, HOMEGROWN_RULES, Healed, Health, Kind,
+    LOAN_EXPIRES, LOAN_OPTION_FEE, Lifted, Listed, Loan, Lock, MANAGER, MoveError, MovePlan, MoveTerms, NameChange,
+    NameKind, Nation, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable, NewContract,
+    NewStaffContract, Operation, Paid, PendingChanged, People, PermitSet, PersonNames, Picture, Planned, PlayerDetails,
+    PlayerIndex, PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney,
+    PrizeReadError, PrizeUnavailable, Progress, ROLES, RegistrationSet, RelationSet, RetirementSet, Role, RuleChange,
+    RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, SaveFile, ScoutError, ScoutPosition,
+    ScoutRequest, Scouted, SearchIndex, Season, Session, SessionError, Sponsorship, SponsorshipReadError,
+    SponsorshipUnavailable, SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename, StaffChange, StaffDetails,
+    StaffFilter, StaffIndex, StaffOrder, StaffPlan, StaffSummary, TacticsSet, Target, TemplateError, Tie, TieTarget,
+    Timeline, Watch, WindowChange, competition_prizes, diagnostics_report, fill_tie_names, find_game, logo_accent,
+    lower_is_better, nations, secondary_nation_names, sort_players_by, sort_staff_by, timeline_values, trained_names,
 };
 use fmlibre_core::{BondSet, InternationalSet, KnowledgeSet, LanguageSet, PromiseSet, TendencySet};
 use fmlibre_core::{ColumnValue, player_extra, staff_extra};
@@ -55,7 +57,11 @@ use fmlibre_mem::{Process, find_processes, is_current_process_elevated, is_user_
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 
+use crate::automations::{
+    AUTOMATION_EVERY, AUTOMATIONS_FOLDER, AutomationFile, Pulse, automations_of, open_automations, take_turn,
+};
 use crate::boost::{Boost, Seen, Settle};
+use crate::career_file::career_file_name;
 use crate::careers::{Career, Careers};
 use crate::club_records::{ClubNote, UndoRecord};
 use crate::development::{Pace, day_number};
@@ -66,7 +72,7 @@ use crate::registration::{RegistrationNote, WindowNote};
 use crate::seasons::SeasonRead;
 use crate::templates::{PendingMass, PendingTemplate, TEMPLATES_FILE};
 use crate::transfers::{Clauses, Revised};
-use crate::watching::{WATCH_FOLDER, WatchFile, watch_file_name};
+use crate::watching::{WATCH_FOLDER, WatchFile};
 
 /// The environment variable that names the graphics folder to read packs from, instead of
 /// `Documents\Sports Interactive\Football Manager 27\graphics` on Windows and
@@ -127,6 +133,12 @@ struct Connection {
     records: Records,
     /// The career's watch lists, and the notices of the players in them.
     watch: WatchFile,
+    /// What the app does in the career by itself, and the day it last saw to that, with what there was to do then (see
+    /// `CareerFile::revision`).
+    automations: AutomationFile,
+    seen_to: Option<(FmDate, u32)>,
+    /// The game's day when the players, the staff and the clubs were read.
+    lists_day: Option<FmDate>,
     /// The mass edit last previewed, until it is applied or replaced.
     mass: Option<PendingMass>,
     /// The recipe or template last worked out for one and shown, until it is applied or replaced.
@@ -931,28 +943,31 @@ fn timeline_file_name(save: &str) -> String {
 }
 
 /// What a reload keeps of the connection before while the game has the same career: its change log, its history, the
-/// records of its players and its watch lists. With what tells whether the game has loaded a save since the lists were
-/// read, once the log's own changes are to be taken for earlier ones (see `Connection::forget_places`): whether the
-/// game said so (see `Session::save_changed`), and where the lists found the people, clubs and national teams of those
-/// changes.
+/// records of its players, its watch lists and its automations. With what tells whether the game has loaded a save since
+/// the lists were read, once the log's own changes are to be taken for earlier ones (see `Connection::forget_places`):
+/// whether the game said so (see `Session::save_changed`), and where the lists found the people, clubs and national
+/// teams of those changes.
 struct Kept {
     save: Option<String>,
     log: Vec<LoggedChange>,
     history: History,
     records: Records,
     watch: WatchFile,
+    automations: AutomationFile,
     loaded: bool,
     places: HashSet<(Entity, u32, u64)>,
 }
 
 /// Where the app keeps the history of each career's changes (see `History`) and the records of how its players
 /// develop (see `Records`); none when it has no data folder.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct DataFolders {
     history: Option<PathBuf>,
     timeline: Option<PathBuf>,
     /// The folder that keeps the careers' watch lists (see `watching.rs`).
     watch: Option<PathBuf>,
+    /// The folder that keeps the careers' automations (see `automations.rs`).
+    automations: Option<PathBuf>,
     /// The file that keeps the careers' names (see `careers.rs`).
     careers: Option<PathBuf>,
     /// The files that keep the templates and the packages (see `NamedList`).
@@ -1115,6 +1130,7 @@ impl Connection {
         // The game may have loaded a save or moved on since the checks last ran; the date the lists' ages are worked
         // out from is one of them.
         session.recheck();
+        let lists_day = session.game_date();
         // The file the save is in is looked for while the lists are read, and the lists are read at the same time as
         // one another: each takes a while, and none needs another to be read first.
         let (file, players, staff, clubs, nationals) = std::thread::scope(|scope| {
@@ -1136,17 +1152,19 @@ impl Connection {
         // The career: its human managers, and the file its save is in where that is known.
         let save = save_of(&session, &humans).map(|managers| careers::key_of(&managers, file.as_ref()));
         let staff = StaffIndex::new(staff);
-        let (history, log, records, watch, reread) = match kept {
+        let open_watch = || WatchFile::open(folders.watch.as_deref(), save.as_deref());
+        let open_automations = || open_automations(folders, save.as_deref(), file.is_some());
+        let (history, log, records, watch, automations, reread) = match kept {
             Some(kept) if kept.save == save => {
                 // A file that could not be read the last time may be read now.
-                let open = || WatchFile::open(folders.watch.as_deref(), save.as_deref());
-                let watch = if kept.watch.is_kept() { kept.watch } else { open() };
-                (kept.history, kept.log, kept.records, watch, Some((kept.loaded, kept.places)))
+                let watch = if kept.watch.is_kept() { kept.watch } else { open_watch() };
+                let automations = if kept.automations.is_kept() { kept.automations } else { open_automations() };
+                (kept.history, kept.log, kept.records, watch, automations, Some((kept.loaded, kept.places)))
             }
             _ => {
                 let (history, log) = History::open(folders.history.as_deref(), save.as_deref());
                 let records = Records::open(folders.timeline.as_deref(), save.as_deref());
-                (history, log, records, WatchFile::open(folders.watch.as_deref(), save.as_deref()), None)
+                (history, log, records, open_watch(), open_automations(), None)
             }
         };
         let next_id = log.iter().filter_map(|logged| logged.batch).max().unwrap_or(0) + 1;
@@ -1173,6 +1191,9 @@ impl Connection {
             history,
             records,
             watch,
+            automations,
+            seen_to: None,
+            lists_day,
             mass: None,
             template: None,
             package: None,
@@ -1420,6 +1441,14 @@ impl Connection {
         self.log.is_empty() && self.frozen.is_empty() && self.remembered(path).is_none_or(|entry| entry.is_empty())
     }
 
+    /// How much is frozen in the career now: what `unfreeze_all` ends, but for what waits for the user's word.
+    fn freezes(&self) -> usize {
+        let frozen = &self.frozen;
+        let held = [&frozen.attributes, &frozen.fitness, &frozen.positions, &frozen.staff];
+        let ruled = frozen.player_rules.len() + frozen.staff_rules.len();
+        held.iter().map(|held| held.len()).sum::<usize>() + frozen.money.len() + ruled
+    }
+
     /// What the window shows about the career (see `CareerInfo`).
     fn career_info(&self, path: Option<&Path>, folders: &DataFolders) -> Option<CareerInfo> {
         let key = self.save.as_ref()?;
@@ -1427,11 +1456,7 @@ impl Connection {
         let (frozen, development) = if self.held_back {
             remembered.saves.get(key).map_or((0, 0), RememberedSave::counts)
         } else {
-            let frozen = &self.frozen;
-            let held = [&frozen.attributes, &frozen.fitness, &frozen.positions, &frozen.staff];
-            let ruled = frozen.player_rules.len() + frozen.staff_rules.len();
-            let held = held.iter().map(|held| held.len()).sum::<usize>() + frozen.money.len() + ruled;
-            (held, frozen.development.len())
+            (self.freezes(), self.frozen.development.len())
         };
         // A save the app has not seen may be a career it knows under another file's name, or from before files were
         // told apart: the careers of the same managers the app kept something for.
@@ -1448,7 +1473,8 @@ impl Connection {
                 let held = remembered.saves.get(other).is_some_and(|entry| !entry.is_empty());
                 let history = folders.history.as_ref().map(|folder| folder.join(history_file_name(other)));
                 let changes = history.as_deref().map_or(0, |path| read_history(path).0.len());
-                if held || changes > 0 {
+                let automations = folders.automations.as_deref().map_or(0, |folder| automations_of(folder, other));
+                if held || changes > 0 || automations > 0 {
                     let career = known.careers.get(other).cloned().unwrap_or_default();
                     earlier.push(EarlierCareer {
                         key: other.to_owned(),
@@ -1457,6 +1483,7 @@ impl Connection {
                         frozen,
                         development,
                         changes,
+                        automations,
                     });
                 }
             }
@@ -1488,9 +1515,13 @@ impl Connection {
             return Err(Failure::new("career.started", "Something was already written or frozen in this career."));
         }
         let moved = |err: std::io::Error| Failure::new("career.files", err.to_string());
-        // The watch lists already made in this career stay, after the earlier one's.
+        // The watch lists and the automations already made in this career stay, after the earlier one's.
         if let Some(folder) = &folders.watch {
-            self.watch.continue_from(&folder.join(watch_file_name(from))).map_err(moved)?;
+            self.watch.continue_from(&folder.join(career_file_name(from)), Watch::take_lists).map_err(moved)?;
+        }
+        if let Some(folder) = &folders.automations {
+            let from = folder.join(career_file_name(from));
+            self.automations.continue_from(&from, Automations::take_from).map_err(moved)?;
         }
         if let Some(path) = path {
             let mut remembered = Remembered::read(path);
@@ -1524,6 +1555,7 @@ impl Connection {
         self.log = log;
         self.records = Records::open(folders.timeline.as_deref(), Some(&key));
         self.watch = WatchFile::open(folders.watch.as_deref(), Some(&key));
+        self.automations = open_automations(folders, Some(&key), self.file.is_some());
         self.next_id = self.log.iter().filter_map(|logged| logged.batch).max().unwrap_or(0) + 1;
         self.check_earlier();
         let refrozen = self.restore_frozen(path);
@@ -2719,9 +2751,12 @@ impl Connection {
         }
     }
 
-    /// Adds `logged` to the log, and to the history of the career.
+    /// Adds `logged` to the log, and to the history of the career unless the log lists it only until the next like it
+    /// (see `Origin::passing`).
     fn push_log(&mut self, logged: LoggedChange) -> LoggedChange {
-        self.history.add(&HistoryLine::Change(Box::new(StoredChange::of(&logged, &self.history.session))));
+        if !logged.origin.as_ref().is_some_and(|origin| origin.passing) {
+            self.history.add(&HistoryLine::Change(Box::new(StoredChange::of(&logged, &self.history.session))));
+        }
         self.log.push(logged.clone());
         self.writes += 1;
         logged
@@ -5055,12 +5090,13 @@ impl Took {
     }
 }
 
-/// How long the work the app does by itself held the connection: the hold of what is frozen, boosted or sped up, and
-/// the look for a weekly record of the players that is due.
+/// How long the work the app does by itself held the connection: the hold of what is frozen, boosted or sped up, the
+/// look for a weekly record of the players that is due, and the runs of the career's automations.
 #[derive(Default)]
 struct Background {
     hold: Took,
     record: Took,
+    automations: Took,
 }
 
 impl Background {
@@ -5068,9 +5104,11 @@ impl Background {
     /// window.
     fn lines(&self, load_ms: u128) -> String {
         format!(
-            "Timings:\n  Reading the game: {load_ms} ms\n  Hold of frozen values: {}\n  Weekly record: {}\n",
+            "Timings:\n  Reading the game: {load_ms} ms\n  Hold of frozen values: {}\n  Weekly record: {}\n  \
+             Automations: {}\n",
             self.hold.line(),
-            self.record.line()
+            self.record.line(),
+            self.automations.line()
         )
     }
 }
@@ -5111,6 +5149,7 @@ struct EarlierCareer {
     development: usize,
     /// How many changes its history lists.
     changes: usize,
+    automations: usize,
 }
 
 /// A career with what turning it on froze and sped up again, when anything.
@@ -5425,6 +5464,7 @@ macro_rules! coded_failures {
 }
 
 coded_failures!(
+    AutomationError,
     EditError,
     MoveError,
     PrizeError,
@@ -5602,13 +5642,15 @@ async fn reload(
         // Asked before the lists are read again, which takes what the game has loaded now for what the editor read.
         let loaded = old.session.save_changed();
         let places = old.places();
-        let Connection { mut session, save, frozen, log, history, records, watch, career, held_back, .. } = old;
+        let Connection {
+            mut session, save, frozen, log, history, records, watch, automations, career, held_back, ..
+        } = old;
         // The lists go before they are read again: the app would hold both meanwhile.
         drop((old.players, old.staff, old.clubs));
         if let Some(own) = Arc::get_mut(&mut session) {
             own.find_missing_arrays();
         }
-        let kept = Kept { save: save.clone(), log, history, records, watch, loaded, places };
+        let kept = Kept { save: save.clone(), log, history, records, watch, automations, loaded, places };
         let mut connection = Connection::load(session, &folders, Some(kept))?;
         if connection.save == save {
             connection.frozen = frozen;
@@ -8852,6 +8894,7 @@ pub fn run() {
                 history: data.as_ref().map(|folder| folder.join(HISTORY_FOLDER)),
                 timeline: data.as_ref().map(|folder| folder.join(TIMELINE_FOLDER)),
                 watch: data.as_ref().map(|folder| folder.join(WATCH_FOLDER)),
+                automations: data.as_ref().map(|folder| folder.join(AUTOMATIONS_FOLDER)),
                 careers: data.as_ref().map(|folder| folder.join(careers::CAREERS_FILE)),
                 templates: data.as_ref().map(|folder| folder.join(TEMPLATES_FILE)),
                 packages: data.as_ref().map(|folder| folder.join(PACKAGES_FILE)),
@@ -8909,6 +8952,15 @@ pub fn run() {
                     if taken {
                         handle.state::<Background>().record.note(started.elapsed());
                     }
+                }
+            });
+            // The career's automations, on the days the user picked for them.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut pulse = Pulse::default();
+                loop {
+                    std::thread::sleep(AUTOMATION_EVERY);
+                    take_turn(&handle, &mut pulse);
                 }
             });
             Ok(())
@@ -9049,6 +9101,14 @@ pub fn run() {
             packages::order_scenario,
             packages::plan_package,
             packages::apply_package,
+            automations::automations,
+            automations::automation_news,
+            automations::keep_automation,
+            automations::switch_automation,
+            automations::stop_automations,
+            automations::delete_automation,
+            automations::run_automation,
+            automations::plan_automation,
             undo_batch,
             plan_club_move,
             room_makers,
@@ -9161,6 +9221,7 @@ mod tests {
     fn no_command_runs_on_the_windows_thread() {
         let sources = [
             include_str!("lib.rs"),
+            include_str!("automations.rs"),
             include_str!("bridge.rs"),
             include_str!("planner.rs"),
             include_str!("self_update.rs"),
@@ -9277,7 +9338,7 @@ mod tests {
         assert_eq!(
             background.lines(5234),
             "Timings:\n  Reading the game: 5234 ms\n  Hold of frozen values: 1 turns, 2.0 ms last, 2.0 ms worst\n  \
-             Weekly record: none yet\n"
+             Weekly record: none yet\n  Automations: none yet\n"
         );
     }
 
@@ -9504,6 +9565,38 @@ mod tests {
             stored: None,
             undo: None,
         }
+    }
+
+    #[test]
+    fn an_automation_s_passing_changes_make_way_for_those_of_its_next_run() {
+        use fmlibre_core::Run;
+
+        use crate::automations::{Written, make_way, written_by};
+        use crate::packages::OriginKind;
+
+        let today = FmDate { year: 2033, month: 10, day: 17 };
+        let of = |id: usize, run: u64, passing: bool| LoggedChange {
+            origin: Some(Origin { kind: OriginKind::Automation, name: "Mondays".to_owned(), run: Some(run), passing }),
+            ..logged(id, "condition", 70, 100, Some(run as u32))
+        };
+        // The runs of one automation: at 1 and 2, and 3, which is not noted among them yet.
+        let runs = [Run::on(today, 2), Run::on(today, 1)];
+        let by_hand = logged(1, "attribute.pace", 12, 14, None);
+        let mut log = vec![by_hand, of(2, 1, true), of(3, 9, true), of(4, 2, false), of(5, 3, true)];
+        let ids = |log: &[LoggedChange]| log.iter().map(|logged| logged.id).collect::<Vec<_>>();
+        // A run that wrote nothing takes nothing out.
+        make_way(&mut log, &runs, 4);
+        assert_eq!(ids(&log), [1, 2, 3, 4, 5]);
+        // Only the passing changes of this automation go: not the user's own, another's, or one the history keeps.
+        make_way(&mut log, &runs, 3);
+        assert_eq!(ids(&log), [1, 3, 4, 5]);
+
+        // What is left of a run: one change to undo, one the user undid, and one the game holds another value of.
+        log.extend([
+            LoggedChange { undone_at: Some(5), ..of(6, 2, false) },
+            LoggedChange { undoable: false, ..of(7, 2, false) },
+        ]);
+        assert_eq!(written_by(&log, &runs), [Written { run: 2, batch: 2, standing: 2, undoable: 1 }]);
     }
 
     /// `logged` as a line of the history of the connection called `session`.

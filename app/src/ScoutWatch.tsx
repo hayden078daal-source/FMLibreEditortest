@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { call } from "./api";
 import { describeError, formatDate, formatNumber, formatPercent } from "./format";
-import { positionLabel, scoutingText } from "./labels";
+import { automationText, positionLabel, scoutingText } from "./labels";
 import { PlayerSearch } from "./PlayerSearch";
 import { ClubLine, PlayerName, RowActions, shortMoney, signed } from "./ScoutParts";
 import type { PlayerSummary, WatchedRow, WatchList, WatchNotice } from "./types";
@@ -149,16 +149,18 @@ function Notices({
             const [first] = notice.players;
             const list = lists.find((one) => one.id === notice.list);
             const single = notice.count === 1 && first !== undefined;
+            // An automation tells of contracts that end within any number of months; the lists', within half a year.
+            const many =
+              notice.by === undefined
+                ? words.many(formatNumber(notice.count), first === undefined ? "" : formatNumber(first.amount))
+                : automationText.told(notice.count);
             return (
               <li key={notice.id} data-kind={notice.kind} data-unread={!notice.read || undefined}>
                 <div className="watch-notice-head">
-                  <strong>
-                    {single
-                      ? words.one(shownAmount(notice.kind, first.amount), first.club ?? "")
-                      : words.many(formatNumber(notice.count), first === undefined ? "" : formatNumber(first.amount))}
-                  </strong>
+                  <strong>{single ? words.one(shownAmount(notice.kind, first.amount), first.club ?? "") : many}</strong>
                   <span className="muted">
                     {formatDate(notice.date)}
+                    {notice.by !== undefined && ` · ${notice.by}`}
                     {list !== undefined && (
                       <>
                         {" · "}

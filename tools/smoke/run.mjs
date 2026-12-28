@@ -12,6 +12,7 @@ import { Report } from "./lib/report.mjs";
 import * as ability from "./tests/ability.mjs";
 import * as arrange from "./tests/arrange.mjs";
 import * as lend from "./tests/lend.mjs";
+import * as automations from "./tests/automations.mjs";
 import * as backroom from "./tests/backroom.mjs";
 import * as best from "./tests/best.mjs";
 import * as boost from "./tests/boost.mjs";
@@ -71,7 +72,7 @@ import * as whatsnew from "./tests/whatsnew.mjs";
 
 /** In the order they run: the ones that only read first. */
 const TESTS = [
-  connect, home, dialog, palette, favourites, scouting, planner, prospects, season, watch, clubs, clublists, nationals, prizes, rules, packages, registration, backroom, recipes, shape, whatsnew,
+  connect, home, dialog, palette, favourites, scouting, planner, prospects, season, watch, clubs, clublists, nationals, prizes, rules, packages, automations, registration, backroom, recipes, shape, whatsnew,
   progress,
   ability, substitutes, timing,
   edit, history, mass, templates, changes, centre,
