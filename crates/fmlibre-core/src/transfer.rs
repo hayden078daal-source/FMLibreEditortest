@@ -279,6 +279,8 @@ pub enum MoveError {
     NotInjured,
     /// Lifting bans asked for a player who has none.
     NotBanned,
+    /// Taking away recurring injuries asked for a player who has none.
+    NoRecurringInjury,
     /// The player has no tie at this place in his list of relations, or it is not one the editor changes.
     NoRelation {
         index: usize,
@@ -535,6 +537,7 @@ impl fmt::Display for MoveError {
             ),
             MoveError::NotInjured => f.write_str("the player has no injury to heal"),
             MoveError::NotBanned => f.write_str("the player has no ban to lift"),
+            MoveError::NoRecurringInjury => f.write_str("the player has no recurring injury to remove"),
             MoveError::NoRelation { index } => {
                 write!(f, "the player has no nationality or homegrown tie number {index}")
             }
@@ -737,6 +740,7 @@ impl Coded for MoveError {
             MoveError::NoRoom { .. } => "move.noRoom",
             MoveError::NotInjured => "heal.notInjured",
             MoveError::NotBanned => "ban.notBanned",
+            MoveError::NoRecurringInjury => "recurring.none",
             MoveError::NoRelation { .. } => "relation.missing",
             MoveError::RelationsFull => "relation.noRoom",
             MoveError::WrongTarget => "relation.target",

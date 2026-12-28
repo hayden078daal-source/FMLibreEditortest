@@ -434,6 +434,7 @@ const errors: ErrorTexts = {
     "eine Klausel.",
   "heal.notInjured": () => "Der Spieler hat keine Verletzung, die sich heilen ließe.",
   "ban.notBanned": () => "Der Spieler hat keine Sperre, die sich aufheben ließe.",
+  "recurring.none": () => "Der Spieler hat keine wiederkehrende Verletzung, die sich entfernen ließe.",
   "relation.missing": () => `Diese Nationalität oder Ausbildung steht nicht mehr in der Liste des Spielers; ${reload}.`,
   "relation.noRoom": () =>
     "Die Liste des Spielers hat keinen Platz, und der Editor kann sie nicht vergrößern; ändern Sie stattdessen einen " +
@@ -847,6 +848,7 @@ export const de: Strings = {
     knowledge: "Kenntnis einer Nation",
     club: "Verein",
     injuries: "Verletzungen",
+    recurring_injuries: "Wiederkehrende Verletzungen",
     cohesion: "Teambuilding",
     tactics: "Taktische Vertrautheit",
     bans: "Sperren",
@@ -1112,6 +1114,9 @@ export const de: Strings = {
     injuryBack: (dates) => `Voraussichtliche Rückkehr: ${dates}`,
     heal: "Heilen",
     healTitle: "Heilt jede Verletzung dieses Spielers im Spiel",
+    noRecurringInjuries: "Keine wiederkehrenden Verletzungen",
+    removeRecurring: "Entfernen",
+    removeRecurringTitle: "Entfernt jede wiederkehrende Verletzung dieses Spielers im Spiel",
     noBans: "Keine Sperren",
     banMatches: (matches) => (matches === 1 ? "1 Spiel" : `${format(matches)} Spiele`),
     banStarted: (date) => `Seit ${date}`,
@@ -2469,6 +2474,8 @@ export const de: Strings = {
     optionRemoved: (amount) => `Kaufoption (${amount}) entfernt`,
     healed: (count) => (count === 1 ? "1 Verletzung geheilt" : `${format(count)} Verletzungen geheilt`),
     lifted: (count) => (count === 1 ? "1 Sperre aufgehoben" : `${format(count)} Sperren aufgehoben`),
+    recurringRemoved: (count) =>
+      count === 1 ? "1 wiederkehrende Verletzung entfernt" : `${format(count)} wiederkehrende Verletzungen entfernt`,
     keptPlaying: (date) => (date === null ? "Spielt weiter" : `Karriereende am ${date} verhindert`),
     count: (total, undone) => {
       const count = changeCount(total);

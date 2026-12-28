@@ -80,6 +80,12 @@ traits = 0x348
 # starts with the list (begin, end, capacity) of his current injuries; a player who has got
 # over his injuries keeps the record with an empty list.
 injuries = 0xF8
+# The injuries that keep coming back to him, which the game shows as his recurring injuries (#457, see
+# docs/recon/fm27-injuries.md): three places of 4 bytes, filled from the first on. i16 the row of the kind in the table
+# of injuries (-1 for none), u8 how many times he has had it, u8 the side of the body in the top two bits, as in a
+# current injury, and below them 0 to 30. An empty place reads FF FF 00 C0. Found by pdalu on the Mac, and read here on
+# Game Pass 0.9.2701.0: of 70,628 players 4,477 have one, 231 two and 12 three (Ryan Sessegnon).
+recurring_injuries = 0x20C
 # i32, pounds: the transfer value. The game shows it in euros (about 1.166 a pound), as a range starting at it while
 # the club's scouts do not know him well; 300,000,000 is "Not for Sale". Read on the Steam save (15 August 2027):
 # Haaland 226,496,256 (€264M - €287M), Pinto Pedrosa 21,647,602 (€25M - €30M), Pizzignacco 6,355 (€2.5K - €12K).

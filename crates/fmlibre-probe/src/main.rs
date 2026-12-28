@@ -17,8 +17,8 @@ use fmlibre_core::{
     GAME_EXE, GAME_PLUGIN, GameInfo, GamePictures, GraphicsIndex, InLeague, Kind, LimitCount, LoadedSave, Loan,
     LoanDeal, MANAGER, Manager, MoveTerms, NameKind, NationKnowledge, PERSONALITY, POSITIONS, PermitState,
     PersonDetails, PersonNames, Picture, PlanRequest, PlayerFilter, PlayerIndex, PlayerOrder, PlayerSort, PrizeAmount,
-    PrizeMoney, PrizeStage, ProfileNotes, PromiseEdit, Prospect, Purpose, STAFF_ATTRIBUTE_GROUPS, SUPPORTER_MIX,
-    SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season, Session, SessionError,
+    PrizeMoney, PrizeStage, ProfileNotes, PromiseEdit, Prospect, Purpose, RecurringInjury, STAFF_ATTRIBUTE_GROUPS,
+    SUPPORTER_MIX, SUPPORTER_TRAITS, Scale, ScanOptions, ScoutOrder, ScoutRequest, Season, Session, SessionError,
     SponsorshipReadError, SquadLimits, SquadRule, StaffIndex, StrongFoot, Target, Tie, TieTarget, ValueModel,
     WonderkidOrder, WonderkidRequest, date_line, diagnostics_report, finance_line, find_game, future_profile, job_name,
     layout_line, manager_line, nations, profile_text, retirement_line, saves_loaded_line, scan_object_arrays,
@@ -857,6 +857,21 @@ enum Command {
         #[arg(long)]
         restore: bool,
         /// With --restore, how many seconds to wait before listing them again, to look at the game.
+        #[arg(long, default_value_t = 0)]
+        hold: u64,
+    },
+    /// Show the injuries that keep coming back to a player, and with --remove remove them in the running game; with no
+    /// UID, list every player who has one.
+    Recurring {
+        /// The player's UID.
+        uid: Option<u32>,
+        /// Remove them: empty his places for them.
+        #[arg(long, requires = "uid")]
+        remove: bool,
+        /// With --remove, put them back afterwards and check it.
+        #[arg(long)]
+        restore: bool,
+        /// With --restore, how many seconds to wait before putting them back, to look at the game.
         #[arg(long, default_value_t = 0)]
         hold: u64,
     },
@@ -1777,6 +1792,7 @@ fn run(cli: Cli) -> Result<()> {
                 | Command::Swap { .. }
                 | Command::Heal { heal: true, .. }
                 | Command::Bans { lift: true, .. }
+                | Command::Recurring { remove: true, .. }
                 | Command::Retirements { keep: true, .. }
                 | Command::StaffRetirement { keep: true, .. }
                 | Command::ClauseSet { .. }
@@ -2036,6 +2052,10 @@ fn run(cli: Cli) -> Result<()> {
         Command::Heal { uid, heal, restore, hold } => {
             let restore_after = restore.then_some(hold);
             heal_player(&connect(process, ArraySource::ProfileFirst)?, uid, heal, restore_after)
+        }
+        Command::Recurring { uid, remove, restore, hold } => {
+            let restore_after = restore.then_some(hold);
+            recurring_injuries(&connect(process, ArraySource::ProfileFirst)?, uid, remove, restore_after)
         }
         Command::Bans { uid, lift, restore, hold } => {
             let restore_after = restore.then_some(hold);
@@ -7997,6 +8017,59 @@ fn heal_player(session: &Session, uid: u32, heal: bool, restore_after: Option<u6
         }
         session.undo_heal(&done)?;
         ensure!(show("restored")? == before, "his injuries are not all back");
+    }
+    Ok(())
+}
+
+fn recurring_injuries(session: &Session, uid: Option<u32>, remove: bool, restore_after: Option<u64>) -> Result<()> {
+    let players = PlayerIndex::new(session.players()?);
+    let listed = |injuries: &[RecurringInjury]| -> String {
+        if injuries.is_empty() {
+            return "none".to_owned();
+        }
+        let named = |injury: &RecurringInjury| format!("{} ({}x)", injury.name.as_deref().unwrap_or("?"), injury.times);
+        injuries.iter().map(named).collect::<Vec<String>>().join(", ")
+    };
+    let Some(uid) = uid else {
+        let (mut with, mut unread) = (0, 0);
+        for player in players.iter() {
+            let Ok(Some(injuries)) = session.recurring_injuries(player) else {
+                unread += 1;
+                continue;
+            };
+            if !injuries.is_empty() {
+                with += 1;
+                println!(
+                    "{:>10}  {:<26}  {:<26}  {}",
+                    player.uid,
+                    clip(&player.name, 26),
+                    clip(player.club.as_deref().unwrap_or("-"), 26),
+                    listed(&injuries)
+                );
+            }
+        }
+        println!("{with} of {} player(s) with a recurring injury; {unread} could not be read.", players.len());
+        return Ok(());
+    };
+    let player = players.get(uid).with_context(|| format!("no player with UID {uid}"))?;
+    let show = |label: &str| -> Result<Vec<RecurringInjury>> {
+        let injuries = session.recurring_injuries(player)?.context("the layout does not place recurring injuries")?;
+        println!("{} (UID {uid}), recurring injuries {label}: {}", player.name, listed(&injuries));
+        Ok(injuries)
+    };
+    let before = show("now")?;
+    if !remove {
+        return Ok(());
+    }
+    let done = session.apply_remove_recurring(&session.plan_remove_recurring(player)?)?;
+    ensure!(show("removed")?.is_empty(), "he still has recurring injuries");
+    if let Some(hold) = restore_after {
+        if hold > 0 {
+            println!("  putting them back in {hold} s");
+            std::thread::sleep(std::time::Duration::from_secs(hold));
+        }
+        session.undo_remove_recurring(&done)?;
+        ensure!(show("restored")? == before, "his recurring injuries are not all back");
     }
     Ok(())
 }

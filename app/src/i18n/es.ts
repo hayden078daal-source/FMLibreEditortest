@@ -384,6 +384,7 @@ const errors: ErrorTexts = {
   "move.notApplied": () => "Se escribió en la memoria, pero al releerla dio otra cosa.",
   "heal.notInjured": () => "El jugador no tiene ninguna lesión que curar.",
   "ban.notBanned": () => "El jugador no tiene ninguna sanción que levantar.",
+  "recurring.none": () => "El jugador no tiene ninguna lesión recurrente que quitar.",
   "relation.missing": () => `Esa nacionalidad o formación ya no está en la lista del jugador; ${reload}.`,
   "relation.noRoom": () =>
     "La lista del jugador no tiene sitio y el editor no puede ampliarla; cambia una de sus entradas en su lugar.",
@@ -779,6 +780,7 @@ export const es: Strings = {
     knowledge: "Conocimiento de un país",
     club: "Club",
     injuries: "Lesiones",
+    recurring_injuries: "Lesiones recurrentes",
     cohesion: "Cohesión",
     tactics: "Familiaridad táctica",
     bans: "Sanciones",
@@ -1039,6 +1041,9 @@ export const es: Strings = {
     injuryBack: (dates) => `Regreso previsto: ${dates}`,
     heal: "Curar",
     healTitle: "Curar todas las lesiones de este jugador en el juego",
+    noRecurringInjuries: "Sin lesiones recurrentes",
+    removeRecurring: "Quitar",
+    removeRecurringTitle: "Quitar todas las lesiones recurrentes de este jugador en el juego",
     noBans: "Sin sanciones",
     banMatches: (matches) => (matches === 1 ? "1 partido" : `${format(matches)} partidos`),
     banStarted: (date) => `Desde el ${date}`,
@@ -2389,6 +2394,8 @@ export const es: Strings = {
     optionRemoved: (amount) => `Opción de compra (${amount}) eliminada`,
     healed: (count) => (count === 1 ? "1 lesión curada" : `${format(count)} lesiones curadas`),
     lifted: (count) => (count === 1 ? "1 sanción levantada" : `${format(count)} sanciones levantadas`),
+    recurringRemoved: (count) =>
+      count === 1 ? "1 lesión recurrente quitada" : `${format(count)} lesiones recurrentes quitadas`,
     keptPlaying: (date) => (date === null ? "Seguirá jugando" : `Retirada del ${date} evitada`),
     count: (total, undone) => {
       const count = changeCount(total);

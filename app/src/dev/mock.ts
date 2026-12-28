@@ -130,6 +130,7 @@ import type {
   Health,
   Ban,
   Injury,
+  RecurringInjury,
   LoanDetails,
   Tie,
   Clause,
@@ -617,6 +618,7 @@ function details(player: PlayerSummary): PlayerDetails {
     jadedness: Math.round(-500 + next() * 600),
     traits: [7, 10, 19, 20, 35, 43, 51].filter(() => next() < 0.4),
     injuries: injuriesOf(player.uid),
+    recurringInjuries: recurringInjuriesOf(player.uid),
     bans: bansOf(player.uid),
     ties: tiesOf(player),
     tieRoom: tieRoomOf(player),
@@ -711,6 +713,21 @@ function injuriesOf(uid: number): Injury[] {
   const injuries = [injury("Hamstring strain", 4, 21, 35)];
   if (uid % 2 === 0) {
     injuries.push(injury("Twisted ankle", 1, 7, 12));
+  }
+  return injuries;
+}
+
+/** The fixture players whose recurring injuries were removed through the editor, by UID, while that is not undone. */
+const recurringRemoved = new Set<number>();
+
+/** The recurring injuries of a fixture player: every third one has one or two, until they are removed. */
+function recurringInjuriesOf(uid: number): RecurringInjury[] {
+  if (uid % 3 !== 0 || recurringRemoved.has(uid)) {
+    return [];
+  }
+  const injuries = [{ name: "Calf strain", times: 3 }];
+  if (uid % 2 === 0) {
+    injuries.push({ name: "Partially torn hamstring", times: 1 });
   }
   return injuries;
 }
@@ -1909,7 +1926,7 @@ const isPlainChange = (change: LoggedChange): boolean =>
   !change.substitutes &&
   !change.recall &&
   !change.record &&
-  !["injuries", "bans", "retirement", "cohesion", "tactics"].includes(change.field);
+  !["injuries", "recurring_injuries", "bans", "retirement", "cohesion", "tactics"].includes(change.field);
 
 /** `change` as `change_log` lists it: an undone change of a plain field can be written again. */
 const listed = (change: LoggedChange): ListedChange => ({
@@ -3032,6 +3049,11 @@ function undoChange(id: number): LoggedChange {
     entry.undoneAt = Date.now();
     return { ...entry };
   }
+  if (entry.field === "recurring_injuries") {
+    recurringRemoved.delete(entry.uid);
+    entry.undoneAt = Date.now();
+    return { ...entry };
+  }
   if (entry.field === "cohesion") {
     cohesionSet.set(entry.uid, entry.old);
     entry.undoneAt = Date.now();
@@ -4047,6 +4069,35 @@ function liftBans(uid: number, batch: number | null = null): LoggedChange {
     earlier: false,
     undoable: true,
     batch,
+  };
+  changes.push(logged);
+  return { ...logged };
+}
+
+/** `remove_recurring_injuries`: logged as a change of the fixture player's `recurring_injuries` to none. */
+function removeRecurringInjuries(uid: number): LoggedChange {
+  const player = players.find((p) => p.uid === uid);
+  if (!player) {
+    throw notFound("player", uid);
+  }
+  const injuries = recurringInjuriesOf(uid).length;
+  if (injuries === 0) {
+    throw failure("recurring.none", "the player has no recurring injury to remove");
+  }
+  recurringRemoved.add(uid);
+  const logged: LoggedChange = {
+    id: changes.length + 1,
+    at: Date.now(),
+    name: player.name,
+    entity: "player",
+    uid,
+    field: "recurring_injuries",
+    old: injuries,
+    new: 0,
+    undoneAt: null,
+    earlier: false,
+    undoable: true,
+    batch: null,
   };
   changes.push(logged);
   return { ...logged };
@@ -7784,6 +7835,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return healPlayer(Number(args?.uid)) as T;
     case "lift_bans":
       return liftBans(Number(args?.uid)) as T;
+    case "remove_recurring_injuries":
+      return removeRecurringInjuries(Number(args?.uid)) as T;
     case "stadium_name":
       return stadiumNameRoom(Number(args?.club)) as T;
     case "rename_stadium":

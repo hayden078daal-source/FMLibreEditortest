@@ -834,6 +834,12 @@ export const healPlayer = (uid: number) => call<LoggedChange>("heal_player", { u
 export const liftBans = (uid: number) => call<LoggedChange>("lift_bans", { uid });
 
 /**
+ * Removes every injury that keeps coming back to the player; the injuries he has now stay. Logged as one change of his
+ * field `recurring_injuries` from how many he had to 0, and undone as one; fails when he has none.
+ */
+export const removeRecurringInjuries = (uid: number) => call<LoggedChange>("remove_recurring_injuries", { uid });
+
+/**
  * Keeps the player from retiring: the retirement the game has planned for him is taken out of its plans, and he gets
  * the trait "Will play football as long as possible" in place of "Will retire at top". Logged as one change of his
  * field `retirement` to 0, and undone as one; fails with "retirement.none" when there is nothing to change.

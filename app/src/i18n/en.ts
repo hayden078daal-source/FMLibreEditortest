@@ -687,6 +687,8 @@ export const en = {
     club: "Club",
     // Healing a player, which the change log keeps as a change of his injuries.
     injuries: "Injuries",
+    // Removing recurring injuries, which the change log keeps as a change of them.
+    recurring_injuries: "Recurring injuries",
     // Setting a player's cohesion with his club, which the change log keeps as a change of it.
     cohesion: "Cohesion",
     tactics: "Tactical familiarity",
@@ -998,6 +1000,10 @@ export const en = {
     /** Heals every injury of the player at once. */
     heal: "Heal",
     healTitle: "Heal every injury of this player in the game",
+    noRecurringInjuries: "No recurring injuries",
+    /** Removes every recurring injury of the player at once. */
+    removeRecurring: "Remove",
+    removeRecurringTitle: "Remove every recurring injury of this player in the game",
     noBans: "No bans",
     /** A ban: how many matches the player still has to miss, and under it when it began. */
     banMatches: (matches: number) => (matches === 1 ? "1 match" : `${format(matches)} matches`),
@@ -2707,6 +2713,9 @@ export const en = {
     healed: (count: number) => (count === 1 ? "Healed 1 injury" : `Healed ${format(count)} injuries`),
     /** The same for lifting bans: `count` is how many bans the player had. */
     lifted: (count: number) => (count === 1 ? "Lifted 1 ban" : `Lifted ${format(count)} bans`),
+    /** The same for removing recurring injuries. */
+    recurringRemoved: (count: number) =>
+      count === 1 ? "Removed 1 recurring injury" : `Removed ${format(count)} recurring injuries`,
     /** What keeping a player from retiring changed: the date he was to retire on, or none when only his traits changed. */
     keptPlaying: (date: string | null) => (date === null ? "Will play on" : `Retirement on ${date} prevented`),
     /** The line beside the title; `undone` of the `total` changes were undone. */

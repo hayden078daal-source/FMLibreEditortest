@@ -592,6 +592,8 @@ fmlibre-probe contract-classes                       # full and basic contracts 
 fmlibre-probe staff-at 0x28eb75773a0 --len 0x100     # name the staff a stretch of memory points at, e.g. after refs
 fmlibre-probe injuries 728                           # the current injuries of a club's players
 fmlibre-probe heal 37055843 --heal --restore         # heal a player and list his injuries again: this writes too
+fmlibre-probe recurring                              # every player with recurring injuries; recurring <uid> for one's
+fmlibre-probe recurring 29165656 --remove --restore  # remove a player's recurring injuries and back: this writes too
 fmlibre-probe bans                                   # every player with a ban; bans <uid> for one player's
 fmlibre-probe bans 29120248 --lift --restore         # lift a player's bans and list them again: this writes too
 fmlibre-probe ties 2000138835                        # secondary nationalities and homegrown status, numbered
@@ -626,16 +628,16 @@ to save the results. `calibrate --scan` ignores the build profile and finds the
 arrays, the in-game date, the retirement manager and the game object the way it would on an unknown build.
 
 Only `set`, `move`, `swap`, `release`, `staff-move`, `staff-job`, `staff-sign`, `staff-release`, `heal --heal`,
-`bans --lift`, `tie-set`, `tie-add`, `tie-remove`, `captain`, `cohesion --set`, `familiarity --set`,
-`training-history --max`, `prizes` with an amount to change and `rules` with `--current` or `--next` write to the
-game. Unlike the app, the probe writes to a build without a profile too, as far as the checks allow, so
-that a new build can be mapped.
+`recurring --remove`, `bans --lift`, `tie-set`, `tie-add`, `tie-remove`, `captain`, `cohesion --set`,
+`familiarity --set`, `training-history --max`, `prizes` with an amount to change and `rules` with `--current` or
+`--next` write to the game. Unlike the app, the probe writes to a build without a profile too, as far as the
+checks allow, so that a new build can be mapped.
 - `set` changes one field after the checks above. Values are as stored:
   attributes run 0–100, or 1–20 with `--shown`.
 - `move` moves a player to a club's senior team; `release` leaves him a free agent, and `staff-release` a member of
   staff without a club.
 - With `--restore`, each one puts the old values back straight away, to test
-  without changing the save. `set`, `move`, `release`, `staff-release`, `heal`, `bans`, the `tie`
+  without changing the save. `set`, `move`, `release`, `staff-release`, `heal`, `recurring`, `bans`, the `tie`
   commands, `captain`, `cohesion`, `familiarity`, `training-history`, `prizes` and `rules` also take
   `--hold <seconds>` to wait first, so the
   change can be looked at in the game. The Dynamics page shows a team's cohesion as the game last

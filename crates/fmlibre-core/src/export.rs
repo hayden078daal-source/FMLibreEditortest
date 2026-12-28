@@ -1178,6 +1178,7 @@ mod tests {
             morale: 15,
             traits: Vec::new(),
             injuries: Vec::new(),
+            recurring_injuries: None,
             bans: Vec::new(),
             ties: Vec::new(),
             tie_room: 0,

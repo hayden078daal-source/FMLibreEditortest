@@ -421,6 +421,7 @@ const errors: ErrorTexts = {
     "La lista delle clausole del contratto non ha posto e l'editor non può ingrandirla; cambia invece una clausola.",
   "heal.notInjured": () => "Il giocatore non ha nessun infortunio da guarire.",
   "ban.notBanned": () => "Il giocatore non ha nessuna squalifica da revocare.",
+  "recurring.none": () => "Il giocatore non ha nessun infortunio ricorrente da rimuovere.",
   "relation.missing": () => `Quella nazionalità o formazione non è più nella lista del giocatore; ${reload}.`,
   "relation.noRoom": () =>
     "La lista del giocatore non ha posto e l'editor non può ingrandirla; cambia invece una delle sue voci.",
@@ -821,6 +822,7 @@ export const it: Strings = {
     knowledge: "Conoscenza di una nazione",
     club: "Società",
     injuries: "Infortuni",
+    recurring_injuries: "Infortuni ricorrenti",
     cohesion: "Affiatamento",
     tactics: "Familiarità tattica",
     bans: "Squalifiche",
@@ -1084,6 +1086,9 @@ export const it: Strings = {
     injuryBack: (dates) => `Rientro previsto: ${dates}`,
     heal: "Guarisci",
     healTitle: "Guarisce ogni infortunio di questo giocatore nel gioco",
+    noRecurringInjuries: "Nessun infortunio ricorrente",
+    removeRecurring: "Rimuovi",
+    removeRecurringTitle: "Rimuove ogni infortunio ricorrente di questo giocatore nel gioco",
     noBans: "Nessuna squalifica",
     banMatches: (matches) => (matches === 1 ? "1 giornata" : `${format(matches)} giornate`),
     banStarted: (date) => `Dal ${date}`,
@@ -2429,6 +2434,8 @@ export const it: Strings = {
     optionRemoved: (amount) => `Diritto di riscatto (${amount}) tolto`,
     healed: (count) => (count === 1 ? "1 infortunio guarito" : `${format(count)} infortuni guariti`),
     lifted: (count) => (count === 1 ? "1 squalifica revocata" : `${format(count)} squalifiche revocate`),
+    recurringRemoved: (count) =>
+      count === 1 ? "1 infortunio ricorrente rimosso" : `${format(count)} infortuni ricorrenti rimossi`,
     keptPlaying: (date) => (date === null ? "Continuerà a giocare" : `Ritiro del ${date} evitato`),
     count: (total, undone) => {
       const count = changeCount(total);
