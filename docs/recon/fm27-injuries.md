@@ -55,7 +55,9 @@ are 8 bytes earlier, where pdalu found them (#457, Steam build 27314995, Apple s
 | `+3` | the top two bits the side of the body, as in a current injury's `+0x2F`: 1, 2, 3 for neither (0 in 33); the other six 0 to 30 |
 
 An empty place reads `FF FF 00 C0`. On 14 October 2033, 65,908 of 70,628 players had none, 4,477 one, 231 two and 12
-three, always from the first place on.
+three, always from the first place on. On the Mac, on a save of 19 July 2027, 39,304 of 40,312 had none, 882 one, 100
+two and 26 three, and one player (Lewis Vaughan) had his only one in the second place. A save file writes the side and
+the other six bits as a byte each, so these are two fields.
 
 - The game shows them all, also one he has had once: "Recurring tight thigh, moderate hamstring strain and partially
   torn hamstring" for Ryan Sessegnon.
