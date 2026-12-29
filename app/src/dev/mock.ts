@@ -51,14 +51,31 @@ import {
 } from "./mockStaff";
 import {
   humanClub as managedClub,
+  type ScoutingFixtures,
   scoutingOpportunities,
   scoutingOverview,
   scoutingSimilar,
   scoutingSuggest,
   youthIntakes,
 } from "./mockScouting";
-import { automationCommand, type AutomationFixtures } from "./mockAutomations";
+import { automationCommand, changedRuns, type AutomationFixtures } from "./mockAutomations";
 import { packageCommand, type PackageFixtures } from "./mockPackages";
+import {
+  covered,
+  coveredProgress,
+  giveReports,
+  groupOf,
+  inScoutsBound,
+  isShut,
+  readsScouts,
+  realisticCommand,
+  rulesNow,
+  scoutsValue,
+  shownOf,
+  shownPlayers,
+  showsAttribute,
+  type RealisticFixtures,
+} from "./mockRealistic";
 import { inSeasonBounds, performers, playerSeason, type SeasonFixtures, seasonValue } from "./mockSeason";
 import { changeWatch, type WatchFixtures, watchedRows, watchLists, watchNews } from "./mockWatch";
 import type {
@@ -1562,6 +1579,7 @@ function fieldTable(entity: EditEntity): EditField[] {
     scale: EditField["scale"] = "plain",
   ): EditField => ({
     key, entity, kind, scale, min, max, blank: null, choices: null, goalkeeperChoices: null, mass: true,
+    closed: isShut(entity, key),
   });
   // A player's squad number (255: none), squad status and listing are changed one player at a time.
   const playerContract: EditField[] = [
@@ -2566,6 +2584,11 @@ function applyEdits(entity: EditEntity, uid: number, edits: FieldEdit[]): ApplyR
     if (!field) {
       const message = `${entity} has no editable field ${edit.field}`;
       report.failed.push({ ...edit, error: failure("edit.unknownField", message, { entity, field: edit.field }) });
+      continue;
+    }
+    if (field.closed) {
+      const error = failure("guard.closed", `${edit.field} is closed`, { group: groupOf(entity, edit.field) });
+      report.failed.push({ ...edit, error });
       continue;
     }
     // Like the real command, a field also takes its blank (a squad number of 255 is none).
@@ -6370,7 +6393,8 @@ function matchesPlayerFilter(p: PlayerSummary, f: PlayerFilter): boolean {
     (f.women === undefined || isWoman(p.uid) === f.women) &&
     (f.madeByGame === undefined || madeByGame(p.uid) === f.madeByGame) &&
     (f.attributes ?? []).every((bound) => holds(bound, d?.attributes[bound.key]?.value)) &&
-    ((f.stats?.length ?? 0) === 0 || inSeasonBounds(seasonFixtures(), p, f.stats ?? []))
+    ((f.stats?.length ?? 0) === 0 || inSeasonBounds(seasonFixtures(), p, f.stats ?? [])) &&
+    (f.scouts === undefined || inScoutsBound(p, f.scouts))
   );
 }
 
@@ -6397,6 +6421,9 @@ function playerColumnValue(p: PlayerSummary, id: string): number | null {
   if (id.startsWith("season.")) {
     return seasonValue(seasonFixtures(), p, id.slice("season.".length));
   }
+  if (id.startsWith("scouts.")) {
+    return scoutsValue(p, id.slice("scouts.".length));
+  }
   const d = details(p);
   switch (id) {
     case "height":
@@ -6409,6 +6436,9 @@ function playerColumnValue(p: PlayerSummary, id: string): number | null {
       return d.contract ? Number(d.contract.loanListed) : null;
   }
   const [group, key = ""] = id.split(".");
+  if (group === "attribute" && !showsAttribute(realisticFixtures(), p.uid, key)) {
+    return null;
+  }
   const rating = group === "attribute" ? d.attributes[key]?.value : group === "position" ? d.positionRatings[key] : 0;
   return rating ? rating : null;
 }
@@ -6927,13 +6957,21 @@ const noLimits = recordsAsked.has("nolimits");
 /** Whether the league's rules were read (see `read_squad_limits`), and how long that takes. */
 let limitsRead = false;
 const RULES_MS = 1200;
-const limitsNow = () => (limitsRead ? (noLimits ? [] : squadLimits({ players, clubs, ratings, women })) : null);
+const limitsNow = () => (limitsRead ? (noLimits ? [] : squadLimits(scoutingFixtures())) : null);
 
 /** The ability a player gained in the last `months`, from his records; null without one that old. */
 function gainedIn(player: PlayerSummary, months: number): number | null {
   const [before] = squadProgress([player.uid], months * 30);
   return before === undefined ? null : player.currentAbility - before.currentAbility;
 }
+
+/** What the scouting lists are worked out over: without those the scouts do not know, where the mode asks for that. */
+const scoutingFixtures = (): ScoutingFixtures => ({
+  players: shownPlayers(realisticFixtures()),
+  clubs,
+  ratings,
+  women,
+});
 
 const growthFixtures = (): GrowthFixtures => ({ players, clubs, ratings, women, detailsOf: details, gainedIn });
 
@@ -7008,8 +7046,26 @@ const AUTOMATION_COMMAND = /automation/;
 /** How long every command takes, in milliseconds; `?slow=2000` previews what shows while something is read. */
 const COMMAND_MS = Math.max(0, Number(new URLSearchParams(window.location.search).get("slow")) || 150);
 
+const realisticFixtures = (): RealisticFixtures => ({
+  players,
+  ownClubs: humanClubs,
+  today: gameDate,
+  changes,
+  runs: changedRuns(GAME_DATE),
+  held: careerNow().frozen + careerNow().development,
+});
+
+giveReports(players, humanClubs, GAME_DATE);
+
+/** What `command` answers, as the career's realistic mode shows it. */
 export async function mockInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   await new Promise((resolve) => setTimeout(resolve, COMMAND_MS));
+  const f = realisticFixtures();
+  const answer = realisticCommand(f, command, args) ?? (await mockCommand<T>(command, args));
+  return covered(f, answer) as T;
+}
+
+async function mockCommand<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const ofPackages = packageCommand(packageFixtures(), command, args);
   if (ofPackages !== undefined) {
     return ofPackages as T;
@@ -7093,6 +7149,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         changesWindows: true,
         givesPermits: true,
         readsSeasons: !recordsAsked.has("noseason"),
+        readsScouts,
+        realistic: rulesNow(),
         health: mockHealth(),
       };
       mockConnection = info;
@@ -7170,7 +7228,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "continue_career":
     case "turn_on_career": {
       mockCareer = { ...careerNow(), earlier: [], heldBack: false };
-      const opened: CareerOpened = { career: mockCareer, refrozen: CAREER_REFROZEN };
+      const opened: CareerOpened = { career: mockCareer, realistic: rulesNow(), refrozen: CAREER_REFROZEN };
       return opened as T;
     }
     case "set_career": {
@@ -7249,6 +7307,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
         staff: staff.length,
         clubs: clubs.length,
         gameDate: failedChecks ? null : gameDate,
+        readsScouts,
+        realistic: rulesNow(),
         health: mockHealth(),
       };
       return reloaded as T;
@@ -7262,7 +7322,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       const keys = sortKeys<PlayerOrder>(args);
       const orders: PlayerOrder[] = keys.length > 0 ? keys : [{ by: "currentAbility", ascending: false }];
       const words = fold(query).split(/\s+/).filter(Boolean);
-      const hits = players
+      const hits = covered(realisticFixtures(), players)
         .filter((p) => String(p.uid) === query.trim() || words.every((w) => fold(`${p.name} ${p.fullName ?? ""}`).includes(w)))
         .filter((p) => matchesPlayerFilter(p, filter))
         .sort(bySearchRank)
@@ -7514,7 +7574,8 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       if (!player) {
         throw notFound("player", uid);
       }
-      return roleFit(details(player)) as T;
+      // Worked out from his attributes: of one the scouts do not know well there are none.
+      return (scoutingFixtures().players.includes(player) ? roleFit(details(player)) : []) as T;
     }
     case "player_progress": {
       const uid = Number(args?.uid);
@@ -7522,10 +7583,13 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       if (!player) {
         throw notFound("player", uid);
       }
-      return playerProgress(player) as T;
+      return coveredProgress(realisticFixtures(), uid, playerProgress(player)) as T;
     }
     case "squad_progress":
-      return squadProgress((args?.uids as number[] | undefined) ?? [], args?.days as number | undefined) as T;
+      return squadProgress(
+        shownOf(realisticFixtures(), (args?.uids as number[] | undefined) ?? []),
+        args?.days as number | undefined,
+      ) as T;
     case "edit_fields":
       return fieldTable(args?.entity as EditEntity) as T;
     case "attribute_rules":
@@ -7690,8 +7754,12 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     }
     case "list_nations":
       return nationList() as T;
-    case "read_values":
-      return currentValues(args?.entity as EditEntity, Number(args?.uid)) as T;
+    case "read_values": {
+      // Without the values the user has closed.
+      const entity = args?.entity as EditEntity;
+      const values = Object.entries(currentValues(entity, Number(args?.uid)));
+      return Object.fromEntries(values.filter(([key]) => !isShut(entity, key))) as T;
+    }
     case "apply_edits":
       return applyEdits(args?.entity as EditEntity, Number(args?.uid), (args?.edits ?? []) as FieldEdit[]) as T;
     case "recall_loan":
@@ -7917,16 +7985,16 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "homegrown_rules":
       return [...HOMEGROWN_RULES] as T;
     case "scouting_overview":
-      return scoutingOverview({ players, clubs, ratings, women }, limitsNow()) as T;
+      return scoutingOverview(scoutingFixtures(), limitsNow()) as T;
     case "scouting_suggest":
-      return scoutingSuggest({ players, clubs, ratings, women }, (args?.request ?? {}) as ScoutRequest) as T;
+      return scoutingSuggest(scoutingFixtures(), (args?.request ?? {}) as ScoutRequest) as T;
     case "squad_plan":
     case "transfer_plan":
     case "place_plan": {
       if (noTactic) {
         throw failure("scouting.noTactic", "The game has no tactic for this team.");
       }
-      const f = { players, clubs, ratings, women };
+      const f = scoutingFixtures();
       const ours = (args?.request as PlanRequest | undefined)?.uids
         ?.map((uid) => players.find((p) => p.uid === uid))
         .find((p) => p?.clubUid === managedClub(f).uid);
@@ -7960,7 +8028,7 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     case "prospects":
       return prospects(growthFixtures(), (args?.uids as number[] | undefined) ?? []) as T;
     case "youth_quality":
-      return youthQuality({ players, clubs, ratings, women }) as T;
+      return youthQuality(scoutingFixtures()) as T;
     case "player_future": {
       const player = players.find((p) => p.uid === Number(args?.uid));
       if (!player) {
@@ -7970,8 +8038,11 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
     }
     case "watch_lists":
       return watchLists(watchFixtures()) as T;
-    case "watch_news":
-      return watchNews(watchFixtures()) as T;
+    case "watch_news": {
+      const { revision } = watchNews(watchFixtures());
+      // Of the notices the realistic mode shows.
+      return { unread: covered(realisticFixtures(), watchLists(watchFixtures())).unread, revision } as T;
+    }
     case "watch_list": {
       const rows = watchedRows(watchFixtures(), Number(args?.list));
       if (rows === null) {
@@ -7991,11 +8062,11 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
       return view as T;
     }
     case "scouting_opportunities":
-      return scoutingOpportunities({ players, clubs, ratings, women }, (args?.request ?? {}) as OpportunityRequest) as T;
+      return scoutingOpportunities(scoutingFixtures(), (args?.request ?? {}) as OpportunityRequest) as T;
     case "scouting_similar":
-      return scoutingSimilar({ players, clubs, ratings, women }, (args?.request ?? {}) as SimilarRequest) as T;
+      return scoutingSimilar(scoutingFixtures(), (args?.request ?? {}) as SimilarRequest) as T;
     case "youth_intakes":
-      return youthIntakes({ players, clubs, ratings, women }, (args?.club as number | null) ?? null, cityOf) as T;
+      return youthIntakes(scoutingFixtures(), (args?.club as number | null) ?? null, cityOf) as T;
     case "birth_cities":
       return BIRTH_CITIES as T;
     case "save_scout_report": {

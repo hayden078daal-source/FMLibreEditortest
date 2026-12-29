@@ -47,7 +47,7 @@ import type {
   Template,
 } from "./types";
 import { useModal } from "./useModal";
-import { askToLeave, EditorContext } from "./useProfileEditing";
+import { askToLeave, EditorContext, useFieldsEditor } from "./useProfileEditing";
 
 /** What a mass edit applies to: the list as it was when the dialog opened, or a club's staff. */
 export interface MassScope {
@@ -92,12 +92,13 @@ interface MassEditButtonProps {
 }
 
 /**
- * The Mass edit button of a list's toolbar, and the dialog it opens (nothing while the game cannot be written to). The
+ * The Mass edit button of a list's toolbar, and the dialog it opens: nothing while the game cannot be written to, or
+ * the user closed all there is to change. The
  * dialog applies to what the list selects when it is opened; the list cannot change while the dialog is up. Edits
  * pending in the open profile are asked about before the dialog opens (see `askToLeave`).
  */
 export function MassEditButton({ entity, filters, list }: MassEditButtonProps) {
-  const { editable } = useContext(EditorContext);
+  const { editable } = useFieldsEditor(entity);
   const [scope, setScope] = useState<MassScope | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);

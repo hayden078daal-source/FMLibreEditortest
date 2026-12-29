@@ -349,6 +349,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `Les automatisations n'ont pas pu être enregistrées\u00a0: ${p.reason}`,
   "automation.noCareer": () => "Les automatisations sont propres à une carrière, et cette partie n'a pas de manager.",
   "automation.noDate": () => "L'éditeur ne peut pas lire la date du jeu.",
+  "guard.closed": () => "Votre carrière réaliste interdit ce genre de modification.",
+  "guard.hidden": () => "Votre carrière réaliste masque cette valeur, elle ne peut donc pas être modifiée.",
+  "realistic.noForecast": () => "Votre carrière réaliste masque ce sur quoi repose une prévision.",
+  "realistic.unknown": () => "Vos recruteurs ne connaissent pas encore assez ce joueur.",
+  "realistic.files": (p) => `Les règles n'ont pas pu être enregistrées\u00a0: ${p.reason}`,
+  "career.none": () => "Cette partie n'a pas de manager.",
   "recipe.outOfDate": () => "Cet aperçu n'est plus à jour. Ouvrez-le à nouveau.",
   "freezer.limits": (p) =>
     `Les limites doivent être dans l'ordre et entre ${p.min} et ${p.max}.`,
@@ -4670,8 +4676,14 @@ export const fr: Strings = {
           amount: () => "sans club",
         },
         youth: {
-          one: (potential) => `Un nouveau joueur à ${potential} de PA issu de votre formation`,
-          many: (count, best) => `${count} nouveaux joueurs issus de votre formation, le meilleur à ${best} de PA`,
+          one: (potential) =>
+            potential === ""
+              ? "Un nouveau joueur issu de votre formation"
+              : `Un nouveau joueur à ${potential} de PA issu de votre formation`,
+          many: (count, best) =>
+            best === ""
+              ? `${count} nouveaux joueurs issus de votre formation`
+              : `${count} nouveaux joueurs issus de votre formation, le meilleur à ${best} de PA`,
           amount: (potential) => `${potential} PA`,
         },
         newgens: {
@@ -5109,6 +5121,80 @@ export const fr: Strings = {
     ran: (count) => `${format(count)} automatisations exécutées`,
     tag: "Automatisation",
     undo: "Annuler cette exécution",
+  },
+
+  realistic: {
+    title: "Carrière réaliste",
+    about: "Le jeu garde ses surprises. Règles propres à cette carrière.",
+    faces: {
+      rules: "Règles",
+      report: "Rapport",
+    },
+    on: "Jouer cette carrière selon ces règles",
+    state: {
+      on: "Activée",
+      off: "Désactivée",
+    },
+    see: "Ce que vous voyez",
+    rules: {
+      hidePotential: "Masquer le niveau potentiel",
+      hideHidden: "Masquer les attributs cachés et la personnalité",
+      ranges: "Afficher les niveaux en plages, comme 140–159",
+      scoutedOnly: "N'afficher que ce que savent mes recruteurs",
+    },
+    scouted: (count) => `Niveaux et attributs\u00a0: vos joueurs et les ${format(count)} qu'ils connaissent bien.`,
+    change: "Ce que vous pouvez modifier",
+    groups: {
+      abilities: "Niveaux et attributs",
+      fitness: "Forme, moral et blessures",
+      contracts: "Contrats et transferts",
+      clubs: "Clubs et finances",
+      competitions: "Compétitions",
+      personal: "Informations personnelles",
+    },
+    forced: "Fermé tant que vous ne voyez que ce que savent vos recruteurs.",
+    note: "Case décochée, ses blocages sont en pause. Annuler reste toujours possible.",
+    closed: "Fermé dans votre carrière réaliste",
+    hidden: "Masqué dans votre carrière réaliste",
+    unscouted: "Vos recruteurs ne connaissent pas encore assez ce joueur.",
+    exported: "Ce que masque votre carrière réaliste n'y figure pas.",
+    tag: "Réaliste",
+    report: {
+      since: (date) => `Depuis le ${date}`,
+      loosened: "Règles assouplies",
+      runs: "Exécutions des automatisations",
+      held: "Bloqué ou accéléré en ce moment",
+      columns: {
+        group: "Quoi",
+        changes: "Modifications",
+        undone: "Annulées",
+        subjects: "Joueurs, clubs",
+      },
+      cleared: (count) =>
+        count === 1 ? "1 d'entre elles a été effacée de l'historique." : `${format(count)} d'entre elles ont été effacées de l'historique.`,
+      closed: "Fermé",
+      copy: "Copier le rapport",
+      open: "Voir les modifications",
+    },
+  },
+
+  scouts: {
+    heading: "Recruteurs",
+    names: {
+      ability: "Niveau (recruteurs)",
+      potential: "Potentiel (recruteurs)",
+      recommendation: "Recommandation",
+      knowledge: "Connaissances",
+    },
+    heads: {
+      ability: "Niveau",
+      potential: "Potentiel",
+      recommendation: "Rec.",
+      knowledge: "Connu",
+    },
+    stars: (range) => `Étoiles\u00a0: ${range}`,
+    silver: (range) => `Étoiles d'argent\u00a0: ${range}`,
+    only: "Joueurs observés uniquement",
   },
 
   shaping: {

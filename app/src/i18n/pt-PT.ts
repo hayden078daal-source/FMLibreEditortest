@@ -182,6 +182,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `Não foi possível guardar as automatizações: ${p.reason}`,
   "automation.noCareer": () => "As automatizações são de uma carreira, e este jogo gravado não tem treinador.",
   "automation.noDate": () => "O editor não consegue ler a data do jogo.",
+  "guard.closed": () => "A sua carreira realista não permite este tipo de alteração.",
+  "guard.hidden": () => "A sua carreira realista oculta este valor, por isso não pode ser alterado.",
+  "realistic.noForecast": () => "A sua carreira realista oculta aquilo em que uma previsão se baseia.",
+  "realistic.unknown": () => "Os seus olheiros ainda não conhecem bem este jogador.",
+  "realistic.files": (p) => `Não foi possível guardar as regras: ${p.reason}`,
+  "career.none": () => "Este jogo gravado não tem treinador.",
   "recipe.outOfDate": () => "Esta pré-visualização está desatualizada. Abra-a de novo.",
   "freezer.limits": (p) =>
     `Os limites têm de estar por ordem e entre ${p.min} e ${p.max}.`,
@@ -4804,8 +4810,14 @@ export const ptPT: Strings = {
           amount: () => "sem clube",
         },
         youth: {
-          one: (potential) => `Um novo jogador da sua formação com ${potential} de POT`,
-          many: (count, best) => `${count} novos jogadores da sua formação, o melhor com ${best} de POT`,
+          one: (potential) =>
+            potential === ""
+              ? "Um novo jogador da sua formação"
+              : `Um novo jogador da sua formação com ${potential} de POT`,
+          many: (count, best) =>
+            best === ""
+              ? `${count} novos jogadores da sua formação`
+              : `${count} novos jogadores da sua formação, o melhor com ${best} de POT`,
           amount: (potential) => `${potential} POT`,
         },
         newgens: {
@@ -5289,6 +5301,80 @@ export const ptPT: Strings = {
     ran: (count) => `${format(count)} automatizações correram`,
     tag: "Automatização",
     undo: "Desfazer esta execução",
+  },
+
+  realistic: {
+    title: "Carreira realista",
+    about: "O jogo mantém as suas surpresas. As regras são só desta carreira.",
+    faces: {
+      rules: "Regras",
+      report: "Relatório",
+    },
+    on: "Jogar esta carreira com estas regras",
+    state: {
+      on: "Ativada",
+      off: "Desativada",
+    },
+    see: "O que vê",
+    rules: {
+      hidePotential: "Ocultar o potencial",
+      hideHidden: "Não mostrar os atributos ocultos nem a personalidade",
+      ranges: "Mostrar as capacidades em intervalos, como 140–159",
+      scoutedOnly: "Mostrar só o que os meus olheiros sabem",
+    },
+    scouted: (count) => `Capacidades e atributos: os seus jogadores e os ${format(count)} que eles conhecem bem.`,
+    change: "O que pode alterar",
+    groups: {
+      abilities: "Capacidades e atributos",
+      fitness: "Condição física, moral e lesões",
+      contracts: "Contratos e transferências",
+      clubs: "Clubes e finanças",
+      competitions: "Competições",
+      personal: "Dados pessoais",
+    },
+    forced: "Fechado enquanto vê só o que os seus olheiros sabem.",
+    note: "Desmarcado, o que está congelado fica em pausa. Desfazer funciona sempre.",
+    closed: "Fechado na sua carreira realista",
+    hidden: "Oculto na sua carreira realista",
+    unscouted: "Os seus olheiros ainda não conhecem bem este jogador.",
+    exported: "O que a sua carreira realista oculta fica de fora.",
+    tag: "Realista",
+    report: {
+      since: (date) => `Desde ${date}`,
+      loosened: "Regras aliviadas",
+      runs: "Execuções de automatizações",
+      held: "Congelado ou acelerado agora",
+      columns: {
+        group: "O quê",
+        changes: "Alterações",
+        undone: "Desfeitas",
+        subjects: "Jogadores, clubes",
+      },
+      cleared: (count) =>
+        count === 1 ? "1 delas foi apagada do histórico." : `${format(count)} delas foram apagadas do histórico.`,
+      closed: "Fechado",
+      copy: "Copiar relatório",
+      open: "Mostrar as alterações",
+    },
+  },
+
+  scouts: {
+    heading: "Olheiros",
+    names: {
+      ability: "Capacidade (olheiros)",
+      potential: "Potencial (olheiros)",
+      recommendation: "Recomendação",
+      knowledge: "Conhecimento",
+    },
+    heads: {
+      ability: "Capacidade",
+      potential: "Potencial",
+      recommendation: "Rec.",
+      knowledge: "Conh.",
+    },
+    stars: (range) => `Estrelas: ${range}`,
+    silver: (range) => `Estrelas de prata: ${range}`,
+    only: "Apenas jogadores observados",
   },
 
   shaping: {

@@ -173,6 +173,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `自動化を保存できませんでした：${p.reason}`,
   "automation.noCareer": () => "自動化はキャリアごとに保存されますが、このセーブには監督がいません。",
   "automation.noDate": () => "ゲームの日付を読み取れません。",
+  "guard.closed": () => "リアルなキャリアのルールで、この種の変更はできません。",
+  "guard.hidden": () => "リアルなキャリアのルールで隠されている値なので、変更できません。",
+  "realistic.noForecast": () => "予測のもとになる値が、リアルなキャリアのルールで隠されています。",
+  "realistic.unknown": () => "スカウトはこの選手をまだ十分に知りません。",
+  "realistic.files": (p) => `ルールを保存できませんでした：${p.reason}`,
+  "career.none": () => "このセーブには監督がいません。",
   "recipe.outOfDate": () => "このプレビューは古くなりました。開き直してください。",
   "freezer.limits": (p) =>
     `限度は順序どおりで、${p.min}～${p.max}の範囲にしてください。`,
@@ -4412,8 +4418,9 @@ export const ja: Strings = {
           amount: () => "無所属",
         },
         youth: {
-          one: (potential) => `ユースからPA${potential}の新しい選手`,
-          many: (count, best) => `ユースから新しい選手${count}人、最高はPA${best}`,
+          one: (potential) => (potential === "" ? "ユースから新しい選手" : `ユースからPA${potential}の新しい選手`),
+          many: (count, best) =>
+            best === "" ? `ユースから新しい選手${count}人` : `ユースから新しい選手${count}人、最高はPA${best}`,
           amount: (potential) => `PA ${potential}`,
         },
         newgens: {
@@ -4819,6 +4826,79 @@ export const ja: Strings = {
     ran: (count) => `自動化${format(count)}件を実行しました`,
     tag: "自動化",
     undo: "この実行を元に戻す",
+  },
+
+  realistic: {
+    title: "リアルなキャリア",
+    about: "ゲームの驚きはそのままに。ルールはこのキャリアだけのものです。",
+    faces: {
+      rules: "ルール",
+      report: "レポート",
+    },
+    on: "このルールでキャリアを進める",
+    state: {
+      on: "オン",
+      off: "オフ",
+    },
+    see: "表示するもの",
+    rules: {
+      hidePotential: "潜在能力を表示しない",
+      hideHidden: "隠し能力値と性格を表示しない",
+      ranges: "能力を140–159のような範囲で表示",
+      scoutedOnly: "スカウトが知っていることだけを表示",
+    },
+    scouted: (count) => `能力と能力値：自分の選手と、スカウトがよく知る${format(count)}人。`,
+    change: "変更できるもの",
+    groups: {
+      abilities: "能力と能力値",
+      fitness: "コンディション・士気・怪我",
+      contracts: "契約と移籍",
+      clubs: "クラブと財政",
+      competitions: "大会",
+      personal: "個人情報",
+    },
+    forced: "スカウトが知っていることだけを表示している間は変更できません。",
+    note: "チェックを外すと、その固定は一時停止します。元に戻す操作はいつでもできます。",
+    closed: "リアルなキャリアでは変更できません",
+    hidden: "リアルなキャリアでは表示されません",
+    unscouted: "スカウトはこの選手をまだ十分に知りません。",
+    exported: "リアルなキャリアで隠しているものは含まれません。",
+    tag: "リアル",
+    report: {
+      since: (date) => `${date}から`,
+      loosened: "ルールを緩めた回数",
+      runs: "自動化の実行回数",
+      held: "現在の固定・加速",
+      columns: {
+        group: "内容",
+        changes: "変更",
+        undone: "元に戻した数",
+        subjects: "選手・クラブ",
+      },
+      cleared: (count) => `うち${format(count)}件は履歴から消去されています。`,
+      closed: "変更不可",
+      copy: "レポートをコピー",
+      open: "変更を表示",
+    },
+  },
+
+  scouts: {
+    heading: "スカウト",
+    names: {
+      ability: "能力（スカウト）",
+      potential: "潜在能力（スカウト）",
+      recommendation: "推薦",
+      knowledge: "スカウトの知識",
+    },
+    heads: {
+      ability: "能力",
+      potential: "潜在",
+      recommendation: "推薦",
+      knowledge: "知識",
+    },
+    stars: (range) => `星：${range}`,
+    silver: (range) => `銀の星：${range}`,
+    only: "視察した選手のみ",
   },
 
   shaping: {

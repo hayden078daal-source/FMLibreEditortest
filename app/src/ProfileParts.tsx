@@ -40,12 +40,12 @@ import { TeamActionMenu, type MenuAction } from "./TeamActionMenu";
 import type { Attribute, FmDate, PlayerDetails, Reputation } from "./types";
 import { useModal } from "./useModal";
 import {
-  EditorContext,
   NONE_SAVED,
   ProfileSlotContext,
   SessionContext,
   ShownValuesContext,
   useEditableField,
+  useEditor,
   useEditSession,
   type ProfileEditing,
 } from "./useProfileEditing";
@@ -275,7 +275,9 @@ export function ProfileFrame(props: ProfileFrameProps) {
   // The inputs reach the whole panel, so `side` can hold one too (a club's reputation is in the header).
   return (
     <SessionContext.Provider value={editing?.session ?? null}>
-      <ShownValuesContext.Provider value={{ saved: editing?.saved ?? NONE_SAVED, start }}>
+      <ShownValuesContext.Provider
+        value={{ saved: editing?.saved ?? NONE_SAVED, start, closed: editing?.closed ?? NONE_SAVED }}
+      >
         {/* A logo or a name that opens its club closes a profile shown as a dialog first (see `ClubLink`). */}
         <DialogCloser.Provider value={modal ? onClose : null}>
           <section
@@ -767,7 +769,7 @@ const CONTRACT_YEARS = 5;
  * there while the profile is edited, when the end is an input.
  */
 function ContractExtension({ entity, uid, expires }: { entity: "player" | "staff"; uid: number; expires: FmDate }) {
-  const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
+  const { editable, readOnlyNote, onEdited } = useEditor("contracts");
   const editing = useEditSession() !== null;
   const [extending, setExtending] = useState(false);
   const [error, setError] = useState<string | null>(null);

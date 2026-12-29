@@ -1,7 +1,7 @@
 // The Medical group of a player's profile: his energy, match sharpness and morale, the box that freezes his energy and
 // sharpness, his current injuries, and the button that heals them; then his bans, and the button that lifts them.
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditableValue } from "./EditControls";
 import { freezeFitness, frozenFitness, healPlayer, liftBans, wholePercent } from "./editing";
 import { describeError, formatDate, formatDateRange, formatNumber, formatPercent } from "./format";
@@ -9,7 +9,7 @@ import { InfoTip } from "./InfoTip";
 import { appText, fieldLabel, profileText } from "./labels";
 import { Fact } from "./ProfileParts";
 import type { Ban, Injury, PlayerDetails } from "./types";
-import { EditorContext, useEditSession } from "./useProfileEditing";
+import { useEditor, useEditSession } from "./useProfileEditing";
 
 /** A stored percentage (0–10000) as the profile shows it: "87%". The squad table of a club shows them the same way. */
 export const percentText = (stored: number) => formatPercent(wholePercent(stored));
@@ -84,7 +84,7 @@ export function MedicalGroup({ details }: { details: PlayerDetails }) {
  */
 function FitnessFreeze({ details }: { details: PlayerDetails }) {
   const uid = details.uid;
-  const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
+  const { editable, readOnlyNote, onEdited } = useEditor("fitness");
   const editing = useEditSession() !== null;
   // Whether they are frozen; null until the app has said.
   const [frozen, setFrozen] = useState<boolean | null>(null);
@@ -145,7 +145,7 @@ function FitnessFreeze({ details }: { details: PlayerDetails }) {
  * them. Like healing, lifting asks no question: it is logged like any change, and undone from the Changes view.
  */
 function BanList({ uid, bans }: { uid: number; bans: Ban[] }) {
-  const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
+  const { editable, readOnlyNote, onEdited } = useEditor("fitness");
   const [lifting, setLifting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
@@ -230,7 +230,7 @@ function injuryDates({ started, backSoonest, backLatest }: Injury): string {
  * state of a heal goes with the list that was healed.
  */
 function InjuryList({ uid, injuries }: { uid: number; injuries: Injury[] }) {
-  const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
+  const { editable, readOnlyNote, onEdited } = useEditor("fitness");
   const [healing, setHealing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);

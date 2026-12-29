@@ -26,7 +26,7 @@ import {
   type WhenKey,
 } from "./automationDraft";
 import { planAutomation } from "./automations";
-import { ValueInput } from "./ChangesForm";
+import { isOffered, ValueInput } from "./ChangesForm";
 import { isoFromNumber, numberFromDate } from "./editing";
 import { describeError, formatDate } from "./format";
 import { strings } from "./i18n";
@@ -242,7 +242,9 @@ function JobFields({ form, kept, tables, noteOf, onChange }: JobFieldsProps) {
     case "keep": {
       const fields = tables.get("player") ?? NO_FIELDS;
       // What has a floor and a ceiling.
-      const offered = [...fields.values()].filter((field) => field.mass && operationKinds(field).includes("atLeast"));
+      const offered = [...fields.values()].filter(
+        (field) => (isOffered(field) || field.key === form.field) && operationKinds(field).includes("atLeast"),
+      );
       return (
         <div className="automation-params">
           <select

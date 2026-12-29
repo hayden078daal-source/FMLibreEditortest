@@ -15,6 +15,7 @@ use crate::automations::Run;
 use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::players::{PlayerIndex, PlayerSummary};
+use crate::realistic::RealisticRules;
 use crate::scouting::{days_between, known_value};
 use crate::session::Session;
 use crate::squad::Loan;
@@ -100,6 +101,18 @@ pub enum NoticeKind {
     Youth,
     /// New players anywhere with a high potential, the amount.
     Newgens,
+}
+
+impl NoticeKind {
+    /// Whether the user is told this while `rules` cover the players: not whom the game made anywhere with a high
+    /// potential, nor the points gained by one whose ability is a range.
+    fn is_told(self, rules: &RealisticRules) -> bool {
+        match self {
+            NoticeKind::Newgens => !rules.hides_potential() && !rules.asks_scouts(),
+            NoticeKind::Grew => !rules.shows_ranges(),
+            _ => true,
+        }
+    }
 }
 
 /// A player of a notice.
@@ -189,6 +202,9 @@ pub struct World<'a> {
     /// Whether the players were read just now. The lists the app keeps follow a player's values as the days go by, but
     /// not his club and his contract: those are judged from a fresh reading alone.
     fresh: bool,
+    /// Whether the players' abilities are as the game has them, not ranges (see [`crate::RealisticRules`]): what one
+    /// gained is told only then.
+    exact: bool,
 }
 
 impl<'a> World<'a> {
@@ -201,7 +217,12 @@ impl<'a> World<'a> {
         fresh: bool,
     ) -> Self {
         let players = players.into_iter().map(|player| (player.uid, player)).collect();
-        Self { today, players, timeline, club, edited, fresh }
+        Self { today, players, timeline, club, edited, fresh, exact: true }
+    }
+
+    /// The same save, its players covered as `rules` say.
+    pub fn covered_by(self, rules: &RealisticRules) -> Self {
+        Self { exact: !rules.shows_ranges(), ..self }
     }
 
     /// Whether the player is the manager's own, wherever he plays, or plays for the club.
@@ -216,7 +237,10 @@ impl<'a> World<'a> {
 
     /// What each of the players gained in current ability by himself over [`GREW_DAYS`], where a record is that old.
     fn gained(&self, uids: &[u32]) -> HashMap<u32, i32> {
-        let now = |uid: u32| self.players.get(&uid).map(|player| i32::from(player.current_ability));
+        if !self.exact {
+            return HashMap::new();
+        }
+        let now = |uid: u32| self.players.get(&uid).and_then(|player| shown(player.current_ability));
         self.timeline.grown(uids, self.today, GREW_DAYS, self.edited, now)
     }
 }
@@ -239,6 +263,11 @@ pub struct WatchedRow {
     pub gained_lately: Option<i32>,
     /// The days left of his contract.
     pub contract_days: Option<i64>,
+}
+
+/// An ability, unless it is kept from the user (0).
+fn shown(ability: u16) -> Option<i32> {
+    (ability > 0).then(|| ability.into())
 }
 
 /// How far `now` is from `then`, in percent.
@@ -371,8 +400,19 @@ impl Watch {
         }
     }
 
-    pub fn unread(&self) -> usize {
-        self.notices.iter().filter(|notice| !notice.read).count()
+    /// The notices as `rules` show them, the newest first: those the user is told, with the potentials of new players
+    /// covered. Those of a day before the rules held go by them too.
+    pub fn told(&self, rules: &RealisticRules) -> Vec<Notice> {
+        let mut told: Vec<Notice> = self.notices.iter().filter(|notice| notice.kind.is_told(rules)).cloned().collect();
+        for notice in told.iter_mut().filter(|n| matches!(n.kind, NoticeKind::Youth | NoticeKind::Newgens)) {
+            notice.players.iter_mut().for_each(|told| told.amount = rules.seen_potential(told.amount));
+        }
+        told
+    }
+
+    /// How many of the notices `rules` show are not read.
+    pub fn unread(&self, rules: &RealisticRules) -> usize {
+        self.notices.iter().filter(|notice| !notice.read && notice.kind.is_told(rules)).count()
     }
 
     /// How many players each list holds, in their order.
@@ -395,7 +435,10 @@ impl Watch {
                 uid,
                 name: name.cloned().unwrap_or_default(),
                 added: then.and_then(|then| then.added),
-                gained: player.zip(then).map(|(now, then)| i32::from(now.current_ability) - i32::from(then.ability)),
+                gained: player
+                    .zip(then)
+                    .filter(|_| world.exact)
+                    .and_then(|(now, then)| Some(shown(now.current_ability)? - shown(then.ability)?)),
                 value_change: then.and_then(|then| then.value).zip(value).and_then(|(then, now)| moved(then, now)),
                 gained_lately: lately.get(&uid).copied(),
                 contract_days: player.and_then(|player| world.days_left(player)),
@@ -623,6 +666,23 @@ mod tests {
         notices.iter().map(|notice| (notice.kind, notice.count, players(notice))).collect()
     }
 
+    /// What a player gained is not told of one whose ability is hidden.
+    #[test]
+    fn a_covered_ability_gains_nothing() {
+        let mut save = Save::new(vec![player(1, "A"), player(2, "B")]);
+        let list = save.watch.create("Targets".to_owned(), None).unwrap();
+        let (then, today) = (date(2029, 11, 1), date(2029, 12, 1));
+        save.watch.add(list, &save.players, Some(then));
+        (save.players[0].current_ability, save.players[1].current_ability) = (104, 0);
+        let gained = |rules: &RealisticRules| {
+            let world = World::new(today, &save.players, &save.timeline, Some(&save.own), &save.edited, true);
+            let rows = save.watch.rows(list, &world.covered_by(rules)).expect("the list");
+            rows.iter().map(|row| row.gained).collect::<Vec<_>>()
+        };
+        assert_eq!(gained(&RealisticRules::default()), [Some(4), None]);
+        assert_eq!(gained(&RealisticRules { on: true, ..RealisticRules::default() }), [None, None]);
+    }
+
     #[test]
     fn contracts_are_told_once_when_half_a_year_is_left() {
         let mut save = Save::new(vec![player(1, "A"), player(2, "B"), player(3, "C"), player(4, "D")]);
@@ -642,9 +702,9 @@ mod tests {
         save.players[0].contract_expires = Some(date(2031, 6, 30));
         assert_eq!(save.on(date(2030, 6, 5)), []);
         assert_eq!(told(&save.on(date(2031, 2, 1))), [(NoticeKind::Contracts, 1, vec![(1, 149)])]);
-        assert_eq!(save.watch.unread(), 2);
+        assert_eq!(save.watch.unread(&RealisticRules::default()), 2);
         save.watch.mark_read(None);
-        assert_eq!(save.watch.unread(), 0);
+        assert_eq!(save.watch.unread(&RealisticRules::default()), 0);
     }
 
     #[test]
@@ -657,7 +717,31 @@ mod tests {
         let days: Vec<i64> = notice.players.iter().map(|told| told.amount).collect();
         assert_eq!((notice.kind, notice.by.as_deref(), notice.count), (NoticeKind::Contracts, Some("My contracts"), 5));
         assert_eq!((notice.list, notice.date, days), (None, date(2030, 1, 1), vec![30, 180]));
-        assert_eq!(watch.unread(), 1);
+        assert_eq!(watch.unread(&RealisticRules::default()), 1);
+    }
+
+    /// A notice made before potentials were hidden tells none of them now, and it is all there again once they are not.
+    #[test]
+    fn notices_go_by_the_realistic_mode() {
+        let mut watch = Watch::default();
+        let notice = |id: u32, kind: NoticeKind, amount: i64| {
+            let players = vec![Told { uid: 1, name: "A".to_owned(), amount, club: None }];
+            Notice { id, date: date(2030, 3, 11), kind, list: None, by: None, players, count: 1, read: false }
+        };
+        let (youth, newgens, grew) = (NoticeKind::Youth, NoticeKind::Newgens, NoticeKind::Grew);
+        watch.notices = vec![notice(3, youth, 176), notice(2, newgens, 181), notice(1, grew, 8)];
+        let shown = |rules: &RealisticRules| {
+            let notices = watch.told(rules);
+            assert_eq!(watch.unread(rules), notices.len());
+            notices.iter().map(|notice| (notice.kind, notice.players[0].amount)).collect::<Vec<_>>()
+        };
+        let off = RealisticRules { on: false, ..RealisticRules::default() };
+        let on = RealisticRules { on: true, ..off.clone() };
+        let ranges = RealisticRules { hide_potential: false, scouted_only: false, ..on.clone() };
+        assert_eq!(shown(&off), [(youth, 176), (newgens, 181), (grew, 8)]);
+        assert_eq!(shown(&on), [(youth, 0)]);
+        assert_eq!(shown(&ranges), [(youth, 160), (newgens, 180)]);
+        assert_eq!(shown(&RealisticRules { ranges: false, hide_potential: false, ..on }), [(youth, 176), (grew, 8)]);
     }
 
     #[test]

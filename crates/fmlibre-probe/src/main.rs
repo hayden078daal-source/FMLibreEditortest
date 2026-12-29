@@ -26,7 +26,7 @@ use fmlibre_core::{
 };
 use fmlibre_core::{
     Bonus, BonusFor, BuyBack, Feat, Instalments, MoveChange, NationalIndex, Package, PendingMove, PerformerRequest,
-    SaveLists, ScenarioOrder, SeasonPlayer, StatGroup, TransferClauses, TransferDeal,
+    SaveLists, ScenarioOrder, ScoutsBound, SeasonPlayer, StatGroup, TransferClauses, TransferDeal,
 };
 #[cfg(target_os = "macos")]
 use fmlibre_mem::MachImage;
@@ -1134,6 +1134,14 @@ enum Command {
         #[arg(long, default_value_t = 10)]
         show: usize,
     },
+    /// What the human managers' scouts make of players: how well they know each, the stars they give him and how much
+    /// they recommend him, the most recommended first. Only reads memory.
+    Scouts {
+        /// Only the player with this UID.
+        uid: Option<u32>,
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+    },
     /// What a player did this season, beside those at his part of the pitch in his league; without a UID, the players who
     /// play best for what they cost, for the human manager's club, as the app lists them. Only reads memory.
     Season {
@@ -2169,6 +2177,7 @@ fn run(cli: Cli) -> Result<()> {
             };
             plan_package(&connect(process, ArraySource::ProfileFirst)?, &package, show)
         }
+        Command::Scouts { uid, limit } => scouts(&connect(process, ArraySource::ProfileFirst)?, uid, limit),
         Command::Season { uid, club, group, league, order, max_age, max_value, affordable, own_level, limit } => {
             let group = group.map(|group| serde_json::from_value(serde_json::Value::String(group)));
             let request = PerformerRequest {
@@ -4538,6 +4547,7 @@ fn export_to(
         game: session.game.name(),
         game_date: session.game_date(),
         stored_attributes,
+        rules: session.realistic(),
     };
     let started = Instant::now();
     let file = std::fs::File::create(path).with_context(|| format!("creating {}", path.display()))?;
@@ -4788,6 +4798,7 @@ impl PlayerFilterArgs {
             traits: self.traits.clone(),
             women: (self.women || self.men).then_some(self.women),
             made_by_game: (self.newgens || self.no_newgens).then_some(self.newgens),
+            scouts: ScoutsBound::default(),
             attributes,
             stats: Vec::new(),
             uids: None,
@@ -9079,6 +9090,39 @@ fn plan_package(session: &Session, package: &Package, show: usize) -> Result<()>
                 left.entity, left.skipped.name, left.skipped.field, left.skipped.reason
             );
         }
+    }
+    Ok(())
+}
+
+/// What the human managers' scouts make of the players they reported on (see `scout_reports.rs`).
+fn scouts(session: &Session, uid: Option<u32>, limit: usize) -> Result<()> {
+    let players = PlayerIndex::new(session.players()?);
+    let staff = session.staff()?;
+    let started = Instant::now();
+    let views = session.scout_reports(&staff, &players).context("no scouts' reports are found here")?;
+    let well = views.values().filter(|view| view.is_well_known()).count();
+    println!(
+        "{} players scouted, {well} of them well known; read in {:.3} s",
+        views.len(),
+        started.elapsed().as_secs_f64()
+    );
+    let mut listed: Vec<_> = views.iter().filter(|(known, _)| uid.is_none_or(|uid| uid == **known)).collect();
+    listed.sort_by_key(|(uid, view)| (std::cmp::Reverse(view.recommendation), **uid));
+    println!("recommendation  knowledge  level  current  potential  date        name");
+    for (uid, view) in listed.into_iter().take(limit) {
+        let stars = |[least, most]: [u8; 2]| format!("{least}-{most}");
+        let player = players.get(*uid).context("no longer in the list")?;
+        println!(
+            "{:>14}  {:>8}%  {:>5}  {:>7}  {:>9}  {:<10}  {} ({uid}), {}",
+            view.recommendation,
+            view.knowledge,
+            view.level,
+            stars(view.ability),
+            stars(view.potential),
+            iso_date(view.date),
+            player.name,
+            player.club.as_deref().unwrap_or("no club")
+        );
     }
     Ok(())
 }

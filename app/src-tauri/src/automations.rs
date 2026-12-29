@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use fmlibre_core::{
-    Automation, AutomationDraft, AutomationError, Automations, Calendar, ClubSummary, FmDate, Job, Places,
+    Automation, AutomationDraft, AutomationError, Automations, Calendar, ChangeGroup, ClubSummary, FmDate, Job, Places,
     PlayerSummary, Refusal, Run, Session, StaffSummary, TeamStep, Told, When,
 };
 use serde::Serialize;
@@ -18,8 +18,8 @@ use crate::career_file::{CareerFile, career_file_name};
 use crate::named_list::clean_name;
 use crate::packages::{Origin, OriginKind, PackagePreview};
 use crate::{
-    AppState, Background, ClubIndex, Connection, DataFolders, Entity, Failure, FrozenFile, LoggedChange, PlayerIndex,
-    StaffIndex, TeamAction, not_connected, now_ms, read_fixtures_beside, run_steps,
+    AppState, Background, ClubIndex, Connection, DataFolders, Entity, Failure, FrozenFile, LoggedChange, MassReport,
+    PlayerIndex, StaffIndex, TeamAction, TeamReport, not_connected, now_ms, read_fixtures_beside, run_steps,
 };
 
 /// The folder in the app's data folder that keeps the careers' automations.
@@ -183,6 +183,7 @@ impl Connection {
         self.people = std::cell::OnceCell::new();
         self.orders.clear();
         self.writes += 1;
+        self.cover_lists();
     }
 
     /// Runs the automation `id` on `today`, and notes in its history what came of it.
@@ -271,7 +272,14 @@ impl Connection {
                     continue;
                 }
             };
-            let report = run_steps(self, Some((&club, FIRST_TEAM)), &team.players, batch, &actions);
+            // Refused once, not once for every player, while the user keeps it closed.
+            let report = match self.refuse_closed(ChangeGroup::Fitness) {
+                Err(closed) if !actions.is_empty() => {
+                    refuse(&mut done, closed);
+                    TeamReport::from(MassReport { batch, applied: 0, failed: Vec::new() })
+                }
+                _ => run_steps(self, Some((&club, FIRST_TEAM)), &team.players, batch, &actions),
+            };
             done.changed += report.report.applied;
             done.failed += report.report.failed.len();
             // Nobody to heal is as it should be.

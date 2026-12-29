@@ -59,6 +59,7 @@ mod players;
 mod prize_money;
 mod profile;
 mod promises;
+mod realistic;
 mod recipes;
 mod records;
 mod registration;
@@ -70,6 +71,7 @@ mod save_file;
 mod scan;
 mod scenarios;
 mod scout_lists;
+mod scout_reports;
 mod scouting;
 mod season_stats;
 mod selection;
@@ -203,6 +205,7 @@ pub use profile::{
     layout_for, layout_lender, layout_of, profile_for, profile_text,
 };
 pub use promises::{Promise, PromiseEdit, PromiseSet, PromiseState};
+pub use realistic::{ABILITY_BAND, ChangeGroup, Counted, GroupCount, RealisticRules, SeenAbility, count_changes};
 pub use recipes::{Recipe, recipe_template, recipes};
 pub use registration::{
     Eligibility, Eligible, LimitOnPlayer, ListKind, ListTeam, RegistrationPlan, RegistrationSet, SquadList, SquadLists,
@@ -224,6 +227,7 @@ pub use scout_lists::{
     KIND_MOST, KindCount, OPPORTUNITY_KINDS, Opportunities, Opportunity, OpportunityKind, OpportunityRequest,
     POOL_MOST, Similar, SimilarPlayer, SimilarRequest, Starter, Why,
 };
+pub use scout_reports::{MOST_KNOWN, MOST_STARS, ScoutsBound, ScoutsSay, ScoutsView, WELL_KNOWN, fill_scouted};
 pub use scouting::{
     Buyer, ClubTactic, ElevenOf, Fitting, LIKELY, Line, NOT_FOR_SALE, Phase, Purpose, ROLES, Reason, Role,
     RoleAttribute, RoleFit, SCOUT_POSITIONS, ScoutError, ScoutOrder, ScoutPosition, ScoutRequest, Scouted, Side,

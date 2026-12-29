@@ -182,6 +182,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `Não foi possível salvar as automações: ${p.reason}`,
   "automation.noCareer": () => "As automações são de uma carreira, e este save não tem técnico.",
   "automation.noDate": () => "O editor não consegue ler a data do jogo.",
+  "guard.closed": () => "Sua carreira realista não permite este tipo de alteração.",
+  "guard.hidden": () => "Sua carreira realista oculta este valor, então ele não pode ser alterado.",
+  "realistic.noForecast": () => "Sua carreira realista oculta aquilo em que uma previsão se baseia.",
+  "realistic.unknown": () => "Seus olheiros ainda não conhecem bem este jogador.",
+  "realistic.files": (p) => `Não foi possível salvar as regras: ${p.reason}`,
+  "career.none": () => "Este save não tem técnico.",
   "recipe.outOfDate": () => "Esta prévia está desatualizada. Abra-a de novo.",
   "freezer.limits": (p) =>
     `Os limites precisam estar em ordem e entre ${p.min} e ${p.max}.`,
@@ -4808,8 +4814,12 @@ export const ptBR: Strings = {
           amount: () => "sem clube",
         },
         youth: {
-          one: (potential) => `Um novo jogador da sua base com ${potential} de POT`,
-          many: (count, best) => `${count} novos jogadores da sua base, o melhor com ${best} de POT`,
+          one: (potential) =>
+            potential === "" ? "Um novo jogador da sua base" : `Um novo jogador da sua base com ${potential} de POT`,
+          many: (count, best) =>
+            best === ""
+              ? `${count} novos jogadores da sua base`
+              : `${count} novos jogadores da sua base, o melhor com ${best} de POT`,
           amount: (potential) => `${potential} POT`,
         },
         newgens: {
@@ -5293,6 +5303,80 @@ export const ptBR: Strings = {
     ran: (count) => `${format(count)} automações rodaram`,
     tag: "Automação",
     undo: "Desfazer esta execução",
+  },
+
+  realistic: {
+    title: "Carreira realista",
+    about: "O jogo mantém suas surpresas. As regras são só desta carreira.",
+    faces: {
+      rules: "Regras",
+      report: "Relatório",
+    },
+    on: "Jogar esta carreira com estas regras",
+    state: {
+      on: "Ativada",
+      off: "Desativada",
+    },
+    see: "O que você vê",
+    rules: {
+      hidePotential: "Ocultar a habilidade potencial",
+      hideHidden: "Não mostrar os atributos ocultos nem a personalidade",
+      ranges: "Mostrar as habilidades em faixas, como 140–159",
+      scoutedOnly: "Mostrar só o que meus olheiros sabem",
+    },
+    scouted: (count) => `Habilidades e atributos: seus jogadores e os ${format(count)} que eles conhecem bem.`,
+    change: "O que você pode alterar",
+    groups: {
+      abilities: "Habilidades e atributos",
+      fitness: "Condição física, moral e lesões",
+      contracts: "Contratos e transferências",
+      clubs: "Clubes e finanças",
+      competitions: "Competições",
+      personal: "Dados pessoais",
+    },
+    forced: "Fechado enquanto você vê só o que seus olheiros sabem.",
+    note: "Desmarcado, o que está congelado fica em pausa. Desfazer sempre funciona.",
+    closed: "Fechado na sua carreira realista",
+    hidden: "Oculto na sua carreira realista",
+    unscouted: "Seus olheiros ainda não conhecem bem este jogador.",
+    exported: "O que sua carreira realista oculta fica de fora.",
+    tag: "Realista",
+    report: {
+      since: (date) => `Desde ${date}`,
+      loosened: "Regras afrouxadas",
+      runs: "Execuções de automações",
+      held: "Congelado ou acelerado agora",
+      columns: {
+        group: "O quê",
+        changes: "Alterações",
+        undone: "Desfeitas",
+        subjects: "Jogadores, clubes",
+      },
+      cleared: (count) =>
+        count === 1 ? "1 delas foi apagada do histórico." : `${format(count)} delas foram apagadas do histórico.`,
+      closed: "Fechado",
+      copy: "Copiar relatório",
+      open: "Mostrar as alterações",
+    },
+  },
+
+  scouts: {
+    heading: "Olheiros",
+    names: {
+      ability: "Habilidade (olheiros)",
+      potential: "Potencial (olheiros)",
+      recommendation: "Recomendação",
+      knowledge: "Conhecimento",
+    },
+    heads: {
+      ability: "Habilidade",
+      potential: "Potencial",
+      recommendation: "Rec.",
+      knowledge: "Conh.",
+    },
+    stars: (range) => `Estrelas: ${range}`,
+    silver: (range) => `Estrelas de prata: ${range}`,
+    only: "Apenas jogadores observados",
   },
 
   shaping: {

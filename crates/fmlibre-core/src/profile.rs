@@ -52,6 +52,10 @@ pub struct Layout {
     /// it is taken only where the game's records name their players.
     #[serde(default)]
     pub season_stats: Option<SeasonStatsLayout>,
+    /// What a human manager's scouts reported of players (see `scout_reports.rs`); only in the layouts it has been
+    /// checked in, or reckoned for: it is taken only where the reports name players of the save.
+    #[serde(default)]
+    pub scout_reports: Option<ScoutReportsLayout>,
     /// Where a player on loan keeps his loan contract; only in the layouts it has been checked in.
     #[serde(default)]
     pub loan: Option<LoanLayout>,
@@ -1016,6 +1020,41 @@ impl SeasonDetailLayout {
         .map(|at| at + 2)
         .max()
         .unwrap_or(0)
+    }
+}
+
+/// What a human manager's scouts reported of players (see `crate::scout_reports` and docs/recon/fm27-scout-reports.md):
+/// the manager's object holds a list of pointers to the reports, one for each player scouted.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScoutReportsLayout {
+    /// In the human manager's own block: where the list, `(begin, end, capacity)`, may be. The place whose entries are
+    /// reports on players of the save is the one.
+    pub lists: Vec<u64>,
+    /// In a report: pointer to the player's identity block.
+    pub player: u64,
+    /// `u16` day of the year and `u16` year of the report.
+    pub date: u64,
+    /// Pointer to the record with the rest of the report.
+    pub detail: u64,
+    /// `u8` each from here on: how much the scouts recommend him (0..100), the least and the most stars they give his
+    /// current ability (two, 1..20), how well they know him in percent, and the game's step for that (0..5).
+    pub recommendation: u64,
+    pub ability: u64,
+    pub knowledge: u64,
+    pub level: u64,
+    /// In that record: the least and the most stars of his potential ability.
+    pub potential: u64,
+}
+
+impl ScoutReportsLayout {
+    /// One past the last byte the editor reads of a report.
+    pub fn end(&self) -> u64 {
+        [self.player + 8, self.date + 4, self.detail + 8, self.recommendation + 1, self.ability + 2]
+            .into_iter()
+            .chain([self.knowledge + 1, self.level + 1])
+            .max()
+            .unwrap_or(0)
     }
 }
 
@@ -2365,6 +2404,14 @@ mod tests {
         assert_eq!(m.player_person, w.player_person + 0x100);
         assert_eq!(m, SeasonStatsLayout { record: w.record - 8, player_person: w.player_person + 0x100, ..w.clone() });
         assert_eq!((w.end_of_record(), w.end_of_block(), w.detail.end()), (0x64, 0x18, 0x76));
+
+        // The scouts' reports are laid out alike; where their list is on the Mac is one of two places.
+        let (w, m) = (windows.scout_reports.as_ref().expect("reports"), mac.scout_reports.clone().expect("reports"));
+        assert_eq!((w.lists.as_slice(), m.lists.as_slice()), (&[0x110][..], &[0x110, 0x108][..]));
+        assert_eq!(m, ScoutReportsLayout { lists: m.lists.clone(), ..w.clone() });
+        assert_eq!(w.end(), 0x41);
+        let human = |layout: &Layout, at: u64| at > layout.staff.person_block && at < layout.staff.person_block + 0x340;
+        assert!(w.lists.iter().all(|&at| human(&windows, at)) && m.lists.iter().all(|&at| human(&mac, at)));
 
         // Competitions and their prize money are laid out alike.
         assert!(windows.prize_money.is_some());

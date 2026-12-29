@@ -187,6 +187,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `Otomasyonlar kaydedilemedi: ${p.reason}`,
   "automation.noCareer": () => "Otomasyonlar bir kariyere aittir; bu kayıtta menajer yok.",
   "automation.noDate": () => "Editör oyunun tarihini okuyamıyor.",
+  "guard.closed": () => "Gerçekçi kariyerinde bu tür değişiklikler kapalı.",
+  "guard.hidden": () => "Gerçekçi kariyerin bu değeri gizliyor; bu yüzden değiştirilemez.",
+  "realistic.noForecast": () => "Gerçekçi kariyerin, tahminin dayandığı değerleri gizliyor.",
+  "realistic.unknown": () => "Gözlemcilerin bu oyuncuyu henüz yeterince tanımıyor.",
+  "realistic.files": (p) => `Kurallar kaydedilemedi: ${p.reason}`,
+  "career.none": () => "Bu kayıtta menajer yok.",
   "recipe.outOfDate": () => "Bu önizleme eskidi. Yeniden aç.",
   "freezer.limits": (p) =>
     `Sınırlar sıralı ve ${p.min} ile ${p.max} arasında olmalı.`,
@@ -4487,8 +4493,14 @@ export const tr: Strings = {
           amount: () => "serbest",
         },
         youth: {
-          one: (potential) => `Altyapından ${potential} PY değerinde yeni bir oyuncu çıktı`,
-          many: (count, best) => `Altyapından ${count} yeni oyuncu çıktı, en iyisi ${best} PY`,
+          one: (potential) =>
+            potential === ""
+              ? "Altyapından yeni bir oyuncu çıktı"
+              : `Altyapından ${potential} PY değerinde yeni bir oyuncu çıktı`,
+          many: (count, best) =>
+            best === ""
+              ? `Altyapından ${count} yeni oyuncu çıktı`
+              : `Altyapından ${count} yeni oyuncu çıktı, en iyisi ${best} PY`,
           amount: (potential) => `${potential} PY`,
         },
         newgens: {
@@ -4900,6 +4912,79 @@ export const tr: Strings = {
     ran: (count) => `${format(count)} otomasyon çalıştı`,
     tag: "Otomasyon",
     undo: "Bu çalışmayı geri al",
+  },
+
+  realistic: {
+    title: "Gerçekçi kariyer",
+    about: "Oyunun sürprizleri kalsın. Kurallar yalnızca bu kariyer içindir.",
+    faces: {
+      rules: "Kurallar",
+      report: "Rapor",
+    },
+    on: "Bu kariyeri bu kurallarla oyna",
+    state: {
+      on: "Açık",
+      off: "Kapalı",
+    },
+    see: "Gördüklerin",
+    rules: {
+      hidePotential: "Potansiyel yeteneği gizle",
+      hideHidden: "Gizli özellikleri ve kişiliği gösterme",
+      ranges: "Yetenekleri 140–159 gibi aralıklarla göster",
+      scoutedOnly: "Yalnızca gözlemcilerimin bildiklerini göster",
+    },
+    scouted: (count) => `Yetenek ve özellikler: kendi oyuncuların ve iyi tanıdıkları ${format(count)} oyuncu.`,
+    change: "Değiştirebildiklerin",
+    groups: {
+      abilities: "Yetenek ve özellikler",
+      fitness: "Kondisyon, moral ve sakatlıklar",
+      contracts: "Sözleşmeler ve transferler",
+      clubs: "Kulüpler ve finans",
+      competitions: "Organizasyonlar",
+      personal: "Kişisel bilgiler",
+    },
+    forced: "Yalnızca gözlemcilerinin bildiklerini görürken kapalıdır.",
+    note: "İşareti kaldırılanın dondurmaları durur. Geri almak her zaman mümkün.",
+    closed: "Gerçekçi kariyerinde kapalı",
+    hidden: "Gerçekçi kariyerinde gizli",
+    unscouted: "Gözlemcilerin bu oyuncuyu henüz yeterince tanımıyor.",
+    exported: "Gerçekçi kariyerinin gizledikleri dosyaya girmez.",
+    tag: "Gerçekçi",
+    report: {
+      since: (date) => `${date} tarihinden beri`,
+      loosened: "Kural gevşetme",
+      runs: "Otomasyon çalışması",
+      held: "Şu an dondurulan veya hızlandırılan",
+      columns: {
+        group: "Alan",
+        changes: "Değişiklik",
+        undone: "Geri alınan",
+        subjects: "Oyuncu, kulüp",
+      },
+      cleared: (count) => `${format(count)} tanesi geçmişten silindi.`,
+      closed: "Kapalı",
+      copy: "Raporu kopyala",
+      open: "Değişiklikleri göster",
+    },
+  },
+
+  scouts: {
+    heading: "Gözlemciler",
+    names: {
+      ability: "Yetenek (gözlemciler)",
+      potential: "Potansiyel (gözlemciler)",
+      recommendation: "Tavsiye",
+      knowledge: "Gözlemci bilgisi",
+    },
+    heads: {
+      ability: "Yetenek",
+      potential: "Potansiyel",
+      recommendation: "Tavsiye",
+      knowledge: "Bilgi",
+    },
+    stars: (range) => `Yıldız: ${range}`,
+    silver: (range) => `Gümüş yıldız: ${range}`,
+    only: "Sadece gözlemlenen oyuncular",
   },
 
   shaping: {

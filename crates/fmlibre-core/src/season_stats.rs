@@ -1208,7 +1208,9 @@ impl Session {
                 let tally = self.season_tally(&record, layout.league, layout)?;
                 let (league, at) = self.season_league(player.address, player.shift, &mut teams)?;
                 places.insert(league, at);
-                Some((player, league, tally))
+                // What a league's level is told from, which is no secret where a player's ability is.
+                let ability = self.ability_at(player.address + self.layout.player.current_ability, player.ability);
+                Some((SeasonPlayer { ability, ..player }, league, tally))
             })
             .collect();
         Some(SeasonStats::of(lines, |league| self.read_competition(*places.get(&league)?, competition)))

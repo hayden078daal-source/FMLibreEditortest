@@ -3,7 +3,7 @@
 //! looked at when the app reads the game, when the user changes one, and with every record of the players' development,
 //! as the game's days go by.
 
-use fmlibre_core::{FmDate, Keeps, Notice, PlayerSummary, Watch, WatchedRow, World};
+use fmlibre_core::{Keeps, Notice, PlayerSummary, Watch, WatchedRow, World};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -69,7 +69,7 @@ impl Connection {
             Some(read) => World::new(today, read, timeline, own.as_ref(), &edited, fresh),
             None => World::new(today, self.players.iter(), timeline, own.as_ref(), &edited, fresh),
         };
-        Some(look(&world))
+        Some(look(&world.covered_by(&self.session.realistic())))
     }
 
     /// Looks for news of the players in the watch lists and of the players the game has just made (see
@@ -94,6 +94,7 @@ impl Connection {
 
     fn watch_view(&self) -> WatchView {
         let watch = &self.watch.kept;
+        let rules = self.session.realistic();
         let counts = self.with_world(None, false, |world| watch.counts(world));
         let lists = watch.lists.iter().enumerate().map(|(i, list)| ListView {
             id: list.id,
@@ -108,8 +109,8 @@ impl Connection {
         });
         WatchView {
             lists: lists.collect(),
-            notices: watch.notices.clone(),
-            unread: watch.unread(),
+            notices: watch.told(&rules),
+            unread: watch.unread(&rules),
             revision: self.watch.revision,
             kept: self.watch.is_kept(),
         }
@@ -142,10 +143,17 @@ fn full() -> Failure {
     Failure::new("watch.full", "That is as many lists, or players in a list, as the app keeps.")
 }
 
-/// Puts all of `players` in the list, or fails where it has no room for them.
-fn add_all(watch: &mut Watch, list: u32, players: Vec<&PlayerSummary>, today: Option<FmDate>) -> Result<(), Failure> {
+/// Puts all of `players` in the list, or fails where it has no room for them. Each with the ability the game holds,
+/// which his row may keep from the user (see `fmlibre_core::RealisticRules`): it is what he has gained since that is
+/// told.
+fn add_all(connection: &Connection, watch: &mut Watch, list: u32, players: Vec<&PlayerSummary>) -> Result<(), Failure> {
     let uids: Vec<u32> = players.iter().map(|player| player.uid).collect();
-    watch.add(list, players, today).ok_or_else(|| no_list(list))?;
+    let as_he_is = |player: &PlayerSummary| {
+        let current_ability = connection.session.true_ability(player);
+        PlayerSummary { current_ability, ..player.clone() }
+    };
+    let players: Vec<PlayerSummary> = players.into_iter().map(as_he_is).collect();
+    watch.add(list, &players, connection.session.game_date()).ok_or_else(|| no_list(list))?;
     if uids.iter().all(|&uid| watch.holding(uid).contains(&list)) { Ok(()) } else { Err(full()) }
 }
 
@@ -166,8 +174,9 @@ pub(crate) fn watch_lists(state: State<'_, AppState>) -> Result<WatchView, Failu
 #[tauri::command(async)]
 pub(crate) fn watch_news(state: State<'_, AppState>) -> Result<WatchNews, Failure> {
     let guard = state.lock()?;
-    let watch = &guard.as_ref().ok_or_else(not_connected)?.watch;
-    Ok(WatchNews { unread: watch.kept.unread(), revision: watch.revision })
+    let connection = guard.as_ref().ok_or_else(not_connected)?;
+    let watch = &connection.watch;
+    Ok(WatchNews { unread: watch.kept.unread(&connection.session.realistic()), revision: watch.revision })
 }
 
 /// The players of the watch list `list` as they are now, with what has changed since they were put in it.
@@ -193,7 +202,7 @@ pub(crate) fn create_watch_list(
     connection.change_watch(|connection, watch| {
         let id = watch.create(name, keeps).ok_or_else(full)?;
         let players: Vec<_> = uids.iter().filter_map(|&uid| connection.players.get(uid)).collect();
-        if players.is_empty() { Ok(()) } else { add_all(watch, id, players, connection.session.game_date()) }
+        if players.is_empty() { Ok(()) } else { add_all(connection, watch, id, players) }
     })
 }
 
@@ -241,7 +250,7 @@ pub(crate) fn watch_players(
         }
         let find = |&uid: &u32| connection.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid));
         let players = uids.iter().map(find).collect::<Result<Vec<_>, _>>()?;
-        add_all(watch, list, players, connection.session.game_date())
+        add_all(connection, watch, list, players)
     })
 }
 
