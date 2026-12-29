@@ -5286,6 +5286,12 @@ button.destroy[aria-disabled="true"]:hover {
   font: inherit;
 }
 
+/* macOS's web view draws a select only as tall as its text (19 px), beside fields of 30, unless its height is set. */
+.mass-row select,
+.shape-fields select {
+  height: 30px;
+}
+
 .mass-row select:focus-visible,
 .mass-input:focus-visible,
 .shape-fields :is(select, input[type="number"]):focus-visible,
