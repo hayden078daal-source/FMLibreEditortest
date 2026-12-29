@@ -2,9 +2,9 @@
 
 Where the game keeps the reports the user's staff wrote of players: how well they know each, the stars they give his
 abilities and how much they recommend him. Found on the Windows Game Pass build 0.9.2701.0, on a save of 22 October 2033
-with 508 reports, by comparing them with the game's own pages. The editor only reads them (`scout_reports.rs`): the
-scouts' columns and filters of the player list, the Scouts line of a player's profile, and which players the realistic
-career mode shows as they are.
+with 508 reports, by comparing them with the game's own pages, and read the same on the Steam build 27314995, on a save
+of 24 October 2026 with 871 of them. The editor only reads them (`scout_reports.rs`): the scouts' columns and filters of
+the player list, the Scouts line of a player's profile, and which players the realistic career mode shows as they are.
 
 ## Finding them
 
@@ -32,7 +32,7 @@ offer to go by them.
 | `+0x18` | date | the day of the report: `u16` day of the year (low 9 bits), `u16` year |
 | `+0x30` | pointer | a record with the rest, 0x1B0 bytes |
 | `+0x38` | mask | the positions the report is about |
-| `+0x3C` | `u8` | the recommendation, 0 to 100 |
+| `+0x3C` | `u8` | the scout's own recommendation, 0 to 100 |
 | `+0x3D`, `+0x3E` | `u8` | the stars of his current ability: the least and the most |
 | `+0x3F` | `u8` | how well he is known, in percent |
 | `+0x40` | `u8` | the game's step for that |
@@ -48,7 +48,8 @@ for the potential; the game draws the stars between them empty.
 
 ## The recommendation
 
-The game shows it as a letter. These are the borders seen, by sorting the game's Player Database by it:
+The game shows it as a letter, on the Scout side of its report. These are the borders seen, by sorting the game's Player
+Database by it:
 
 | Letter | From | Letter | From | Letter | From |
 | --- | --- | --- | --- | --- | --- |
@@ -56,8 +57,16 @@ The game shows it as a letter. These are the borders seen, by sorting the game's
 | A | 82 | B | 68 | C | 56 |
 | A- | 76 | B- | 64 | C- | 52 |
 
-Below that come D (seen from 32 to 51), E (22 to 26) and F (13 to 15). Where exactly those three meet was not seen; the
-editor takes 30 and 20.
+Below that come D (seen from 31 to 51), E (22 to 28) and F (13 to 16), and at 4 there is a dash and no letter. Where
+exactly those meet was not seen, as no report of the saves read has a number in between: the editor takes 30, 20 and 10.
+
+### The overall recommendation
+
+The letter at the top of a player's page and in the game's lists is another one, the "Overall Recommendation". Where an
+analyst has a grade for the player too, it is the mean of the two: 84 (an A) with the analyst's B- made a B+, and 16 (an
+F) with an A made a D. Of 14 players of the game's list it was the scout's own letter for 11. The analyst's grade is in
+neither record: the game works it out from the player's statistics when it shows it. So the editor shows the scout's, by
+the game's name for it, and says in its hover text that the overall one also counts the analyst's.
 
 ## How well a player is known
 

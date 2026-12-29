@@ -5183,7 +5183,7 @@ export const fr: Strings = {
     names: {
       ability: "Niveau (recruteurs)",
       potential: "Potentiel (recruteurs)",
-      recommendation: "Recommandation",
+      recommendation: "Recommandation du recruteur",
       knowledge: "Connaissances",
     },
     heads: {
@@ -5194,6 +5194,7 @@ export const fr: Strings = {
     },
     stars: (range) => `Étoiles\u00a0: ${range}`,
     silver: (range) => `Étoiles d'argent\u00a0: ${range}`,
+    overall: "La recommandation générale du jeu compte aussi celle de l'analyste",
     only: "Joueurs observés uniquement",
   },
 

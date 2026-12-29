@@ -4887,7 +4887,7 @@ export const ja: Strings = {
     names: {
       ability: "能力（スカウト）",
       potential: "潜在能力（スカウト）",
-      recommendation: "推薦",
+      recommendation: "スカウト推薦",
       knowledge: "スカウトの知識",
     },
     heads: {
@@ -4898,6 +4898,7 @@ export const ja: Strings = {
     },
     stars: (range) => `星：${range}`,
     silver: (range) => `銀の星：${range}`,
+    overall: "ゲームの総合的推薦にはアナリスト推薦も含まれます",
     only: "視察した選手のみ",
   },
 

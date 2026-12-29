@@ -5072,7 +5072,7 @@ export const es: Strings = {
     names: {
       ability: "Habilidad (ojeadores)",
       potential: "Potencial (ojeadores)",
-      recommendation: "Recomendación",
+      recommendation: "Recomendación del ojeador",
       knowledge: "Conocimiento",
     },
     heads: {
@@ -5083,6 +5083,7 @@ export const es: Strings = {
     },
     stars: (range) => `Estrellas: ${range}`,
     silver: (range) => `Estrellas de plata: ${range}`,
+    overall: "La recomendación total del juego también cuenta la del analista",
     only: "Solo jugadores ojeados",
   },
 

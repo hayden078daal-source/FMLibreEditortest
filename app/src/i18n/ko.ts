@@ -4921,7 +4921,7 @@ export const ko: Strings = {
     names: {
       ability: "능력 (스카우트)",
       potential: "잠재력 (스카우트)",
-      recommendation: "추천",
+      recommendation: "스카우트 추천",
       knowledge: "스카우트 정보력",
     },
     heads: {
@@ -4932,6 +4932,7 @@ export const ko: Strings = {
     },
     stars: (range) => `별: ${range}`,
     silver: (range) => `은별: ${range}`,
+    overall: "게임의 종합 추천에는 분석가 추천도 반영됩니다",
     only: "스카우트한 선수만",
   },
 

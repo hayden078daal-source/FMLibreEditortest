@@ -4943,7 +4943,7 @@ export const ru: Strings = {
     names: {
       ability: "Уровень (скауты)",
       potential: "Потенциал (скауты)",
-      recommendation: "Рекомендация",
+      recommendation: "Рекомендация скаута",
       knowledge: "Уровень знаний",
     },
     heads: {
@@ -4954,6 +4954,7 @@ export const ru: Strings = {
     },
     stars: (range) => `Звёзды: ${range}`,
     silver: (range) => `Серебряные звёзды: ${range}`,
+    overall: "Общая рекомендация в игре учитывает и рекомендацию аналитика",
     only: "Только изученные игроки",
   },
 

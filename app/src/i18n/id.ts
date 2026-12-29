@@ -4905,7 +4905,7 @@ export const id: Strings = {
     names: {
       ability: "Kemampuan (pemandu bakat)",
       potential: "Potensi (pemandu bakat)",
-      recommendation: "Rekomendasi",
+      recommendation: "Rekomendasi pemandu bakat",
       knowledge: "Pengetahuan",
     },
     heads: {
@@ -4916,6 +4916,7 @@ export const id: Strings = {
     },
     stars: (range) => `Bintang: ${range}`,
     silver: (range) => `Bintang perak: ${range}`,
+    overall: "Rekomendasi keseluruhan di game juga menghitung rekomendasi analis",
     only: "Hanya pemain yang dipantau",
   },
 

@@ -4973,7 +4973,7 @@ export const tr: Strings = {
     names: {
       ability: "Yetenek (gözlemciler)",
       potential: "Potansiyel (gözlemciler)",
-      recommendation: "Tavsiye",
+      recommendation: "Gözlemci tavsiyesi",
       knowledge: "Gözlemci bilgisi",
     },
     heads: {
@@ -4984,6 +4984,7 @@ export const tr: Strings = {
     },
     stars: (range) => `Yıldız: ${range}`,
     silver: (range) => `Gümüş yıldız: ${range}`,
+    overall: "Oyundaki toplam tavsiyeye analistinki de girer",
     only: "Sadece gözlemlenen oyuncular",
   },
 

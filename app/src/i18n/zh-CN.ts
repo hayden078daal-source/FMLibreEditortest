@@ -5265,7 +5265,7 @@ export const zhCN: Strings = {
     names: {
       ability: "能力（球探）",
       potential: "潜力（球探）",
-      recommendation: "推荐",
+      recommendation: "球探推荐",
       knowledge: "球探了解程度",
     },
     heads: {
@@ -5276,6 +5276,7 @@ export const zhCN: Strings = {
     },
     stars: (range) => `星级：${range}`,
     silver: (range) => `银星：${range}`,
+    overall: "游戏中的总体推荐还会计入分析师的推荐",
     only: "仅限已考察球员",
   },
 

@@ -307,6 +307,9 @@ async function inWindow(app, report, { known, stranger }, scouts) {
     await app.profileTab("Overview");
     const line = await app.js(`[...document.querySelectorAll(".scout-line")].find(${SHOWN})?.innerText.replace(/\\s+/g, " ") ?? ""`);
     report.check("and what the scouts say of him", line.includes(`${known.scouted.knowledge}%`), line);
+    const grade = await app.js(`[...document.querySelectorAll(".scout-line .scout-grade")].find(${SHOWN})?.title ?? ""`);
+    report.check("their own grade, noting that the game's overall one also counts the analyst's",
+      grade.startsWith(`Scout recommendation: ${known.scouted.recommendation}/100\n`) && grade.includes("analyst"), grade);
     await app.shot("realistic-known");
   }
   await app.setInput(`[...document.querySelectorAll(".search input")].find(${SHOWN})`, "");

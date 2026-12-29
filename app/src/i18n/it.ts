@@ -5099,7 +5099,7 @@ export const it: Strings = {
     names: {
       ability: "Abilità (osservatori)",
       potential: "Potenziale (osservatori)",
-      recommendation: "Raccomandazione",
+      recommendation: "Consigli dell'osservatore",
       knowledge: "Conoscenza",
     },
     heads: {
@@ -5110,6 +5110,7 @@ export const it: Strings = {
     },
     stars: (range) => `Stelle: ${range}`,
     silver: (range) => `Stelle d'argento: ${range}`,
+    overall: "La raccomandazione generale del gioco conta anche quella dell'analista",
     only: "Solo giocatori osservati",
   },
 

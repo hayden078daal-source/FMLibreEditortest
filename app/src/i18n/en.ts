@@ -5874,7 +5874,7 @@ export const en = {
     names: {
       ability: "Ability (scouts)",
       potential: "Potential (scouts)",
-      recommendation: "Recommendation",
+      recommendation: "Scout recommendation",
       knowledge: "Scouts' knowledge",
     },
     heads: {
@@ -5886,6 +5886,8 @@ export const en = {
     /** The range of the stars they give: "3½–4½", gold or silver. */
     stars: (range: string) => `Stars: ${range}`,
     silver: (range: string) => `Silver stars: ${range}`,
+    /** Under a grade in its hover text: why the game's own lists can have another. */
+    overall: "The game's overall recommendation also counts the analyst's",
     /** The game's own name of the filter. */
     only: "Scouted players only",
   },

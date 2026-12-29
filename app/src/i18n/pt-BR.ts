@@ -5365,7 +5365,7 @@ export const ptBR: Strings = {
     names: {
       ability: "Habilidade (olheiros)",
       potential: "Potencial (olheiros)",
-      recommendation: "Recomendação",
+      recommendation: "Recomendação do olheiro",
       knowledge: "Conhecimento",
     },
     heads: {
@@ -5376,6 +5376,7 @@ export const ptBR: Strings = {
     },
     stars: (range) => `Estrelas: ${range}`,
     silver: (range) => `Estrelas de prata: ${range}`,
+    overall: "A recomendação geral do jogo também conta a do analista",
     only: "Apenas jogadores observados",
   },
 

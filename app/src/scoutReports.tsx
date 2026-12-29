@@ -4,7 +4,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { formatDate, formatPercent } from "./format";
-import { scoutsText as text } from "./labels";
+import { profileText, scoutsText as text } from "./labels";
 import { Fact } from "./ProfileParts";
 import type { ScoutsView } from "./types";
 
@@ -12,10 +12,10 @@ import type { ScoutsView } from "./types";
 export type ScoutsPart = keyof typeof text.names;
 const PARTS: readonly ScoutsPart[] = ["ability", "potential", "recommendation", "knowledge"];
 
-/** The game's grades of a recommendation, each with the least of the 100 it stands for. */
+/** The game's grades of a recommendation, each with the least of the 100 it stands for. It gives none to the lowest. */
 const GRADES: readonly (readonly [grade: string, least: number])[] = [
   ["A+", 90], ["A", 82], ["A-", 76], ["B+", 72], ["B", 68], ["B-", 64], ["C+", 60], ["C", 56], ["C-", 52],
-  ["D", 30], ["E", 20], ["F", 0],
+  ["D", 30], ["E", 20], ["F", 10],
 ];
 
 /** The worst grade a filter asks for: the game's scouts write those below it of players they advise against. */
@@ -26,8 +26,7 @@ const GOLD = 10;
 const MOST = 20;
 
 /** A recommendation of 0 to 100 as the game's grade. */
-export const gradeOf = (recommendation: number): string =>
-  GRADES.find(([, least]) => recommendation >= least)?.[0] ?? "F";
+const gradeOf = (recommendation: number) => GRADES.find(([, least]) => recommendation >= least)?.[0];
 
 /** As many stars as `halves` halves of one: "3½". */
 function starCount(halves: number): string {
@@ -74,11 +73,16 @@ export function ScoutStars({ stars }: { stars: ScoutsView["ability"] }) {
   );
 }
 
-/** How much the scouts recommend a player: the game's grade, with the number behind it in its hover text. */
+/**
+ * How much the scouts recommend a player: the game's grade, with the number behind it in its hover text. It is the one
+ * on the Scout side of the game's report; its lists show one that also counts the analyst's, which it keeps nowhere.
+ */
 export function ScoutGrade({ view }: { view: ScoutsView }) {
+  const grade = gradeOf(view.recommendation);
+  const title = `${text.names.recommendation}: ${view.recommendation}/100\n${text.overall}`;
   return (
-    <span className="scout-grade" title={`${text.names.recommendation}: ${view.recommendation}/100`}>
-      {gradeOf(view.recommendation)}
+    <span className={grade ? "scout-grade" : "muted"} title={title}>
+      {grade ?? profileText.none}
     </span>
   );
 }

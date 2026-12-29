@@ -5155,7 +5155,7 @@ export const de: Strings = {
     names: {
       ability: "Fähigkeit (Scouts)",
       potential: "Potenzial (Scouts)",
-      recommendation: "Empfehlung",
+      recommendation: "Scoutempfehlung",
       knowledge: "Kenntnisse der Scouts",
     },
     heads: {
@@ -5166,6 +5166,7 @@ export const de: Strings = {
     },
     stars: (range) => `Sterne: ${range}`,
     silver: (range) => `Silberne Sterne: ${range}`,
+    overall: "In die Gesamtempfehlung des Spiels fließt auch die des Analysten ein",
     only: "Nur gescoutete Spieler",
   },
 
