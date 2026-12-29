@@ -25,9 +25,13 @@ The league is the one the player's **team** plays in (`[team] competition`), not
 women's team's are in leagues of their own. The record holds what he did for the team he is in now: a player who moved
 starts again from nothing, as on the game's page.
 
-On the Mac the player's fields before his person block stand 8 bytes earlier, so the record should be at `+0x100`. That
-is reckoned from Windows and not read on a Mac. The editor looks at 400 players first, and shows the figures only where
-at least 95 of 100 of the records it finds name their player.
+On the Mac the player's fields before his person block stand 8 bytes earlier, and so does this one: the record is at
+`+0x100`, and is laid out alike. I read it on Steam build 27314995 (Apple silicon), on a save of 19 July 2027. All
+40,312 players point at a record that names them. 19,514 have a block at `+0x48`, and in each of them the minutes,
+starts, goals, assists and yellow cards of the league, the cups and the continental matches add up to it.
+
+The editor looks at 400 players first, and shows the figures only where at least 95 of 100 of the records it finds name
+their player.
 
 ## A block
 
