@@ -6,7 +6,7 @@
 // The probe reads the game each time.
 import { existsSync, readFileSync } from "node:fs";
 import { sleep } from "../lib/app.mjs";
-import { clubPlayers, topClubs } from "../lib/witness.mjs";
+import { clubPlayers, clubsWithMoney } from "../lib/witness.mjs";
 import { probeRules } from "./rules.mjs";
 
 export const name = "packages";
@@ -195,7 +195,7 @@ async function keeping(app, report) {
  * in the window, then once more from a text made of the logged changes.
  */
 async function applied(app, report, probe, limited) {
-  const [, , club] = await topClubs(app, 3);
+  const [, , club] = await clubsWithMoney(app, 3);
   const squad = await clubPlayers(app, club, 100);
   // A league whose limits the save keeps, so that the probe reads both the list and the nation's rules.
   const { competitions } = await app.must("competition_rules", { again: false });
