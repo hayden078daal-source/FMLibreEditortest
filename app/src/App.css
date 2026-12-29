@@ -2450,6 +2450,11 @@ input::placeholder {
   color: color-mix(in srgb, var(--on-accent) 72%, transparent);
 }
 
+/* The colours of a value's worth are made for the paper: on the reverse it is printed as the rest of the row. */
+.grid tbody tr.selected .value {
+  color: inherit;
+}
+
 .grid tbody tr:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: -2px;
