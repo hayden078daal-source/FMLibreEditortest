@@ -18,7 +18,7 @@ use crate::profile::ScoutReportsLayout;
 use crate::session::Session;
 use crate::staff::StaffSummary;
 
-/// The step from which the game shows nearly everything of a player ("Reasonable", 63% and up): most attributes as they
+/// The step from which the game shows nearly everything of a player ("Reasonable", 61% and up): most attributes as they
 /// are and his traits. Below it, it shows ranges, and asks for more scouting.
 pub const WELL_KNOWN: u8 = 4;
 
@@ -177,10 +177,7 @@ impl Session {
             .collect();
         let mut views: HashMap<u32, ScoutsView> = HashMap::new();
         for manager in managers {
-            let lists = layout.lists.iter().map(|at| self.reports_at(manager.address + at, layout, &whose));
-            // A place that holds reports is the one; an empty list tells nothing apart from another.
-            let found = lists.flatten().max_by_key(Vec::len)?;
-            for (uid, view) in found {
+            for (uid, view) in self.reports_at(manager.address + layout.list, layout, &whose)? {
                 let known = views.entry(uid).or_insert(view);
                 if (view.level, view.knowledge, view.date) > (known.level, known.knowledge, known.date) {
                     *known = view;
@@ -350,7 +347,7 @@ mod memory {
 
         /// Has the manager's list end after `count` entries.
         fn list(&self, count: u64) {
-            let list = self.memory.at(0) + layout().lists[0];
+            let list = self.memory.at(0) + layout().list;
             self.session.put_pointer(list, self.memory.at(3));
             self.session.put_pointer(list + 8, self.memory.at(3) + 8 * count);
         }
@@ -389,7 +386,7 @@ mod memory {
         // A new career has an empty list, or none yet.
         world.list(0);
         assert_eq!(world.read(), Some(HashMap::new()));
-        world.session.put(world.memory.at(0) + layout().lists[0], &[0; 16]);
+        world.session.put(world.memory.at(0) + layout().list, &[0; 16]);
         assert_eq!(world.read(), Some(HashMap::new()));
         // Without a manager there is nobody to know anyone.
         assert_eq!(world.session.scout_reports([], &world.players), None);

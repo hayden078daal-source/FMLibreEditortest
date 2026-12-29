@@ -15,10 +15,12 @@ scouted. There were as many as the game's Recruitment page said, all of them on 
 - Nobody of the user's own club is in the list. 22 of the 508 had no club.
 - A second list of the same kind, at `+0x128`, had 90 reports of another team. It is not read.
 
-On the Mac the manager's object starts 8 bytes earlier, while the fields known at its end are where Windows has them. So
-the list should be at `+0x110` or `+0x108`: both are tried, and neither was read on a Mac. A list is taken only where
-its entries are reports on players of the save. Where none is, the editor shows nothing of the scouts, and does not
-offer to go by them.
+On the Mac the manager's own block starts 8 bytes earlier, but the list is at `+0x110` there too. I read it on Steam
+build 27314995 (Apple silicon), on a save of 19 July 2027: 1,670 reports, all of them on players of the save, and laid
+out alike.
+
+The list is taken only where its entries are reports on players of the save. Where they are not, the editor shows
+nothing of the scouts, and does not offer to go by them.
 
 ## A report
 
@@ -74,8 +76,8 @@ the game's name for it, and says in its hover text that the overall one also cou
 | --- | --- | --- |
 | 2 | Minimal | 32 to 40 |
 | 3 | Marginal | 42 to 60 |
-| 4 | Reasonable | 63 to 66 |
-| 5 | Extensive | 91 to 100 |
+| 4 | Reasonable | 61 to 70 |
+| 5 | Extensive | 90 to 100 |
 
 From step 4 the game shows most of a player's attributes as numbers and names his traits; below it shows ranges and asks
 for more scouting. That is where the editor draws the line too: 388 of the 508 were known that well.

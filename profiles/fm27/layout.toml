@@ -557,14 +557,14 @@ shots_blocked = 0x74
 # many as the game's Recruitment page said, every one on a player of the save, against the reports of four players on
 # their pages and the list sorted by recommendation. Taken only where the entries are reports on players of the save.
 [scout_reports]
-lists = [0x110]           # in the manager's own block, as `unsackable`: (begin, end, capacity)
+list = 0x110              # in the manager's own block, as `unsackable`: (begin, end, capacity)
 player = 0x00             # in a report: pointer to the player's identity block
 date = 0x18               # u16 day of year (low 9 bits) + u16 year
 detail = 0x30             # pointer to the record with the rest
 recommendation = 0x3C     # u8, 0..100, the scout's own: 72 is a B+, "superb", 59 a C, "useful"
 ability = 0x3D            # 2 u8, the least and the most stars: 11..20 a half to five gold ones, 1..10 silver ones
 knowledge = 0x3F          # u8, percent
-level = 0x40              # u8, the game's step for it: 2 minimal, 3 marginal, 4 reasonable (63% and up), 5 extensive
+level = 0x40              # u8, the game's step for it: 2 minimal, 3 marginal, 4 reasonable (61% and up), 5 extensive
 potential = 0x82          # in the record: 2 u8, as `ability`
 
 # A player on loan has a second contract, of its own class, with the team he is on loan to. His `record` (right after

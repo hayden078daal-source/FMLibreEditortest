@@ -546,12 +546,11 @@ crosses_completed = 0x72
 shots_blocked = 0x74
 
 # What a human manager's scouts reported of players (docs/recon/fm27-scout-reports.md): a list in the manager's block of
-# pointers to the reports, one for each player scouted. As on Windows (see layout.toml), and reckoned from there, not
-# read on a Mac: the block starts 8 bytes earlier here, though the fields known at its end are where Windows has them,
-# so the list is at one of two places. The one whose entries are reports on players of the save is taken; where neither
-# is, there is none.
+# pointers to the reports, one for each player scouted. As on Windows (see layout.toml), at the same place of the manager's
+# object, though the block starts 8 bytes earlier here. Read on Steam build 27314995, Apple silicon (19 July 2027): 1,670
+# reports, every one on a player of the save. Taken only where the entries are reports on players of the save.
 [scout_reports]
-lists = [0x110, 0x108]    # in the manager's own block, as `unsackable`: (begin, end, capacity)
+list = 0x110              # in the manager's own block, as `unsackable`: (begin, end, capacity)
 player = 0x00             # in a report: pointer to the player's identity block
 date = 0x18               # u16 day of year (low 9 bits) + u16 year
 detail = 0x30             # pointer to the record with the rest

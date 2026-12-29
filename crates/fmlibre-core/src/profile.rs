@@ -53,7 +53,7 @@ pub struct Layout {
     #[serde(default)]
     pub season_stats: Option<SeasonStatsLayout>,
     /// What a human manager's scouts reported of players (see `scout_reports.rs`); only in the layouts it has been
-    /// checked in, or reckoned for: it is taken only where the reports name players of the save.
+    /// checked in, and taken only where the reports name players of the save.
     #[serde(default)]
     pub scout_reports: Option<ScoutReportsLayout>,
     /// Where a player on loan keeps his loan contract; only in the layouts it has been checked in.
@@ -1028,9 +1028,8 @@ impl SeasonDetailLayout {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScoutReportsLayout {
-    /// In the human manager's own block: where the list, `(begin, end, capacity)`, may be. The place whose entries are
-    /// reports on players of the save is the one.
-    pub lists: Vec<u64>,
+    /// In the human manager's own block: the list, `(begin, end, capacity)`.
+    pub list: u64,
     /// In a report: pointer to the player's identity block.
     pub player: u64,
     /// `u16` day of the year and `u16` year of the report.
@@ -2405,13 +2404,12 @@ mod tests {
         assert_eq!(m, SeasonStatsLayout { record: w.record - 8, player_person: w.player_person + 0x100, ..w.clone() });
         assert_eq!((w.end_of_record(), w.end_of_block(), w.detail.end()), (0x64, 0x18, 0x76));
 
-        // The scouts' reports are laid out alike; where their list is on the Mac is one of two places.
-        let (w, m) = (windows.scout_reports.as_ref().expect("reports"), mac.scout_reports.clone().expect("reports"));
-        assert_eq!((w.lists.as_slice(), m.lists.as_slice()), (&[0x110][..], &[0x110, 0x108][..]));
-        assert_eq!(m, ScoutReportsLayout { lists: m.lists.clone(), ..w.clone() });
-        assert_eq!(w.end(), 0x41);
+        // The scouts' reports are laid out alike, and their list is at the same place of a manager's object.
+        let w = windows.scout_reports.as_ref().expect("reports");
+        assert_eq!(mac.scout_reports.as_ref(), Some(w));
+        assert_eq!((w.list, w.end()), (0x110, 0x41));
         let human = |layout: &Layout, at: u64| at > layout.staff.person_block && at < layout.staff.person_block + 0x340;
-        assert!(w.lists.iter().all(|&at| human(&windows, at)) && m.lists.iter().all(|&at| human(&mac, at)));
+        assert!(human(&windows, w.list) && human(&mac, w.list));
 
         // Competitions and their prize money are laid out alike.
         assert!(windows.prize_money.is_some());
