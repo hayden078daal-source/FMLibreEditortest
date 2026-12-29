@@ -30,8 +30,7 @@ const timed = async (work) => {
 
 export async function run({ app, report, probe, connection }) {
   if (!connection.readsSeasons) {
-    const placed = connection.profile != null && process.platform === "win32";
-    report.check("the players' seasons can be read on a known build", !placed, "readsSeasons is false");
+    report.check("the players' seasons can be read on a known build", connection.profile == null, "readsSeasons is false");
     report.skip("the season", "the game's records of it are not known on this build");
     return;
   }

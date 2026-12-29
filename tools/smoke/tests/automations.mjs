@@ -6,7 +6,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { App, sleep } from "../lib/app.mjs";
-import { clubPlayers, humanClubs, topClubs } from "../lib/witness.mjs";
+import { clubPlayers, clubsWithMoney, humanClubs, topClubs } from "../lib/witness.mjs";
 
 export const name = "automations";
 export const writes = false;
@@ -139,7 +139,7 @@ async function nextDays(app, report, today, mine) {
   const inDays = (Date.UTC(season.next.year, season.next.month - 1, season.next.day) - Date.UTC(today.year, today.month - 1, today.day)) / 864e5;
   report.check("one at the start of every season runs within a year, on a day of the season's", inDays >= 0 && inDays <= 366, said(season.next));
 
-  const [club] = await topClubs(app, 1);
+  const [club] = await clubsWithMoney(app, 1);
   const whom = { clubs: [{ uid: club.uid, name: club.name }] };
   const gift = await plan(DAILY, { do: "money", field: BUDGET, amount: GIFT }, whom);
   const [row] = gift.changes.parts[0].rows;
@@ -256,7 +256,7 @@ async function inWindow(app, report) {
 
 /** One that gives a club money: run by itself, logged under its name, undone in the window. */
 async function money(app, report, probe) {
-  const [, , club] = await topClubs(app, 3);
+  const [, , club] = await clubsWithMoney(app, 3);
   const budget = () => probe.get("club", club.uid, [BUDGET])[BUDGET];
   const before = budget();
   const draft = { name: "Smoke money", when: DAILY, job: { do: "money", field: BUDGET, amount: GIFT }, whom: { clubs: [{ uid: club.uid, name: club.name }] } };

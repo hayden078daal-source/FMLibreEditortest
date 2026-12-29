@@ -48,8 +48,8 @@ pub struct Layout {
     /// been checked in.
     #[serde(default)]
     pub familiarity: Option<FamiliarityLayout>,
-    /// What a player did this season (see `season_stats.rs`); only in the layouts it has been checked in, or reckoned for:
-    /// it is taken only where the game's records name their players.
+    /// What a player did this season (see `season_stats.rs`); only in the layouts it has been checked in, and taken only
+    /// where the game's records name their players.
     #[serde(default)]
     pub season_stats: Option<SeasonStatsLayout>,
     /// What a human manager's scouts reported of players (see `scout_reports.rs`); only in the layouts it has been
