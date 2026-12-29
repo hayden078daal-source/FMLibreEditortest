@@ -7617,7 +7617,7 @@ async fn release_club_staff(app: tauri::AppHandle, club: u32) -> Result<MassRepo
         let connection = guard.as_mut().ok_or_else(not_connected)?;
         connection.clubs.get(club).ok_or_else(|| not_found(Entity::Club, club))?;
         // A release changes the club's lists: refused once, not once for every member of staff.
-        if let Some(lock) = connection.session.structure_lock() {
+        if let Some(lock) = connection.session.staff_lock() {
             return Err(MoveError::Locked(lock).into());
         }
         let members: Vec<u32> =
@@ -7698,7 +7698,7 @@ async fn move_club_staff(app: tauri::AppHandle, club: u32, to: u32) -> Result<Ma
         let mut guard = state.lock()?;
         let connection = guard.as_mut().ok_or_else(not_connected)?;
         // A move changes the clubs' lists: refused once, not once for every member of staff.
-        if let Some(lock) = connection.session.structure_lock() {
+        if let Some(lock) = connection.session.staff_lock() {
             return Err(MoveError::Locked(lock).into());
         }
         let (joining, members) = connection.staff_move_all(club, to)?;

@@ -209,6 +209,13 @@ ages, planned retirements, club finances and the tactic in use as before. What s
 
   A check that does not pass leaves what it covers read-only: its fields, or for the contracts, teams, staff and clubs,
   every change to the game's lists and records. The app lists such checks under the masthead.
+
+  How much better goalkeeping coaches, physios and scouts are also depends on the career: one of small clubs can fail
+  that comparison with everything read right. So on a build with a profile it only keeps the staff themselves, their
+  fields, moves and jobs, from being written; the other changes need the staff in place there (values in range, contracts
+  that point back at them). On any other build it still keeps every change back. It is not needed to tell a save still
+  loading either: looked at over and over while a save and a new career loaded, it never failed on its own, but only
+  together with the players' contracts.
 - **No date read from the wrong place.** Even where a profile places the in-game date, it is only used when the
   contracts fit it, and the current injuries too when there are enough of them to tell. Otherwise the app shows no
   ages, rather than wrong ones, and a transfer leaves the dates of the contract as they were.
