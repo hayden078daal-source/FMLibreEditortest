@@ -66,12 +66,19 @@ pub(crate) struct Origin {
     pub(crate) kind: OriginKind,
     /// What it is called.
     pub(crate) name: String,
+    /// The run of an automation that wrote it, by its moment (see `fmlibre_core::Run`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) run: Option<u64>,
+    /// Whether the log lists the change only until the next run writes its like, and the career's history not at all.
+    #[serde(skip)]
+    pub(crate) passing: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum OriginKind {
     Package,
+    Automation,
 }
 
 /// A package that was worked out and shown, waiting to be applied as it was shown.
@@ -91,6 +98,13 @@ pub(crate) struct PackagePreview {
     /// How many players, staff, clubs, national teams and competitions it changes something of, by their kind.
     affected: HashMap<Entity, usize>,
     parts: Vec<PartPreview>,
+}
+
+impl PackagePreview {
+    pub(crate) fn of(id: u32, plan: &PackagePlan) -> Self {
+        let parts = plan.parts.iter().map(PartPreview::of).collect();
+        Self { id, changes: plan.changes(), affected: affected(plan), parts }
+    }
 }
 
 /// What one of its parts comes to: how many it is for, and the first of what it changes, does not find and leaves
@@ -285,8 +299,8 @@ impl Connection {
         changed.map(|logged| logged.change.old).or(now.map(FmDate::to_number))
     }
 
-    /// Works out `package` for this save, from the values the game holds now, and keeps the plan for `apply_package`.
-    fn preview_package(&mut self, package: &Package) -> Result<PackagePreview, Failure> {
+    /// Works out `package` for this save, from the values the game holds now.
+    pub(crate) fn plan_for_save(&self, package: &Package) -> Result<PackagePlan, Failure> {
         package.check(|entity| self.session.fields(entity))?;
         let mut plan = self.session.plan_package(package, &self.save_lists())?;
         for part in &mut plan.parts {
@@ -294,25 +308,30 @@ impl Connection {
                 self.plan_within_limits(entity, &mut part.planned)?;
             }
         }
-        let id = self.fresh_id();
-        let preview = PackagePreview {
-            id,
-            changes: plan.changes(),
-            affected: affected(&plan),
-            parts: plan.parts.iter().map(PartPreview::of).collect(),
-        };
-        self.package = Some(PendingPackage { id, name: package.name.clone(), plan });
+        Ok(plan)
+    }
+
+    /// Works out `package` for this save (see `plan_for_save`), and keeps the plan for `apply_package`.
+    pub(crate) fn preview_package(&mut self, package: &Package) -> Result<PackagePreview, Failure> {
+        let plan = self.plan_for_save(package)?;
+        let preview = PackagePreview::of(self.fresh_id(), &plan);
+        self.package = Some(PendingPackage { id: preview.id, name: package.name.clone(), plan });
         Ok(preview)
     }
 
-    /// Writes the package `pending`, each change only while the game still holds what it was planned from, and logs
-    /// them as one batch with its name.
-    fn write_package(&mut self, path: Option<&std::path::Path>, pending: PendingPackage) -> MassReport {
+    /// Writes the changes of `plan`, each only while the game still holds what it was planned from, and logs them as one
+    /// batch written by `origin`.
+    pub(crate) fn write_package(
+        &mut self,
+        path: Option<&std::path::Path>,
+        plan: PackagePlan,
+        origin: Origin,
+    ) -> MassReport {
         let batch = self.fresh_id();
         let mut report = MassReport { batch, applied: 0, failed: Vec::new() };
-        self.origin = Some(Origin { kind: OriginKind::Package, name: pending.name });
+        self.origin = Some(origin);
         // The game's own lists first, as `apply_template` does.
-        for part in &pending.plan.parts {
+        for part in &plan.parts {
             let steps = part.heals.iter().map(|(uid, ..)| (*uid, true, false));
             for (uid, heal, keep) in steps.chain(part.keeps_playing.iter().map(|(uid, ..)| (*uid, false, true))) {
                 let (done, mut refused) = self.change_lists(uid, heal, keep, batch);
@@ -320,7 +339,7 @@ impl Connection {
                 report.failed.append(&mut refused);
             }
         }
-        for part in pending.plan.parts {
+        for part in plan.parts {
             for rule in part.rules {
                 let input = RuleInput {
                     season: rule.season,
@@ -633,7 +652,8 @@ pub(crate) fn apply_package(
             return Err(Failure::new("package.outOfDate", "This preview is out of date. Preview the package again."));
         }
     };
-    Ok(connection.write_package(file.0.as_deref(), pending))
+    let origin = Origin { kind: OriginKind::Package, name: pending.name, run: None, passing: false };
+    Ok(connection.write_package(file.0.as_deref(), pending.plan, origin))
 }
 
 #[cfg(test)]

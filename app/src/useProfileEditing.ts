@@ -57,6 +57,8 @@ export interface EditorState {
   openTemplates?: () => void;
   /** Opens the scenarios and the packages (see `PackagesDialog`); none while the game cannot be written to. */
   openPackages?: () => void;
+  /** Opens the career's automations (see `AutomationsDialog`); none while the game cannot be written to. */
+  openAutomations?: () => void;
 }
 
 export const EditorContext = createContext<EditorState>({

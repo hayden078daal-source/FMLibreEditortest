@@ -6,6 +6,7 @@
 mod addressables;
 mod affiliates;
 mod arranged;
+mod automations;
 mod backroom;
 mod best_eleven;
 mod bonds;
@@ -105,6 +106,10 @@ mod youth_intake;
 
 pub use affiliates::{AFFILIATIONS, Affiliation, AffiliationTerms, BENEFITS, MOST_PAID};
 pub use arranged::{Arranged, ArrangedPlan, LoanDeal, TransferDeal, season_loan_end};
+pub use automations::{
+    Automation, AutomationDraft, AutomationError, Automations, Calendar, Job, Limit, MOST_AUTOMATIONS, MOST_MONTHS,
+    Refusal, Run, TeamStep, When,
+};
 pub use backroom::{BACKROOM_JOBS, BackroomPick, BackroomPlace, BackroomPlan, BackroomRequest, usual_places};
 pub use best_eleven::{
     Averages, BestEleven, ElevenPick, ElevenPlace, ElevenSquad, MOST_RANKED, PlaceFit, Raise, Ranked, Spare, SquadPlan,

@@ -86,7 +86,7 @@ const PLACES: Record<Exclude<ScenarioAsks["place"], "competition" | null> | "tem
 const ENTITIES: readonly EditEntity[] = ["player", "staff", "club", "nationalTeam", "competition"];
 
 type Fields = ReadonlyMap<string, EditField>;
-type FieldTables = ReadonlyMap<EditEntity, Fields>;
+export type FieldTables = ReadonlyMap<EditEntity, Fields>;
 const NO_FIELDS: Fields = new Map();
 
 /** The field tables of everything a package gives values to; null until they are read. */
@@ -532,7 +532,7 @@ export function PackageView({ opened, title, places, tables, kept, busy, run, on
 }
 
 /** "23 clubs, 2 national teams". */
-function affectedText({ affected }: PackagePreview): string {
+export function affectedText({ affected }: PackagePreview): string {
   const counts = ENTITIES.flatMap((entity) => {
     const count = affected[entity] ?? 0;
     return count > 0 ? [text.affected[entity](count)] : [];
@@ -561,17 +561,22 @@ function LeftOutNotes({ made }: { made: MadePackage }) {
   );
 }
 
-/** The select of the templates and the recipes there are, by what each is for. */
-function TemplateChoice({
-  value,
-  onPick,
-}: {
+interface TemplateChoiceProps {
   value: string;
   onPick: (picked: { key: string; template: Template } | null) => void;
-}) {
+  /** One that is offered though the user's templates have it no more: an automation keeps what it was made with. */
+  own?: { key: string; template: Template } | null;
+  /** Whether what it is for is said beside it: the select has its name for assistive technology alone. */
+  bare?: boolean;
+}
+
+/** The select of the templates and the recipes there are, by what each is for. */
+export function TemplateChoice({ value, onPick, own = null, bare = false }: TemplateChoiceProps) {
   const starts = { player: useStarts("player"), staff: useStarts("staff"), club: useStarts("club") };
   const entities: readonly Entity[] = ["player", "staff", "club"];
-  const saved = entities.flatMap((entity) => starts[entity].saved);
+  const kept = entities.flatMap((entity) => starts[entity].saved);
+  const lost = own !== null && own.key.startsWith("t:") && !kept.some((one) => `t:${one.name}` === own.key);
+  const saved = lost ? [{ ...own.template, name: own.key.slice(2) }, ...kept] : kept;
   const pick = (key: string) => {
     const name = key.slice(2);
     const found = key.startsWith("t:")
@@ -581,7 +586,7 @@ function TemplateChoice({
   };
   return (
     <label className="package-choice">
-      <span>{text.template}</span>
+      <span className={bare ? "sr-only" : undefined}>{text.template}</span>
       <select name="template" value={value} onChange={(e) => pick(e.currentTarget.value)}>
         <option value="">{text.pick}</option>
         {saved.length > 0 && (
@@ -757,7 +762,7 @@ function PartRow({ part, preview, fields, roomy, included, include, busy }: Part
 }
 
 /** What a part changes, whom it does not find and what it leaves alone; null where there is nothing to say of it. */
-function partDetails(part: PackagePart, preview: PackagePartPreview, fields: Fields): ReactNode {
+export function partDetails(part: PackagePart, preview: PackagePartPreview, fields: Fields): ReactNode {
   const entity = partEntity(part);
   const notes = [
     preview.without > 0 && text.without(preview.without),

@@ -1220,7 +1220,7 @@ impl Session {
 impl Session {
     /// The day of the year (month, day) the seasons of the nation the club at `club` is from turn on, as its rules say
     /// (`season_update_day`: England's 25 June, Spain's 10 July); `None` where the layout or the records do not tell.
-    pub(crate) fn season_turn_of_club(&self, club: u64) -> Option<(u8, u8)> {
+    pub fn season_turn_of_club(&self, club: u64) -> Option<(u8, u8)> {
         let layout = self.layout.rules.as_ref()?;
         let national = self.layout.national.as_ref()?;
         let nation = self.process.read_u64(club + self.layout.club.nation?).ok().filter(|&n| is_user_pointer(n))?;

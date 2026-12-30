@@ -174,6 +174,17 @@ const errors: ErrorTexts = {
   "package.tooLong": (p) => `A package holds up to ${p.parts} parts and ${p.named} people and clubs by name.`,
   "package.tooMany": (p) => `Part ${p.number} of the package is for ${p.count} at once. The most is ${p.limit}.`,
   "rule.unavailable": () => "The editor cannot change squad rules in this version of the game.",
+  "automation.noName": () => "Give the automation a name.",
+  "automation.noSteps": () => "Pick what to do for the team.",
+  "automation.past": () => "That day is over in the game.",
+  "automation.number": (p) => `Pick a number from ${p.min} to ${p.max}.`,
+  "automation.full": (p) => `A career has up to ${p.limit} automations. Delete one first.`,
+  "automation.none": () => "This automation is gone.",
+  "automation.noClub": () => "None of the save's managers runs a club.",
+  "automation.tooMany": (p) => `It would be for ${p.count} at once. The most is ${p.limit}.`,
+  "automation.files": (p) => `The automations could not be saved: ${p.reason}`,
+  "automation.noCareer": () => "Automations are kept for a career, and this save has no manager.",
+  "automation.noDate": () => "The editor cannot read the game's date.",
   "recipe.outOfDate": () => "This preview is out of date. Open it again.",
   "freezer.limits": (p) =>
     `The limits must be in order and between ${p.min} and ${p.max}.`,
@@ -5603,6 +5614,7 @@ export const en = {
     places: {
       everyone: "Everyone",
       myClubs: "My club",
+      clubs: "Chosen clubs",
       nation: "A nation",
       league: "A league",
       topDivisions: "Every top division",
@@ -5610,6 +5622,7 @@ export const en = {
     nation: "Nation",
     league: "League",
     pick: "Pick one",
+    addClub: "Add a club",
     amounts: {
       healthyClubs: "Balance at least",
       equalBudgets: "Money for each club",
@@ -5678,6 +5691,96 @@ export const en = {
       count === 1 ? "1 change is left out: a package holds values and squad rules." : `${format(count)} changes are left out: a package holds values and squad rules.`,
     newgens: (count: number) =>
       count === 1 ? "1 of the players is a newgen, whom only this career has." : `${format(count)} of the players are newgens, whom only this career has.`,
+  },
+
+  /**
+   * Automations (`AutomationsDialog`): what the app does in a career by itself, on the days of the game each is for.
+   * What one changes is said by `templates.words` and whom it is for by `packages`, as a package says them.
+   */
+  automations: {
+    /** The dialog's title, the command palette's name for it, and the button of the Changes view that opens it. */
+    title: "Automations",
+    button: "Automations…",
+    about: "They run by themselves while the editor is open and the game stands still.",
+    /** Its two lists: the career's own, and the ones to start from by key, each of which fills the form in. */
+    mine: "In this career",
+    empty: "None yet. Start from one below, or make your own.",
+    starters: "Ready to use",
+    starterNames: {
+      mondays: "Fresh every Monday",
+      season: "Season budget",
+      professional: "Professional youngsters",
+      match: "Ready for the match",
+      contracts: "Contracts running out",
+      unfreeze: "Unfreeze on a day",
+    },
+    /** The box that starts and stops one, and what one that is off says in place of its next day. */
+    on: "On",
+    off: "Off",
+    /** Its next day, in the list. Only the game knows the next match, and not always yet. */
+    next: (date: string) => `Next: ${date}`,
+    unknown: "No match arranged yet",
+    /** The same where one is on show, and what it would come to if it ran now. */
+    nextRun: "Next run",
+    ifNow: "If run now",
+    over: "Done",
+    /** The form's labels. A day of the week is said from Monday on. */
+    when: "When",
+    do: "Do",
+    whens: {
+      day: "Every day",
+      season: "At the start of every season",
+      match: "On every match day",
+      date: "On one day",
+    },
+    weekdays: [
+      "Every Monday",
+      "Every Tuesday",
+      "Every Wednesday",
+      "Every Thursday",
+      "Every Friday",
+      "Every Saturday",
+      "Every Sunday",
+    ],
+    onDate: (date: string) => `On ${date}`,
+    day: "Day",
+    jobs: {
+      team: "Look after the first team",
+      keep: "Keep a value of players",
+      money: "Give clubs money",
+      template: "Apply a template or recipe",
+      contracts: "Tell of contracts running out",
+      unfreeze: "Unfreeze everything",
+    },
+    /** The oldest a player it is for can be, and what the empty box says. */
+    toAge: "Up to age",
+    anyAge: "any",
+    /** Either side of the box with the number of months, where it tells of contracts. */
+    before: "Within",
+    after: "months",
+    /** The same in the line of what one does. */
+    endingWithin: (count: number) =>
+      count === 1 ? "Contracts ending within 1 month" : `Contracts ending within ${format(count)} months`,
+    moreThanNothing: "Enter an amount above 0.",
+    history: "History",
+    neverRan: "It has not run yet.",
+    /** What a run came to, joined with dots, after `packages.changes`. */
+    told: (count: number) => count === 1 ? "1 contract running out" : `${format(count)} contracts running out`,
+    failed: (count: number) => `${format(count)} could not be changed`,
+    nothingToDo: "Nothing to do",
+    /** The tag of a run the game has gone back to before, and its hover. */
+    gone: "Not in this save",
+    goneTitle: "The game went back to an earlier day.",
+    runNow: "Run now",
+    stopAll: "Stop all",
+    create: "New automation",
+    /** Where the file of the save cannot be told. */
+    fileUnknown: "The app cannot tell which save this is, so they start switched off.",
+    /** The toast, where more than one ran. */
+    ran: (count: number) => `${format(count)} automations ran`,
+    /** In the change log: the tag of what one wrote, and the button that takes a run back. */
+    tag: "Automation",
+    undo: "Undo this run",
   },
 
   /**
@@ -6288,11 +6391,12 @@ export const en = {
     continueNamed: (name: string) => `Continue “${name}”`,
     continueEarlier: "Continue the earlier saves",
     /** The hover text of a Continue button: what it brings, the parts that are 0 left out. */
-    brings: (frozen: number, development: number, changes: number) =>
+    brings: (frozen: number, development: number, changes: number, automations: number) =>
       [
         frozen > 0 && (frozen === 1 ? "1 freeze" : `${format(frozen)} freezes`),
         development > 0 && (development === 1 ? "1 development speed" : `${format(development)} development speeds`),
         changes > 0 && changeCount(changes),
+        automations > 0 && (automations === 1 ? "1 automation" : `${format(automations)} automations`),
       ]
         .filter(Boolean)
         .join(", "),

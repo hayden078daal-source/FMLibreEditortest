@@ -121,6 +121,9 @@ before trusting them.
   it makes UIDs that are someone else's in another career. Six scenarios come with the app (`scenarios.rs`), each made
   to order for a place and an amount. Not in a package: moves, names, clauses, ties, and values that are addresses of
   one save (a nationality, a city of birth), which are said to be left out.
+- [x] Automations (`automations.rs`): what the app does in a career by itself, on the days the user picks, for his
+  first team, his club, or any clubs, league or nation, with a history whose runs can be undone and a switch for each.
+  They run while the app is connected and the game stands still, and a day that went by is made up for once.
 - [x] Spanish, and flags for the languages:
   - a menu in the masthead, under the flag of the language in use, lists each language with its flag;
   - the system's language is the default where the app has it, English otherwise;

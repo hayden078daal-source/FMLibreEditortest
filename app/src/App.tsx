@@ -17,6 +17,9 @@ import { describeError, describeGame, formatDate } from "./format";
 import { FreezeRulesDialog } from "./FreezeRulesDialog";
 import { FreezesDialog } from "./FreezesDialog";
 import { TemplatesDialog } from "./TemplatesDialog";
+import { runText } from "./automationDraft";
+import { useAutomationNews, type Ran } from "./automations";
+import { AutomationsDialog } from "./AutomationsDialog";
 import { PackagesDialog } from "./PackagesDialog";
 import { FrozenNotice, NOTHING_REFROZEN, useBoostsOver } from "./FrozenNotice";
 import { useGraphicsNotes } from "./GraphicsStatus";
@@ -34,6 +37,7 @@ import {
   homeText,
   openProfilesText,
   packageText,
+  automationText,
   paletteText,
   templateText,
   playerListText,
@@ -81,7 +85,7 @@ import { UpdateCheck, UpdateNotice } from "./UpdateNotice";
 import { ComparisonContext, useComparison } from "./useComparison";
 import { modalOpen, topModal } from "./useModal";
 import { askToLeave, EditorContext, profileOnTop } from "./useProfileEditing";
-import { reloadWatch, useWatch, useWatchNews } from "./watch";
+import { reloadWatch, sayRan, useWatch, useWatchNews } from "./watch";
 import { WatchToast } from "./WatchToast";
 import { useWhatsNew } from "./whatsNew";
 import { WhatsNewDialog } from "./WhatsNewDialog";
@@ -305,6 +309,9 @@ function App() {
   // about first.
   const [packagesOpen, setPackagesOpen] = useState(false);
   const openPackages = useCallback(() => askToLeave(() => setPackagesOpen(true)), []);
+  // The career's automations, which write to anyone as well.
+  const [automationsOpen, setAutomationsOpen] = useState(false);
+  const openAutomations = useCallback(() => askToLeave(() => setAutomationsOpen(true)), []);
   const focusBefore = useRef<Element | null>(null);
   const [request, setRequest] = useState<Request | null>(null);
   // The keys the user gave the shortcuts: the hover texts and the palette are drawn again when they change.
@@ -500,6 +507,24 @@ function App() {
   );
   useBoostsOver(connection !== null, boostsOver);
 
+  // What the career's automations did: they have the game read again where it has moved on, and the window is of that
+  // day then. What they did by themselves is said at its foot; the contracts one tells of are a notice of the watch
+  // lists, and the dialog says what came of a run the user asked for.
+  const automationsRan = useCallback(
+    (ran: Ran[], byHand: boolean) => {
+      const { date } = ran[0].run;
+      setConnection((c) => c && { ...c, gameDate: date });
+      edited();
+      const told = ran.filter(({ run }) => run.changed > 0 || run.refusal !== undefined);
+      if (!byHand && told.length > 0) {
+        const [{ automation, run }] = told;
+        sayRan(told.length === 1 ? `${automation.name}: ${runText(run)}` : automationText.ran(told.length));
+      }
+    },
+    [edited],
+  );
+  useAutomationNews(connected, readings, automationsRan);
+
   // A career turned on or continued from the career notice: what was frozen again in it is listed as on connecting,
   // and the lists, the open profile and the change log (another career's history, maybe) read again.
   const careerOpened = (opened: CareerOpened) => {
@@ -590,6 +615,7 @@ function App() {
       openFreezes,
       openTemplates,
       openPackages: editable ? openPackages : undefined,
+      openAutomations: editable ? openAutomations : undefined,
     }),
     [
       editable,
@@ -609,6 +635,7 @@ function App() {
       openFreezes,
       openTemplates,
       openPackages,
+      openAutomations,
     ],
   );
 
@@ -801,6 +828,7 @@ function App() {
     }
     if (editable) {
       commands.push({ id: "packages", label: packageText.command, run: openPackages });
+      commands.push({ id: "automations", label: automationText.button, run: openAutomations });
     }
     // The national teams have no tab of their own: the Clubs tab lists them behind its switch.
     commands.push({
@@ -1134,7 +1162,7 @@ function App() {
         {connection && written && (
           <WrittenNotice key={written[0]} count={written.length} onUndo={undoWritten} onGone={forgetWritten} />
         )}
-        {connection && written === null && <WatchToast onShow={showNotices} />}
+        {connection && written === null && <WatchToast onShow={showNotices} onAutomations={openAutomations} />}
       </div>
 
       <footer className="colophon">
@@ -1211,6 +1239,11 @@ function App() {
       {editable && packagesOpen && (
         <EditorContext.Provider value={editor}>
           <PackagesDialog onClose={() => setPackagesOpen(false)} />
+        </EditorContext.Provider>
+      )}
+      {editable && automationsOpen && (
+        <EditorContext.Provider value={editor}>
+          <AutomationsDialog onClose={() => setAutomationsOpen(false)} />
         </EditorContext.Provider>
       )}
       {connection && <MiniProfiles version={dataVersion} />}

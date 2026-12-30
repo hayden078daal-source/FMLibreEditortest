@@ -321,6 +321,17 @@ const errors: ErrorTexts = {
   "package.tooMany": (p) =>
     `Teil ${p.number} des Pakets gilt für ${p.count} auf einmal. Möglich sind höchstens ${p.limit}.`,
   "rule.unavailable": () => "Der Editor kann die Kaderregeln in dieser Version des Spiels nicht ändern.",
+  "automation.noName": () => "Geben Sie der Automatisierung einen Namen.",
+  "automation.noSteps": () => "Wählen Sie aus, was für die Mannschaft getan wird.",
+  "automation.past": () => "Dieser Tag ist im Spiel schon vorbei.",
+  "automation.number": (p) => `Wählen Sie eine Zahl von ${p.min} bis ${p.max}.`,
+  "automation.full": (p) => `Eine Karriere hat bis zu ${p.limit} Automatisierungen. Löschen Sie zuerst eine.`,
+  "automation.none": () => "Diese Automatisierung gibt es nicht mehr.",
+  "automation.noClub": () => "Keiner der Trainer dieses Spielstands führt einen Verein.",
+  "automation.tooMany": (p) => `Sie gälte für ${p.count} auf einmal. Höchstens ${p.limit} sind möglich.`,
+  "automation.files": (p) => `Die Automatisierungen konnten nicht gespeichert werden: ${p.reason}`,
+  "automation.noCareer": () => "Automatisierungen gehören zu einer Karriere, und dieser Spielstand hat keinen Trainer.",
+  "automation.noDate": () => "Der Editor kann das Datum des Spiels nicht lesen.",
   "recipe.outOfDate": () => "Diese Vorschau ist nicht mehr aktuell. Öffnen Sie sie erneut.",
   "freezer.limits": (p) =>
     `Die Grenzen müssen in der richtigen Reihenfolge und zwischen ${p.min} und ${p.max} liegen.`,
@@ -4931,6 +4942,7 @@ export const de: Strings = {
     places: {
       everyone: "Alle",
       myClubs: "Mein Verein",
+      clubs: "Ausgewählte Vereine",
       nation: "Ein Land",
       league: "Eine Liga",
       topDivisions: "Alle höchsten Ligen",
@@ -4938,6 +4950,7 @@ export const de: Strings = {
     nation: "Land",
     league: "Liga",
     pick: "Auswählen",
+    addClub: "Verein hinzufügen",
     amounts: {
       healthyClubs: "Kontostand mindestens",
       equalBudgets: "Geld pro Verein",
@@ -4996,6 +5009,78 @@ export const de: Strings = {
       count === 1 ? "1 Änderung fehlt: Ein Paket enthält Werte und Kaderregeln." : `${format(count)} Änderungen fehlen: Ein Paket enthält Werte und Kaderregeln.`,
     newgens: (count) =>
       count === 1 ? "1 Spieler wurde vom Spiel erzeugt: Ihn gibt es nur in dieser Karriere." : `${format(count)} Spieler wurden vom Spiel erzeugt: Es gibt sie nur in dieser Karriere.`,
+  },
+
+  automations: {
+    title: "Automatisierungen",
+    button: "Automatisierungen…",
+    about: "Sie laufen von selbst, solange der Editor offen ist und das Spiel stillsteht.",
+    mine: "In dieser Karriere",
+    empty: "Noch keine. Beginnen Sie mit einer von unten oder erstellen Sie eine eigene.",
+    starters: "Sofort einsetzbar",
+    starterNames: {
+      mondays: "Jeden Montag frisch",
+      season: "Saisonbudget",
+      professional: "Professionelle Talente",
+      match: "Bereit fürs Spiel",
+      contracts: "Auslaufende Verträge",
+      unfreeze: "Auftauen an einem Tag",
+    },
+    on: "An",
+    off: "Aus",
+    next: (date) => `Nächster Lauf: ${date}`,
+    unknown: "Noch kein Spiel angesetzt",
+    nextRun: "Nächster Lauf",
+    ifNow: "Jetzt",
+    over: "Erledigt",
+    when: "Wann",
+    do: "Was",
+    whens: {
+      day: "Jeden Tag",
+      season: "Zu Beginn jeder Saison",
+      match: "An jedem Spieltag",
+      date: "An einem Tag",
+    },
+    weekdays: [
+      "Jeden Montag",
+      "Jeden Dienstag",
+      "Jeden Mittwoch",
+      "Jeden Donnerstag",
+      "Jeden Freitag",
+      "Jeden Samstag",
+      "Jeden Sonntag",
+    ],
+    onDate: (date) => `Am ${date}`,
+    day: "Tag",
+    jobs: {
+      team: "Um die 1. Mannschaft kümmern",
+      keep: "Einen Wert von Spielern halten",
+      money: "Vereinen Geld geben",
+      template: "Vorlage oder Rezept anwenden",
+      contracts: "Auslaufende Verträge melden",
+      unfreeze: "Alles auftauen",
+    },
+    toAge: "Bis Alter",
+    anyAge: "alle",
+    before: "Innerhalb von",
+    after: "Monaten",
+    endingWithin: (count) =>
+      count === 1 ? "Verträge, die innerhalb eines Monats enden" : `Verträge, die innerhalb von ${format(count)} Monaten enden`,
+    moreThanNothing: "Geben Sie einen Betrag über 0 ein.",
+    history: "Verlauf",
+    neverRan: "Noch nie gelaufen.",
+    told: (count) => count === 1 ? "1 auslaufender Vertrag" : `${format(count)} auslaufende Verträge`,
+    failed: (count) => `${format(count)} konnten nicht geändert werden`,
+    nothingToDo: "Nichts zu tun",
+    gone: "Nicht in diesem Spielstand",
+    goneTitle: "Das Spiel ging auf einen früheren Tag zurück.",
+    runNow: "Jetzt ausführen",
+    stopAll: "Alle anhalten",
+    create: "Neue Automatisierung",
+    fileUnknown: "Die App erkennt diesen Spielstand nicht, daher beginnen sie ausgeschaltet.",
+    ran: (count) => `${format(count)} Automatisierungen ausgeführt`,
+    tag: "Automatisierung",
+    undo: "Diesen Lauf rückgängig machen",
   },
 
   shaping: {
@@ -5558,12 +5643,13 @@ export const de: Strings = {
     continueHint: "Ist es eine Karriere, die die App kennt, setzen Sie sie hier fort.",
     continueNamed: (name) => `„${name}“ fortsetzen`,
     continueEarlier: "Die früheren Spielstände fortsetzen",
-    brings: (frozen, development, count) =>
+    brings: (frozen, development, count, automations) =>
       [
         frozen > 0 && (frozen === 1 ? "1 Einfrierung" : `${format(frozen)} Einfrierungen`),
         development > 0 &&
           (development === 1 ? "1 Entwicklungstempo" : `${format(development)} Entwicklungstempos`),
         count > 0 && changes(count),
+        automations > 0 && (automations === 1 ? "1 Automatisierung" : `${format(automations)} Automatisierungen`),
       ]
         .filter(Boolean)
         .join(", "),

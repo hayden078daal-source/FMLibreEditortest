@@ -260,6 +260,7 @@ export interface EarlierCareer {
   development: number;
   /** How many changes its history lists. */
   changes: number;
+  automations: number;
 }
 
 /** From `continue_career` and `turn_on_career`: the career now, and what was frozen again in it. */
@@ -2710,9 +2711,11 @@ export interface TemplatePreview {
 
 /** What wrote a change that was not made by hand (see `LoggedChange.origin`). */
 export interface ChangeOrigin {
-  kind: "package";
+  kind: "package" | "automation";
   /** What it is called. */
   name: string;
+  /** The run of an automation, by its moment (see `AutomationRun.at`). */
+  run?: number;
 }
 
 /** Something of the game's database by its UID, with the name it had where it was picked. */
@@ -2796,6 +2799,104 @@ export interface PackagePlaces {
   leagues: { uid: number; name: string; nation: string | null }[];
   nation: number | null;
   league: number | null;
+}
+
+// Automations: what the app does in a career by itself (see `AutomationsDialog`).
+
+/** The days of the game one runs on; a day of the week is 0 for Monday to 6 for Sunday. */
+export type AutomationWhen =
+  | { on: "day" }
+  | { on: "weekday"; day: number }
+  | { on: "season" }
+  | { on: "match" }
+  | { on: "date"; date: FmDate };
+
+/** A thing done to every player of the first team of the user's club; a boost on match days alone. */
+export type AutomationStep = "refresh" | "heal" | "liftBans" | "inspire" | "maxCohesion" | "maxTactics" | "boost";
+
+/** What one does. Money is in pounds, and a value as the game shows it. */
+export type AutomationJob =
+  | { do: "team"; steps: AutomationStep[] }
+  /** Raises a value of players that is lower, or lowers one that is higher; of those no older than `toAge`, with one. */
+  | { do: "keep"; field: string; limit: "atLeast" | "atMost"; value: number; toAge?: number }
+  | { do: "money"; field: string; amount: number }
+  /** What a template did when the automation was made, or the recipe with this key. */
+  | { do: "template"; template: Template; recipe?: string }
+  /** Tells whose contracts end within this many months. */
+  | { do: "contracts"; months: number }
+  | { do: "unfreeze" };
+
+/** What `keep_automation` keeps: a new one, or an edit of the one with this `id`. */
+export interface AutomationDraft {
+  id?: number;
+  name: string;
+  when: AutomationWhen;
+  job: AutomationJob;
+  /** Whom it is for; without it, everyone, or whom the job is for anyway. */
+  whom?: Whom;
+}
+
+/** A player whose contract an automation tells of; the amount is the day it ends, a number like 20340630. */
+export interface EndingContract {
+  uid: number;
+  name: string;
+  amount: number;
+  club?: string;
+}
+
+/** One time an automation ran. */
+export interface AutomationRun {
+  /** The game's day, and the moment, in milliseconds since 1970. */
+  date: FmDate;
+  at: number;
+  changed: number;
+  failed: number;
+  /** The first reason something was left undone. */
+  refusal?: Failure;
+  /** The first of the `count` whose contracts it told of. */
+  players?: EndingContract[];
+  count: number;
+  /** Whether the game has gone back to before that day: what it did is not in the save. */
+  gone?: boolean;
+}
+
+/** An automation of the career. */
+export interface Automation extends AutomationDraft {
+  id: number;
+  on: boolean;
+  /** The newest first. */
+  runs: AutomationRun[];
+  /** The next day it runs on; none for one that is off or over, or whose day the game does not tell yet. */
+  next?: FmDate;
+  /** Whether it was for one day, and has run. */
+  over: boolean;
+  /** What the change log has of its runs: how many of each one's changes are not undone, and Undo can take back. */
+  written: { run: number; batch: number; standing: number; undoable: number }[];
+}
+
+/** What `automations` returns, and every command that changes them. */
+export interface AutomationView {
+  automations: Automation[];
+  /** The game's day. */
+  today: FmDate | null;
+  revision: number;
+  /** Whether any can be kept: not in a save with no human manager. */
+  kept: boolean;
+  /** Whether the user runs a club. */
+  club: boolean;
+  /** Whether the save's file is known: where it is not, they start switched off. */
+  fileKnown: boolean;
+}
+
+/** From `plan_automation`: what one would do if it ran now. */
+export interface AutomationPlan {
+  next?: FmDate;
+  /** For one that changes values. */
+  changes?: PackagePreview;
+  /** For another: the contracts to tell of, the players of the team, or the freezes to end. */
+  count?: number;
+  /** The first of the players whose contracts it would tell of. */
+  players: EndingContract[];
 }
 
 /** From `limited_competitions`: a competition that limits foreign players in a way the editor can change. */
@@ -3407,8 +3508,10 @@ export interface WatchNotice {
   id: number;
   date: FmDate;
   kind: NoticeKind;
-  /** The list the players are in; left out for players the game just made. */
+  /** The list the players are in; left out for players the game just made, and where an automation tells of them. */
   list?: number;
+  /** The automation that tells of them, by its name. */
+  by?: string;
   /** At most twenty of the `count`, with the days, percent, points or potential the kind tells. */
   players: { uid: number; name: string; amount: number; club?: string }[];
   count: number;

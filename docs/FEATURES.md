@@ -360,6 +360,26 @@ Before anything is written you see every player, club and competition it would c
 before and after, and whom your save does not have. Leave out any part. **Undo this package** takes
 all of it back.
 
+## Automations
+
+**Automations…** in the Changes view does things by itself in this career, while the editor is
+open:
+
+- **When:** every day, a day of the week, every match day, the start of every season, or one day.
+- **What:** look after the first team (Refresh all, Heal all, Lift bans, Inspire all, cohesion,
+  tactics, Boost for the match), keep a value of players at least or at most at a number, give clubs
+  money, apply a template or recipe, tell you of contracts running out, or unfreeze everything.
+- **For whom:** your club, clubs you choose, a league, a nation, the top divisions or everyone.
+
+Six are ready to use. Before you save one you see its next day and what it would change if it ran
+now. It runs once the game stands still on its day; if you play on past that day, it runs the next
+time the game stands still, but for a match day, which is over then.
+
+Each has its history, with **Undo** for what a run changed, and a box that starts and stops it with
+one click. A template is copied into the automation as it is then: a later change of the template
+leaves the automation alone. If you load an older save, what ran after its day is marked as not in
+the save, and runs again when its day comes.
+
 ## Care with your save
 
 - The app checks how it reads the game before it writes, and stays read-only on a version of

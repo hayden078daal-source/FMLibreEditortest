@@ -57,6 +57,7 @@ import {
   scoutingSuggest,
   youthIntakes,
 } from "./mockScouting";
+import { automationCommand, type AutomationFixtures } from "./mockAutomations";
 import { packageCommand, type PackageFixtures } from "./mockPackages";
 import { inSeasonBounds, performers, playerSeason, type SeasonFixtures, seasonValue } from "./mockSeason";
 import { changeWatch, type WatchFixtures, watchedRows, watchLists, watchNews } from "./mockWatch";
@@ -6708,8 +6709,8 @@ function careerNow(): CareerInfo {
     };
     if (careerAsked === "new") {
       mockCareer.earlier = [
-        { key: "mock:1", name: "Lindenau", test: false, frozen: 12, development: 71, changes: 340 },
-        { key: "mock:1@a", name: "Lindenau test", test: true, frozen: 0, development: 5, changes: 12 },
+        { key: "mock:1", name: "Lindenau", test: false, frozen: 12, development: 71, changes: 340, automations: 2 },
+        { key: "mock:1@a", name: "Lindenau test", test: true, frozen: 0, development: 5, changes: 12, automations: 0 },
       ];
     } else if (careerAsked === "held") {
       mockCareer = { ...mockCareer, fileKnown: false, heldBack: true, frozen: 12, development: 71 };
@@ -6975,6 +6976,22 @@ const packageFixtures = (): PackageFixtures => ({
   failure,
 });
 
+const automationFixtures = (): AutomationFixtures => {
+  const [club] = humanClubs;
+  return {
+    ...packageFixtures(),
+    today: gameDate,
+    nextMatch: gameDate && club !== undefined ? nextMatch(club, 0)?.day ?? null : null,
+    teamSize: club === undefined ? 0 : fixtureTeam(club, 0).players.length,
+    frozen: careerNow().frozen,
+    // A boost is not logged, and the fixture day is none of a match.
+    forTeam: (steps, batch) =>
+      steps
+        .filter((step) => step !== "boost")
+        .reduce((sum, step) => sum + actOnPlayers(fixtureTeam(club, 0).players, step, batch).applied, 0),
+  };
+};
+
 const watchFixtures = (): WatchFixtures => ({
   players,
   clubs,
@@ -6985,6 +7002,9 @@ const watchFixtures = (): WatchFixtures => ({
   gainedIn,
 });
 
+/** The commands of the automations, which need the most of the fixtures. */
+const AUTOMATION_COMMAND = /automation/;
+
 /** How long every command takes, in milliseconds; `?slow=2000` previews what shows while something is read. */
 const COMMAND_MS = Math.max(0, Number(new URLSearchParams(window.location.search).get("slow")) || 150);
 
@@ -6993,6 +7013,12 @@ export async function mockInvoke<T>(command: string, args?: Record<string, unkno
   const ofPackages = packageCommand(packageFixtures(), command, args);
   if (ofPackages !== undefined) {
     return ofPackages as T;
+  }
+  const ofAutomations = AUTOMATION_COMMAND.test(command)
+    ? automationCommand(automationFixtures(), command, args)
+    : undefined;
+  if (ofAutomations !== undefined) {
+    return ofAutomations as T;
   }
   switch (command) {
     case "detect_game": {

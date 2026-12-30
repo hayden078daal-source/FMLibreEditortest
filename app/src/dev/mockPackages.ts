@@ -271,7 +271,7 @@ function ordered(f: PackageFixtures, order: ScenarioOrder): Package {
 }
 
 /** Everyone of `entity` a group is for, as `Places::includes` tells them. */
-function included(f: PackageFixtures, entity: EditEntity, whom: Whom): { uid: number; name: string }[] {
+export function included(f: PackageFixtures, entity: EditEntity, whom: Whom): { uid: number; name: string }[] {
   const among = (list: NamedThing[] | undefined, uid: number | null) =>
     !list?.length || list.some((one) => one.uid === uid);
   // The fixture's leagues with a lower number are the higher ones.
@@ -407,7 +407,8 @@ function planPart(f: PackageFixtures, part: PackagePart): Planned {
   return { preview, entity, rows };
 }
 
-function plan(f: PackageFixtures, asked: Package): PackagePreview {
+/** Works a package out; the answer's number is what `applyPlan` writes. */
+export function planOf(f: PackageFixtures, asked: Package): PackagePreview {
   check(f, asked);
   const parts = asked.parts.map((part) => planPart(f, part));
   const uids: Partial<Record<EditEntity, Set<number>>> = {};
@@ -426,7 +427,7 @@ function plan(f: PackageFixtures, asked: Package): PackagePreview {
   };
 }
 
-function apply(f: PackageFixtures, id: number): MassReport {
+export function applyPlan(f: PackageFixtures, id: number): MassReport {
   if (pending?.id !== id) {
     throw f.failure("package.outOfDate", "This preview is out of date. Open the package again.");
   }
@@ -594,9 +595,9 @@ export function packageCommand(f: PackageFixtures, command: string, args?: Recor
     case "order_scenario":
       return ordered(f, args?.order as ScenarioOrder);
     case "plan_package":
-      return plan(f, args?.package as Package);
+      return planOf(f, args?.package as Package);
     case "apply_package":
-      return apply(f, Number(args?.id));
+      return applyPlan(f, Number(args?.id));
     default:
       return undefined;
   }

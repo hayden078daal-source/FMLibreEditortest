@@ -60,6 +60,8 @@ signed: [Code signing policy](#code-signing-policy).
   changes as templates to reuse and share, undo any change, and write the lists to CSV or JSON.
 - **Scenarios and packages:** open a league to foreign players, give every club the same money
   or make the stars 18 again, and share your own sets of changes with other careers.
+- **Automations:** let the editor do it for you every Monday, on match days or at the start of a
+  season: refresh the team, add to a budget, keep a value, or tell you of contracts running out.
 - **Care with your save:** it checks how it reads the game before it writes, stays read-only
   on a version of FM27 it has not been checked with yet, and changes nothing after the game
   loads another save until you reload the data.

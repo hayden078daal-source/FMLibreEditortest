@@ -265,6 +265,7 @@ export const templateText = strings.templates;
 
 /** Scenarios and packages: the dialog, and what the parts of a package say. */
 export const packageText = strings.packages;
+export const automationText = strings.automations;
 
 /** Exporting players to a file: the button and the dialog. */
 export const exportText = strings.export;

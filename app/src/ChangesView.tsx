@@ -50,12 +50,22 @@ import {
   fieldLabel,
   massEditText,
   packageText,
+  automationText,
   profileText,
   valueChange,
 } from "./labels";
 import { undoFailureLines } from "./massDraft";
 import { restored, useSnapshot } from "./restore";
-import type { BatchUndo, EditEntity, EditField, ExportReport, LoggedChange, MadePackage, MarkInfo } from "./types";
+import type {
+  BatchUndo,
+  ChangeOrigin,
+  EditEntity,
+  EditField,
+  ExportReport,
+  LoggedChange,
+  MadePackage,
+  MarkInfo,
+} from "./types";
 import { EditorContext } from "./useProfileEditing";
 
 /**
@@ -165,8 +175,8 @@ interface Batch {
   id: number;
   /** What it changed, each kind once: a mass edit is made in one list, and a package changes any of them. */
   entities: EditEntity[];
-  /** What it is called, where a package wrote it. */
-  origin: string | null;
+  /** What wrote it, where it was not by hand: a package or an automation. */
+  origin: ChangeOrigin | null;
   /** Its changes, newest first, as the log has them. */
   changes: LoggedChange[];
   /** The changes the search and the filters leave, in the same order: those shown when it is opened. */
@@ -264,7 +274,7 @@ function entriesOf(log: readonly LoggedChange[], passes: readonly boolean[] | nu
       batch = {
         id: change.batch,
         entities: [],
-        origin: change.origin?.name ?? null,
+        origin: change.origin ?? null,
         changes: [],
         matching: [],
         remaining: 0,
@@ -337,7 +347,7 @@ interface BatchView {
 
 /** The table of the career's changes, earlier ones included. It reads the log again whenever it is shown. */
 export function ChangesView({ log, error, reload, onUndone, filter, onFilter }: ChangesViewProps) {
-  const { openPackages } = useContext(EditorContext);
+  const { openPackages, openAutomations } = useContext(EditorContext);
   const { fields, error: fieldsError } = useFieldIndex();
   const [undoing, setUndoing] = useState(false);
   // Whether the question before clearing the history is up, and whether the clearing is under way.
@@ -787,6 +797,11 @@ export function ChangesView({ log, error, reload, onUndone, filter, onFilter }: 
                   {packageText.button}
                 </button>
               )}
+              {openAutomations && (
+                <button type="button" className="automations-button" aria-haspopup="dialog" onClick={openAutomations}>
+                  {automationText.button}
+                </button>
+              )}
               <ExportToggle
                 title={exportText.changes.buttonTitle}
                 disabled={!ready || log.length === 0}
@@ -1179,6 +1194,12 @@ function BatchRow({ batch, open, saves, filtering, undoing, outcome, onToggle, o
   const newest = batch.changes[0];
   // A mass edit made before this connection is dated as an old one is: it may be days old.
   const earlier = batch.changes.every((change) => change.earlier);
+  const words =
+    batch.origin === null
+      ? { tag: text.batch, undo: text.undoBatch }
+      : batch.origin.kind === "package"
+        ? { tag: text.packageTag, undo: packageText.undo }
+        : { tag: automationText.tag, undo: automationText.undo };
 
   return (
     <tr className={batch.remaining === 0 ? "batch-row undone" : "batch-row"}>
@@ -1189,13 +1210,13 @@ function BatchRow({ batch, open, saves, filtering, undoing, outcome, onToggle, o
       </td>
       <td className="col-person col-batch" colSpan={2}>
         <div className="name">
-          {batch.origin ?? batch.fields.join(", ")}
+          {batch.origin?.name ?? batch.fields.join(", ")}
           {batch.entities.map((entity) => (
             <span key={entity} className="tag kind">
               {text.kinds[entity]}
             </span>
           ))}
-          <span className="tag batch">{batch.origin === null ? text.batch : text.packageTag}</span>
+          <span className="tag batch">{words.tag}</span>
           {earlier && (
             <span className="tag earlier" data-tip={text.earlierTitle}>
               {text.earlierTag}
@@ -1227,7 +1248,7 @@ function BatchRow({ batch, open, saves, filtering, undoing, outcome, onToggle, o
               data-tip={text.undoBatchTitle(batch.undoable)}
               onClick={() => onUndo(batch.id)}
             >
-              {batch.origin === null ? text.undoBatch : packageText.undo}
+              {words.undo}
             </button>
           )}
           <button type="button" className="batch-toggle" aria-expanded={open} onClick={() => onToggle(batch.id)}>

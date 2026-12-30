@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
+use crate::automations::Run;
 use crate::clubs::ClubSummary;
 use crate::date::FmDate;
 use crate::players::{PlayerIndex, PlayerSummary};
@@ -122,6 +123,9 @@ pub struct Notice {
     /// The list the players are in; none for players the game just made.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list: Option<u32>,
+    /// The name of the automation that told of them; none for what the lists tell themselves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
     /// Whom it tells of, those with the most to tell first: at most [`NAMED`] of the `count`.
     pub players: Vec<Told>,
     pub count: usize,
@@ -472,13 +476,27 @@ impl Watch {
                 players.sort_by_key(|told| (first(told), told.uid));
                 let count = players.len();
                 players.truncate(NAMED);
-                new.push(Notice { id: self.next_id(), date: today, kind, list, players, count, read: false });
+                new.push(Notice { id: self.next_id(), date: today, kind, list, by: None, players, count, read: false });
             }
         }
         let count = new.len();
         self.notices.splice(0..0, new);
         self.notices.truncate(MOST_NOTICES);
         count
+    }
+
+    /// Puts the notice of the contracts an automation called `by` tells of in `run` before the others: with the days
+    /// each has left, where the run has the day it ends on.
+    pub fn tell_contracts(&mut self, by: &str, run: &Run) {
+        let (id, kind, by) = (self.next_id(), NoticeKind::Contracts, Some(by.to_owned()));
+        let (date, count) = (run.date, run.count);
+        let left = |told: &Told| {
+            let ends = FmDate::from_number(told.amount).unwrap_or(date);
+            Told { amount: days_between(date, ends), ..told.clone() }
+        };
+        let players = run.players.iter().map(left).collect();
+        self.notices.insert(0, Notice { id, date, kind, list: None, by, players, count, read: false });
+        self.notices.truncate(MOST_NOTICES);
     }
 
     /// The players who came into the save since they were last told, as the development records have it: those of the
@@ -627,6 +645,19 @@ mod tests {
         assert_eq!(save.watch.unread(), 2);
         save.watch.mark_read(None);
         assert_eq!(save.watch.unread(), 0);
+    }
+
+    #[test]
+    fn the_contracts_an_automation_tells_of_are_a_notice_with_the_days_left() {
+        let mut watch = Watch::default();
+        let told = |uid: u32, amount: i64| Told { uid, name: "A".to_owned(), amount, club: None };
+        let players = vec![told(1, 20_300_131), told(2, 20_300_630)];
+        watch.tell_contracts("My contracts", &Run { players, count: 5, ..Run::on(date(2030, 1, 1), 0) });
+        let [notice] = watch.notices.as_slice() else { panic!("{:?}", watch.notices) };
+        let days: Vec<i64> = notice.players.iter().map(|told| told.amount).collect();
+        assert_eq!((notice.kind, notice.by.as_deref(), notice.count), (NoticeKind::Contracts, Some("My contracts"), 5));
+        assert_eq!((notice.list, notice.date, days), (None, date(2030, 1, 1), vec![30, 180]));
+        assert_eq!(watch.unread(), 1);
     }
 
     #[test]

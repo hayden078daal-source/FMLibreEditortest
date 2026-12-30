@@ -475,6 +475,15 @@ format, and what each part can say, heads `crates/fmlibre-core/src/packages.rs`;
 is in `whom.rs`, and the scenarios the app comes with are in `scenarios.rs`. What a later version
 adds is refused by name, never dropped in silence.
 
+The automations of a career are in `automations\<storefront>-<UIDs of the human managers>.json`,
+each with its last 50 runs. `crates/fmlibre-core/src/automations.rs` says what they are and when
+one is due, `app/src-tauri/src/automations.rs` runs them. Every two seconds the app looks whether one
+is due, and runs it only while the game stands still: five seconds or more on the same day, with the
+game using no more than 0.6 of a processor core twice in a row (it uses 0.4 at the most while it
+waits and 0.8 to 2.2 while it works on a day, measured on FM 27.2.1), or 90 seconds on that day
+whatever it uses. What one writes is a batch of the change log like a mass edit, with the
+automation's name as its origin. Where the save's file is not known, they start switched off.
+
 The watch lists of a career and their notices are in `watch\<storefront>-<UIDs of the human
 managers>.json` (see `app/src-tauri/src/watching.rs` and `crates/fmlibre-core/src/watch.rs`):
 the lists, the newest 200 notices, and what was last told of each player, so that nothing is told
