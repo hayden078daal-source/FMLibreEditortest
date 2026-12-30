@@ -115,9 +115,12 @@ before trusting them.
   `progress` smoke test, whose second record is one it dates back itself (50,417 players: a first record of 3.4 MB,
   a later one of a few hundred bytes where one player changed); not yet over weeks played in the game, nor on Steam
   or macOS. A member of staff's development, and a view of who gained the most across the whole game, are not done.
-- [ ] Edit packages: the changes of the history written to a file, and read into another save of the same database,
-  with a preview as a mass edit has (people found by UID and birth date, nations and cities by name), applied as one
-  batch.
+- [x] Edit packages (`packages.rs`): changes of the history, or a template's steps for a nation, a league or a club, or
+  a competition's squad rules, written to a file and read into another save of the same database, with a preview as a
+  mass edit has, applied as one batch and undone as one. People are found by UID and birth date: the game gives those
+  it makes UIDs that are someone else's in another career. Six scenarios come with the app (`scenarios.rs`), each made
+  to order for a place and an amount. Not in a package: moves, names, clauses, ties, and values that are addresses of
+  one save (a nationality, a city of birth), which are said to be left out.
 - [x] Spanish, and flags for the languages:
   - a menu in the masthead, under the flag of the language in use, lists each language with its flag;
   - the system's language is the default where the app has it, English otherwise;

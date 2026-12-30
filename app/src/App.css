@@ -5274,7 +5274,8 @@ button.destroy[aria-disabled="true"]:hover {
 
 .mass-row select,
 .mass-input,
-.shape-fields :is(select, input[type="number"]) {
+.shape-fields :is(select, input[type="number"]),
+.package-choice .suggest-host input {
   min-width: 0;
   min-height: 30px;
   padding: 4px 8px;
@@ -5285,9 +5286,16 @@ button.destroy[aria-disabled="true"]:hover {
   font: inherit;
 }
 
+/* macOS's web view draws a select only as tall as its text (19 px), beside fields of 30, unless its height is set. */
+.mass-row select,
+.shape-fields select {
+  height: 30px;
+}
+
 .mass-row select:focus-visible,
 .mass-input:focus-visible,
-.shape-fields :is(select, input[type="number"]):focus-visible {
+.shape-fields :is(select, input[type="number"]):focus-visible,
+.package-choice .suggest-host input:focus-visible {
   border-color: var(--accent);
   outline: 1px solid var(--accent);
   outline-offset: 0;
@@ -5295,7 +5303,8 @@ button.destroy[aria-disabled="true"]:hover {
 
 .mass-row select:disabled,
 .mass-input:disabled,
-.shape-fields :is(select, input[type="number"]):disabled {
+.shape-fields :is(select, input[type="number"]):disabled,
+.package-choice .suggest-host input:disabled {
   opacity: 0.6;
 }
 
@@ -13998,6 +14007,258 @@ button.link-button:is(:hover, :focus-visible):not(:disabled) {
   font-family: monospace;
   font-size: 12.5px;
   resize: vertical;
+}
+
+/* Scenarios and packages (see PackagesDialog.tsx): two lists with one grid, and a package with its parts. */
+.modal.packages-dialog {
+  width: min(760px, 100%);
+}
+
+.package-list h3 {
+  margin: 0;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-stretch: 98%;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.package-list ul,
+.package-parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.package-list li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.package-list li:hover {
+  background: var(--hover);
+}
+
+/* The name and its line: one button, as wide as the row leaves it. */
+.package-list .package-open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+
+.package-open strong {
+  font-weight: 650;
+}
+
+.package-open :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.package-open span {
+  color: var(--muted);
+}
+
+.package-actions {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  padding: 0 4px;
+}
+
+.package-list .package-note {
+  padding-top: 10px;
+}
+
+.package-note {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* As tall as the list of a box that searches needs, which opens under it. */
+.package-body {
+  min-height: 330px;
+}
+
+.package-choices.shape-fields {
+  flex-flow: row wrap;
+  gap: 10px 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.package-choice,
+.package-choice label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.package-choice .suggest-host {
+  width: 15rem;
+}
+
+.package-choice input[type="number"] {
+  width: 6rem;
+}
+
+.package-choice input.package-money {
+  width: 9.5rem;
+}
+
+/* The parts: each one a line that opens on its changes. */
+.package-parts {
+  border-top: 1px solid var(--border-strong);
+  transition: opacity 120ms;
+}
+
+.package-parts.stale {
+  opacity: 0.55;
+}
+
+.package-part {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--border);
+}
+
+.package-part > input {
+  flex: none;
+  margin: 13px 0 0 2px;
+  accent-color: var(--accent);
+}
+
+.package-part > :is(details, div) {
+  flex: 1;
+  min-width: 0;
+}
+
+.package-part.out .package-part-head {
+  opacity: 0.55;
+}
+
+.package-part-head {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 2px;
+}
+
+/* As far in as a line with a mark. */
+div.package-part-head {
+  padding-left: 24px;
+}
+
+/* The mark a summary has of its own goes with `display: flex`: one drawn here. */
+summary.package-part-head {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary.package-part-head::-webkit-details-marker {
+  display: none;
+}
+
+summary.package-part-head::before {
+  flex: none;
+  align-self: flex-start;
+  width: 6px;
+  height: 6px;
+  margin: 7px 2px 0;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  content: "";
+  transform: rotate(-45deg);
+}
+
+[open] > summary.package-part-head::before {
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+
+summary.package-part-head:focus-visible {
+  border-radius: var(--radius-small);
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.package-part-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.package-part-name strong {
+  font-weight: 650;
+}
+
+.package-part-name .muted {
+  font-size: 12.5px;
+}
+
+.package-part-count {
+  flex: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.package-part-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0 12px;
+}
+
+/* Where a package is kept: a strip over the foot of the dialog. */
+.package-save-form {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--raised);
+}
+
+.package-save-form :is(input, select) {
+  min-width: 0;
+  height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+
+.package-save-form select {
+  flex: 0 1 10rem;
+}
+
+.package-save-form .package-name {
+  flex: 1 1 13rem;
+}
+
+.package-save-form .package-about {
+  flex: 1 1 13rem;
 }
 
 .freeze-remove {

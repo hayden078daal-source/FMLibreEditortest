@@ -157,6 +157,23 @@ const errors: ErrorTexts = {
     `A condition on ${p.field === "age" ? "age" : field(p.field)} needs a least or a most value, the least first.`,
   "template.tooLong": (p) => `A template holds up to ${p.steps} changes and ${p.conditions} conditions.`,
   "template.none": (p) => `There is no template called ${p.name}.`,
+  "package.files": (p) => `The packages could not be read or saved: ${p.reason}`,
+  "package.full": () => "There is no room for another package. Delete one first.",
+  "package.taken": (p) => `There is a package called ${p.name} already.`,
+  "package.name": () => "Give the package a name.",
+  "package.none": (p) => `There is no package called ${p.name}.`,
+  "package.outOfDate": () => "This preview is out of date. Open the package again.",
+  "package.nothing": () => "None of these changes can be in a package: it holds values and squad rules.",
+  "package.notOne": () => "This is not a package of FMLibreEditor.",
+  "package.unknownPart": (p) =>
+    `This version does not know “${p.part}” in the package. It may be from a later version.`,
+  "package.part": (p) => `Part ${p.number} of the package cannot be read.`,
+  "package.empty": () => "The package has nothing in it.",
+  "package.noPlace": () => "Pick where the scenario is for.",
+  "package.amount": (p) => `Enter a number from ${p.min} to ${p.max}.`,
+  "package.tooLong": (p) => `A package holds up to ${p.parts} parts and ${p.named} people and clubs by name.`,
+  "package.tooMany": (p) => `Part ${p.number} of the package is for ${p.count} at once. The most is ${p.limit}.`,
+  "rule.unavailable": () => "The editor cannot change squad rules in this version of the game.",
   "recipe.outOfDate": () => "This preview is out of date. Open it again.",
   "freezer.limits": (p) =>
     `The limits must be in order and between ${p.min} and ${p.max}.`,
@@ -2816,9 +2833,16 @@ export const en = {
     mark: "Mark",
     markPlaceholder: "Name of the mark",
     addMark: "Add",
-    /** While changes are picked: the button that saves them as a template, its form's box and button, and the outcome. */
-    saveTemplate: "Save as template",
-    saveTemplateTitle: (menu: string) => `Keeps these values to write to others, from ${menu} in a profile.`,
+    /** While changes are picked: the button that saves them, the form's box, and its two buttons with their hover texts. */
+    saveAs: "Save as…",
+    saveName: "Name",
+    asTemplate: "Template",
+    asTemplateTitle: "These values, to give to anyone",
+    asPackage: "Package",
+    asPackageTitle: "These changes, for the same people and clubs in any career",
+    /** The tag of the changes a package wrote, in place of "Mass edit". */
+    packageTag: "Package",
+    /** The mass edit's own box and button for a template's name, and the outcome of either. */
     templatePlaceholder: "Name of the template",
     saveTemplateButton: "Save",
     templateSaved: (name: string) => `Saved as "${name}"`,
@@ -5522,6 +5546,7 @@ export const en = {
         `${what} ${years < 0 ? "−" : "+"}${format(Math.abs(years))} ${Math.abs(years) === 1 ? "year" : "years"}`,
       yearsAhead: (what: string, years: number) =>
         `${what} at least ${format(years)} ${years === 1 ? "year" : "years"} ahead`,
+      yearsOld: (what: string, years: number) => `${what}: ${format(years)} years old`,
       forWho: {
         goalkeepers: (what: string) => `${what}, goalkeepers:`,
         outfield: (what: string) => `${what}, outfield players:`,
@@ -5536,6 +5561,123 @@ export const en = {
     leftLabel: "What the template leaves alone",
     undo: "Undo this template",
     undoTitle: "Write everything this template changed back to the game",
+  },
+
+  /**
+   * Scenarios and packages (`PackagesDialog`): sets of changes made to be shared, worked out for the save on show before
+   * they are applied. What a step does is said by `templates.words`, and a squad rule by `competitions`.
+   */
+  packages: {
+    /** The dialog's title, the button of the Changes view that opens it, and the command palette's name for it. */
+    title: "Scenarios and packages",
+    button: "Packages…",
+    command: "Scenarios and packages…",
+    /** Its two lists, and what the second says while it is empty. */
+    scenarios: "Scenarios",
+    mine: "My packages",
+    empty: "Save a scenario or your changes here, to use in another career or to share.",
+    /** The scenarios by key, and what each does in a line. */
+    names: {
+      openLeague: "Open league",
+      healthyClubs: "Healthier clubs",
+      equalBudgets: "Equal budgets",
+      youngStars: "Stars at 18",
+      lowerLeagueYouth: "Lower-league academies",
+      goldenGeneration: "Golden generation",
+    },
+    notes: {
+      openLeague: "No limits on foreign players in a competition",
+      healthyClubs: "Money in the bank, for transfers and for wages",
+      equalBudgets: "Every club with the same money",
+      youngStars: "The best players in the world are 18 again",
+      lowerLeagueYouth: "Better youth setups below a nation's top division",
+      goldenGeneration: "More potential for a nation's young players",
+    },
+    /** The last of them: a template of the user's, or a recipe, for many at once. */
+    fromTemplate: "Template for many",
+    fromTemplateNote: "One of your templates or a recipe for a club, a league or a nation",
+    /** What they ask for: where a scenario is for, and its number (money has the currency's sign after it). */
+    template: "Template",
+    competition: "Competition",
+    for: "For",
+    places: {
+      everyone: "Everyone",
+      myClubs: "My club",
+      nation: "A nation",
+      league: "A league",
+      topDivisions: "Every top division",
+    },
+    nation: "Nation",
+    league: "League",
+    pick: "Pick one",
+    amounts: {
+      healthyClubs: "Balance at least",
+      equalBudgets: "Money for each club",
+      youngStars: "Current ability from",
+      lowerLeagueYouth: "Youth setup at least",
+      goldenGeneration: "Extra potential",
+    },
+    /** In place of the competitions, where none can be picked. */
+    noCompetitions: "No competition here has a limit on foreign players the editor can change.",
+    /** Whom a part of a package is for: kinds of things, then where, joined with dots ("Clubs · Türkiye · top division"). */
+    kinds: {
+      player: "Players",
+      staff: "Staff",
+      club: "Clubs",
+      nationalTeam: "National teams",
+      competition: "Competitions",
+    },
+    myClubs: "my club",
+    divisions: {
+      top: "top division",
+      lower: "lower divisions",
+    },
+    women: "women's football",
+    men: "men's football",
+    /** What a part on every limit on foreign players says, and one that takes them away. */
+    foreigners: "Foreign players",
+    noLimit: "No limit on foreign players",
+    /** A list of names that goes on, and the check box that takes a part in. */
+    more: (names: string, count: number) => `${names} and ${format(count)} more`,
+    include: (part: string) => `Include ${part}`,
+    /** While the changes are worked out, and what they come to: `affected` is counts, joined with commas. */
+    working: "Working out the changes…",
+    summary: (changes: number, affected: string) => `${changeCount(changes)}: ${affected}`,
+    affected: {
+      player: entityCount.player,
+      staff: entityCount.staff,
+      club: entityCount.club,
+      nationalTeam: (count) => (count === 1 ? `1 national team` : `${format(count)} national teams`),
+      competition: (count) => (count === 1 ? `1 competition` : `${format(count)} competitions`),
+    } satisfies Record<EditEntity, (count: number) => string>,
+    nothing: "Nothing to change: this save has it all.",
+    changes: (count: number) => changeCount(count),
+    /** In a part: how many more it is for of whom the game keeps no such values, and whom it names that this save lacks. */
+    without: (count: number) => `The game keeps no such values for ${format(count)} more.`,
+    missing: (names: string) => `Not in this save: ${names}`,
+    /** The tables of a part's changes; the heads of a rule's columns. */
+    tableLabel: "Changes the package would make",
+    rule: "Rule",
+    season: "Season",
+    undo: "Undo this package",
+    undoTitle: "Write everything this package changed back to the game",
+    /** Save, with the boxes for the name and the maker's words, and the select of what they go into: a new package or another. */
+    save: "Save to my packages",
+    namePlaceholder: "Name of the package",
+    aboutPlaceholder: "What it is about (optional)",
+    newOne: "New package",
+    addTo: "Add to",
+    /** The box another's package is pasted or read into. */
+    importTitle: "Import a package",
+    paste: "Paste a package here",
+    /** The button that makes a package of the career's own changes, that package's title, and what it leaves out. */
+    fromChanges: "From my changes",
+    fromChangesTitle: "A package of what you changed in this career and did not undo",
+    myChanges: "My changes",
+    left: (count: number) =>
+      count === 1 ? "1 change is left out: a package holds values and squad rules." : `${format(count)} changes are left out: a package holds values and squad rules.`,
+    newgens: (count: number) =>
+      count === 1 ? "1 of the players is a newgen, whom only this career has." : `${format(count)} of the players are newgens, whom only this career has.`,
   },
 
   /**

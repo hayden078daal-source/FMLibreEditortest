@@ -58,6 +58,8 @@ signed: [Code signing policy](#code-signing-policy).
   a profile's Development tab draws how a player has changed over time.
 - **Mass edit, undo and export:** change many at once with a preview, keep your own sets of
   changes as templates to reuse and share, undo any change, and write the lists to CSV or JSON.
+- **Scenarios and packages:** open a league to foreign players, give every club the same money
+  or make the stars 18 again, and share your own sets of changes with other careers.
 - **Care with your save:** it checks how it reads the game before it writes, stays read-only
   on a version of FM27 it has not been checked with yet, and changes nothing after the game
   loads another save until you reload the data.

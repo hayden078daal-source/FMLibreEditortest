@@ -38,6 +38,7 @@ import * as nationals from "./tests/nationals.mjs";
 import * as medical from "./tests/medical.mjs";
 import * as move from "./tests/move.mjs";
 import * as moveall from "./tests/moveall.mjs";
+import * as packages from "./tests/packages.mjs";
 import * as palette from "./tests/palette.mjs";
 import * as pending from "./tests/pending.mjs";
 import * as people from "./tests/people.mjs";
@@ -70,7 +71,7 @@ import * as whatsnew from "./tests/whatsnew.mjs";
 
 /** In the order they run: the ones that only read first. */
 const TESTS = [
-  connect, home, dialog, palette, favourites, scouting, planner, prospects, season, watch, clubs, clublists, nationals, prizes, rules, registration, backroom, recipes, shape, whatsnew,
+  connect, home, dialog, palette, favourites, scouting, planner, prospects, season, watch, clubs, clublists, nationals, prizes, rules, packages, registration, backroom, recipes, shape, whatsnew,
   progress,
   ability, substitutes, timing,
   edit, history, mass, templates, changes, centre,

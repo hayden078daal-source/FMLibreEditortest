@@ -57,6 +57,7 @@ import {
   scoutingSuggest,
   youthIntakes,
 } from "./mockScouting";
+import { packageCommand, type PackageFixtures } from "./mockPackages";
 import { inSeasonBounds, performers, playerSeason, type SeasonFixtures, seasonValue } from "./mockSeason";
 import { changeWatch, type WatchFixtures, watchedRows, watchLists, watchNews } from "./mockWatch";
 import type {
@@ -4977,6 +4978,12 @@ function changed(field: EditField, change: TemplateChange, old: number, age: num
   if ("addYears" in change) {
     return numberFromDate(plusYears(date, change.addYears));
   }
+  if ("yearsOld" in change) {
+    // To the year that makes him that old today, keeping the day.
+    const born = { ...date, year: GAME_DATE.year - change.yearsOld };
+    const later = numberFromDate({ ...born, year: GAME_DATE.year }) > numberFromDate(GAME_DATE);
+    return numberFromDate(later ? plusYears(born, -1) : born);
+  }
   // By whole years, keeping its day, until it is that many years after the game's date at least.
   const until = numberFromDate(plusYears(GAME_DATE, change.yearsAhead));
   while (numberFromDate(date) < until) {
@@ -6937,6 +6944,37 @@ const seasonFixtures = (): SeasonFixtures => ({
   wageOf: (player) => details(player).contract?.wage ?? null,
 });
 
+const packageFixtures = (): PackageFixtures => ({
+  players,
+  staff,
+  clubs,
+  nationals,
+  competitions: ruledCompetitions,
+  humanClubs,
+  women,
+  changes,
+  fieldTable,
+  currentValues,
+  workOut,
+  checkTemplate,
+  write: (entity, change, batch) => {
+    const found = currentValues(entity, change.uid)[change.field];
+    if (found !== change.old) {
+      const params = { field: change.field, expected: change.old, found: found ?? 0 };
+      return failure("edit.conflict", `${change.field} is now ${found}, not ${change.old}`, params);
+    }
+    writeValue(entity, change.uid, change.field, change.new);
+    const id = changes.length + 1;
+    changes.push({ ...change, id, at: Date.now(), entity, undoneAt: null, earlier: false, undoable: true, batch });
+    return null;
+  },
+  heal: healPlayer,
+  keepPlaying,
+  setRules: setCompetitionRules,
+  nextBatch: () => nextMassId++,
+  failure,
+});
+
 const watchFixtures = (): WatchFixtures => ({
   players,
   clubs,
@@ -6952,6 +6990,10 @@ const COMMAND_MS = Math.max(0, Number(new URLSearchParams(window.location.search
 
 export async function mockInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   await new Promise((resolve) => setTimeout(resolve, COMMAND_MS));
+  const ofPackages = packageCommand(packageFixtures(), command, args);
+  if (ofPackages !== undefined) {
+    return ofPackages as T;
+  }
   switch (command) {
     case "detect_game": {
       const noBridge: Failure = {
