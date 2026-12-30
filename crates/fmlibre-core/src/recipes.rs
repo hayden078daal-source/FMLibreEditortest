@@ -99,6 +99,13 @@ static RECIPES: LazyLock<Vec<Recipe>> = LazyLock::new(|| {
                 at_least("personality.professionalism", 18),
             ],
         ),
+        // Current ability up to his potential; never above it, never lower.
+        recipe(
+            "toPotential",
+            Entity::Player,
+            None,
+            vec![at_least("current_ability", 200)],
+        ),
         // Money for anything: the balance, the transfer budget and the wage budget (pounds, a week for the wages). Not
         // `finance.wage_budget`, what the club's wages come to now: the game takes it from the wage budget, so raising
         // it too would leave no room.
@@ -196,7 +203,7 @@ mod tests {
         }
         // The app lists them by kind of thing.
         let players = recipes().iter().filter(|recipe| recipe.template.entity == Entity::Player).count();
-        assert_eq!((players, recipes().len() - players), (3, 2));
+        assert_eq!((players, recipes().len() - players), (4, 2));
         assert_eq!(recipe_template("nothing").expect_err("no such recipe").code(), "recipe.unknown");
     }
 
