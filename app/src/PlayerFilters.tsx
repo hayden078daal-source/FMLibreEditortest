@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { AttributeFilters, PLAYER_ATTRIBUTES } from "./AttributeFilters";
+import { AttributeFilters, PLAYER_ATTRIBUTES, type AttributeRow } from "./AttributeFilters";
 import { toPounds } from "./currency";
 import {
   AbilityRangeInputs,
@@ -23,6 +23,7 @@ import {
 } from "./FilterBar";
 import { currencySymbol, formatAmount, formatMoney } from "./format";
 import { playerListText, POSITION_LABELS, profileText, wagePerPeriodShort, type PositionKey } from "./labels";
+import { PLAYER_STATS, STAT_SCALE, STAT_WORDS, toStatBounds } from "./seasonStats";
 import { Picker, SuggestInput, type Suggestion } from "./Suggest";
 import type { KeptLists, PlayerFilter } from "./types";
 import { wageMaxToPounds, wageMinToPounds, wagePeriod, wageToShown, type WagePeriod } from "./wagePeriod";
@@ -69,6 +70,8 @@ export interface PlayerFilterFields extends PersonFilterFields {
   transferListed: boolean;
   loanListed: boolean;
   newgens: Newgens;
+  /** Bounds on what he did this season, a row each. */
+  stats: AttributeRow[];
 }
 
 export const NO_PLAYER_FILTERS: PlayerFilterFields = {
@@ -92,6 +95,7 @@ export const NO_PLAYER_FILTERS: PlayerFilterFields = {
   transferListed: false,
   loanListed: false,
   newgens: "",
+  stats: [],
 };
 
 /** The most pounds the game keeps in a field, an i32: a larger bound would not survive the trip to the lists. */
@@ -155,6 +159,7 @@ export function toPlayerFilter(fields: PlayerFilterFields, kept: KeptLists): Pla
     transferListed: fields.transferListed || undefined,
     loanListed: fields.loanListed || undefined,
     madeByGame: fields.newgens === "" ? undefined : fields.newgens === "only",
+    stats: toStatBounds(fields.stats),
   };
   return filter;
 }
@@ -181,7 +186,7 @@ export function countFilters(filter: PlayerFilter | undefined): number {
     filter.loanListed,
     filter.madeByGame,
   ].filter((value) => value !== undefined).length;
-  return single + countPersonFilters(filter);
+  return single + (filter.stats?.length ?? 0) + countPersonFilters(filter);
 }
 
 interface PlayerFilterBarProps {
@@ -195,6 +200,8 @@ interface PlayerFilterBarProps {
   madeByGameKnown: boolean;
   /** Whether a human manager runs a club: only then are there players of the user's clubs to leave out. */
   ownsClubs: boolean;
+  /** Whether what the players did this season can be read: only then can it be bounded. */
+  readsSeasons: boolean;
   /** More controls after Clear in the head of the bar, e.g. those of the saved filters. */
   actions?: ReactNode;
 }
@@ -207,6 +214,7 @@ export function PlayerFilterBar({
   genderKnown,
   madeByGameKnown,
   ownsClubs,
+  readsSeasons,
   actions,
 }: PlayerFilterBarProps) {
   const set = <K extends keyof PlayerFilterFields>(key: K, value: PlayerFilterFields[K]) =>
@@ -338,6 +346,9 @@ export function PlayerFilterBar({
     }
   }
   chips.push(...attributeChips(fields.attributes, PLAYER_ATTRIBUTES, (rows) => set("attributes", rows)));
+  if (readsSeasons) {
+    chips.push(...attributeChips(fields.stats, PLAYER_STATS, (rows) => set("stats", rows), "season"));
+  }
 
   return (
     <FilterBar
@@ -425,6 +436,15 @@ export function PlayerFilterBar({
               choices={PLAYER_ATTRIBUTES}
               onChange={(rows) => set("attributes", rows)}
             />
+            {readsSeasons && (
+              <AttributeFilters
+                rows={fields.stats}
+                choices={PLAYER_STATS}
+                onChange={(rows) => set("stats", rows)}
+                words={STAT_WORDS}
+                scale={STAT_SCALE}
+              />
+            )}
           </div>
         </>
       }

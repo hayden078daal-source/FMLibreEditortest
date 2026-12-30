@@ -21,11 +21,13 @@ import type {
   ExportFormat,
   GraphicsCounts,
   MassPreview,
+  MatchKind,
   OpportunityKind,
   PlayerSort,
   SessionChoice,
   SquadSort,
   StaffSort,
+  StatGroup,
   Storefront,
 } from "../types";
 import type { OperationKind } from "../massDraft";
@@ -260,6 +262,7 @@ const errors: ErrorTexts = {
   "scout.noTactic": (p) => `Could not read the tactic of ${p.club} from the game.`,
   "scout.notPlaced": () => "The player is not in a slot of the tactic.",
   "scouting.noTactic": () => "The game has no tactic for this team.",
+  "season.unavailable": () => "The players' statistics cannot be read on this version of the game.",
   "scout.ownPlayer": (p) => `${p.name} is at your club already.`,
   "watch.noList": () => "That watch list no longer exists.",
   "watch.noName": () => "Give the list a name.",
@@ -4347,6 +4350,7 @@ export const en = {
       planner: "Transfer planner",
       recommend: "Transfer advice",
       opportunities: "Opportunities",
+      performers: "Value for money",
       similar: "Similar players",
       agreed: "Future transfers",
       tactic: "Best XI",
@@ -4689,6 +4693,45 @@ export const en = {
       emptyWonderkids: "No wonderkids with these filters.",
       better: "Better than your no. 1 here",
       columns: { position: "Pos", why: "Why" },
+    },
+    /** "Value for money": the players who play best this season for what they cost, or for what they earn. */
+    performers: {
+      league: "League",
+      leagues: {
+        level: "My league's level and up",
+        own: "My league",
+        all: "All leagues",
+      },
+      maxValue: "Max value",
+      orders: {
+        price: "Best for their value",
+        wage: "Best for their wage",
+        performance: "Best performers",
+      },
+      how: {
+        label: "How is this worked out?",
+        note:
+          "Each player is placed, out of 100, among those at his position in his league who played enough: by how he plays (match rating and key figures), by his value and by his wage. The gap decides.",
+      },
+      columns: {
+        strengths: "Best at",
+        againstValue: "Plays / worth",
+        againstWage: "Plays / paid",
+      },
+      gap: {
+        label: "What is this?",
+        value: "Dot: how he plays. Ring: what he is worth. Out of 100, among those at his position in his league.",
+        wage: "Dot: how he plays. Ring: what he earns. Out of 100, among those at his position in his league.",
+      },
+      gapIs: (performance: number, cost: number | null, byWage: boolean) =>
+        cost === null
+          ? `Plays better than ${format(performance)} of 100`
+          : byWage
+            ? `Plays better than ${format(performance)} of 100, earns more than ${format(cost)}`
+            : `Plays better than ${format(performance)} of 100, worth more than ${format(cost)}`,
+      matches: (count: number) => (count === 1 ? "1 match" : `${format(count)} matches`),
+      empty: "Nobody with these filters.",
+      note: "The figures are the game's; how well a player plays is the editor's estimate.",
     },
     similar: {
       intro: "Pick a player to find others like him: their attributes are compared where his position needs them.",
@@ -6492,6 +6535,137 @@ export const en = {
   },
 
   /**
+   * What the players did this season: the Statistics tab of a player's profile, and the columns and bounds of the player
+   * list. The figures have the names the game gives them. The Scouting tab's list has its own words, in `scouting`.
+   */
+  season: {
+    title: "This season",
+    loading: "Reading the season…",
+    noMatches: "No matches yet.",
+    none: "–",
+    competition: "Competition",
+    /** The kinds of match; `club` is the first three together. */
+    kinds: {
+      league: "League",
+      cup: "Domestic cups",
+      continental: "Continental",
+      club: "All competitions",
+      friendly: "Friendlies",
+    } satisfies Record<MatchKind, string>,
+    /** The figures; one counted per 90 minutes gets "/90" after its name in a list (see `statLabel`). */
+    stats: {
+      rating: "Average rating",
+      appearances: "Appearances",
+      minutes: "Minutes",
+      goals: "Goals",
+      assists: "Assists",
+      xg: "Expected goals",
+      xa: "Expected assists",
+      playerOfTheMatch: "Player of the match",
+      yellowCards: "Yellow cards",
+      redCards: "Red cards",
+      finishing: "Goals over expected",
+      shots: "Shots",
+      shotAccuracy: "Shots on target",
+      keyPasses: "Key passes",
+      chances: "Chances created",
+      dribbles: "Dribbles",
+      crosses: "Crosses completed",
+      crossSuccess: "Cross completion",
+      passSuccess: "Pass completion",
+      passes: "Passes completed",
+      progressivePasses: "Progressive passes",
+      possessionLost: "Possession lost",
+      tacklesWon: "Tackles won",
+      tackleSuccess: "Tackle completion",
+      interceptions: "Interceptions",
+      possessionWon: "Possession won",
+      headersWon: "Headers won",
+      headerSuccess: "Header success",
+      clearances: "Clearances",
+      blocks: "Shots blocked",
+      fouls: "Fouls",
+      cleanSheets: "Clean sheets",
+      conceded: "Goals conceded",
+      saveSuccess: "Save percentage",
+      saves: "Saves",
+      goalsPrevented: "Goals prevented",
+    },
+    /** What heads the narrow columns of the matches' table; the rest of the name is their hover text. */
+    short: {
+      appearances: "Apps",
+      minutes: "Mins",
+      goals: "Goals",
+      assists: "Assists",
+      conceded: "Conceded",
+      cleanSheets: "Clean sheets",
+      xg: "xG",
+      xa: "xA",
+      playerOfTheMatch: "PoM",
+      cards: "Cards",
+      rating: "Rating",
+    },
+    appearancesTitle: "Matches, from the bench in brackets",
+    cardsTitle: "Yellow / red cards",
+    cards: (yellow: number, red: number) => `${format(yellow)} yellow, ${format(red)} red`,
+    penalties: (scored: number, taken: number) => `${format(scored)} of ${format(taken)} penalties scored`,
+    /** The parts of the pitch players are compared within, by the position each plays best. */
+    groups: {
+      goalkeeper: "Goalkeepers",
+      centreBack: "Centre-backs",
+      fullBack: "Full-backs",
+      midfielder: "Midfielders",
+      attackingMidfielder: "Attacking midfielders",
+      striker: "Strikers",
+    } satisfies Record<StatGroup, string>,
+    /** Beside the league's name: whom he is compared with, and how many they are. */
+    peers: (group: string, minutes: string, count: number) => `${group}, ${minutes}+ minutes: ${format(count)}`,
+    /** Under it, why he is not compared, or not by everything. */
+    tooLittle: (minutes: string) => `He is compared once he has played ${minutes} minutes.`,
+    tooFew: "Too few others at his position to compare him with.",
+    partly: "The game counts only the main figures in this league.",
+    /** The columns of the comparison: the figure, his, the league's average, and how many of a hundred he does better than. */
+    statistic: "Statistic",
+    his: "Player",
+    average: "League",
+    averageIs: (value: string) => `league average ${value}`,
+    place: "Better than",
+    placeTitle: "How many in a hundred of the others he does better than",
+    betterThan: (share: string) => `better than ${share}`,
+    radarMiddle: "The middle of the league",
+    /** How he plays beside what he costs: his place among the same players by each. */
+    places: {
+      performance: "Performance",
+      price: "Value",
+      wage: "Wage",
+    },
+    placesTitle: {
+      performance: (share: string) => `Plays better than ${share} of them`,
+      price: (share: string) => `Worth more than ${share} of them`,
+      wage: (share: string) => `Earns more than ${share} of them`,
+    },
+    how: {
+      label: "How is this worked out?",
+      note: "An estimate: 40% his match rating, 60% the key figures of his position, against the same players.",
+    },
+    /** The headings of the figures in the columns menu and the filter. */
+    lists: {
+      totals: "This season",
+      attack: "This season: attacking",
+      passing: "This season: passing",
+      defence: "This season: defending",
+      goalkeeping: "This season: goalkeeping",
+    },
+    /** The bounds on them in the player list's filter (see `playerList.filters.attributes` for the rest of the words). */
+    filter: {
+      heading: "This season",
+      attribute: "Statistic",
+      pick: "Pick a statistic",
+      add: "Add statistic",
+    },
+  },
+
+  /**
    * The tabs of a player's, a member of staff's and a club's profile (see `ProfileTabs`), the button that gives a
    * profile the whole window, the digest on the Overview tab and the History tab.
    */
@@ -6501,6 +6675,7 @@ export const en = {
       overview: "Overview",
       attributes: "Attributes",
       tactics: "Tactics",
+      season: "Statistics",
       contract: "Contract",
       health: "Health",
       personal: "Personal",

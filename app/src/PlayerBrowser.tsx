@@ -1,9 +1,11 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useContext, useMemo, useState } from "react";
 import {
   nextSortKeys,
   PLAYER_COLUMNS,
+  PLAYER_COLUMNS_WITHOUT_SEASON,
   PLAYER_DEFAULT_COLUMNS,
   PLAYER_LAYOUTS,
+  PLAYER_LAYOUTS_WITHOUT_SEASON,
   readSortKeys,
   sortName,
   useTableLayout,
@@ -23,6 +25,7 @@ import { SavedFilterControls } from "./SavedFilterControls";
 import { PLAYER_FILTERS, readFields, readOrder } from "./savedFilters";
 import type { PlayerOrder, PlayerSummary } from "./types";
 import type { Comparison } from "./useComparison";
+import { EditorContext } from "./useProfileEditing";
 import { wagePeriod } from "./wagePeriod";
 
 const text = playerListText;
@@ -38,6 +41,7 @@ const LAYOUT_KEY = "fmlibre.table.players";
 
 /** Where the layouts the user saves under a name are kept, and the ready-made ones. */
 const LAYOUTS: LayoutKind = { storageKey: "fmlibre.layouts.players", ready: PLAYER_LAYOUTS };
+const LAYOUTS_WITHOUT_SEASON: LayoutKind = { ...LAYOUTS, ready: PLAYER_LAYOUTS_WITHOUT_SEASON };
 
 /** The sort keys from a stored value, e.g. after the language was switched. */
 const readOrders = (value: unknown) => readSortKeys(value, readOrder);
@@ -85,14 +89,17 @@ function PlayerBrowserView({
   // The career's favourites and the profiles it opened last: the list asks again when they change while Show keeps to
   // one of them.
   const kept = useKept();
+  const { readsSeasons } = useContext(EditorContext);
   // Where the layout cannot tell women from men, or the game's players from the database's, the bar offers no such
-  // choice, and a saved filter that made one is taken without it. The same for hiding a club when the user runs none.
+  // choice, and a saved filter that made one is taken without it. The same for hiding a club when the user runs none,
+  // and for what the players did this season where it cannot be read.
   const filter = toPlayerFilter(
     {
       ...fields,
       gender: genderKnown ? fields.gender : "",
       newgens: madeByGameKnown ? fields.newgens : "",
       hideOwnClub: ownsClubs && fields.hideOwnClub,
+      stats: readsSeasons ? fields.stats : [],
     },
     kept,
   );
@@ -103,7 +110,12 @@ function PlayerBrowserView({
     const keys = orders.length > 0 ? orders : [DEFAULT_ORDER];
     setOrders(nextSortKeys(keys, by as PlayerOrder["by"], add, FIRST_ASCENDING.has(by)));
   };
-  const layout = useTableLayout(LAYOUT_KEY, PLAYER_COLUMNS, PLAYER_DEFAULT_COLUMNS, LAYOUTS);
+  const layout = useTableLayout(
+    LAYOUT_KEY,
+    readsSeasons ? PLAYER_COLUMNS : PLAYER_COLUMNS_WITHOUT_SEASON,
+    PLAYER_DEFAULT_COLUMNS,
+    readsSeasons ? LAYOUTS : LAYOUTS_WITHOUT_SEASON,
+  );
   const asked = { filter, orders: orders.length > 0 ? orders : undefined };
   // The players picked that go to one club, while the dialog that moves them is up.
   const [moved, setMoved] = useState<{ uid: number; name: string }[] | null>(null);
@@ -140,6 +152,7 @@ function PlayerBrowserView({
             genderKnown={genderKnown}
             madeByGameKnown={madeByGameKnown}
             ownsClubs={ownsClubs}
+            readsSeasons={readsSeasons}
             actions={
               <SavedFilterControls
                 kind={PLAYER_FILTERS}

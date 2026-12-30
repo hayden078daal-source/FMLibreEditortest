@@ -2450,6 +2450,11 @@ input::placeholder {
   color: color-mix(in srgb, var(--on-accent) 72%, transparent);
 }
 
+/* The colours of a value's worth are made for the paper: on the reverse it is printed as the rest of the row. */
+.grid tbody tr.selected .value {
+  color: inherit;
+}
+
 .grid tbody tr:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: -2px;
@@ -7258,6 +7263,25 @@ button.destroy[aria-disabled="true"]:hover {
   font-weight: 650;
 }
 
+/* Nine tabs, as a player's profile has, in a narrow panel: they share the whole strip between them, in narrower letters
+   where the language's words are longer, before a name is cut short. Cyrillic comes from the system's font, which has no
+   narrower letters, so there they are smaller. */
+@container (max-width: 640px) {
+  .profile-tab:is(:nth-last-child(n + 9), :nth-last-child(n + 9) ~ *) {
+    flex-grow: 1;
+    padding-inline: 2.5px;
+  }
+
+  :is(:lang(de), :lang(en), :lang(es), :lang(fr), :lang(id), :lang(it), :lang(pt))
+    > .profile-tab:is(:nth-last-child(n + 9), :nth-last-child(n + 9) ~ *) {
+    font-stretch: 82%;
+  }
+
+  :lang(ru) > .profile-tab:is(:nth-last-child(n + 9), :nth-last-child(n + 9) ~ *) {
+    font-size: 12px;
+  }
+}
+
 .profile-tab:hover:not(:disabled, [aria-selected="true"]) {
   border-bottom-color: var(--border);
   color: var(--text);
@@ -8778,6 +8802,11 @@ button.destroy[aria-disabled="true"]:hover {
   background: var(--tier-4);
 }
 
+/* A place where more is not better, such as what a player costs. */
+.scout-bar > span.plain {
+  background: var(--text);
+}
+
 .scout-roles-pair {
   font-stretch: 97%;
   font-weight: 680;
@@ -9673,6 +9702,10 @@ button.destroy[aria-disabled="true"]:hover {
   width: 90px;
 }
 
+.scout-filterbar .scout-field-wide {
+  width: 230px;
+}
+
 .scout-filterbar .scout-check {
   margin-bottom: 10px;
 }
@@ -10506,7 +10539,7 @@ button.destroy[aria-disabled="true"]:hover {
 }
 
 /* The names take what the other columns leave, and are cut short rather than push them out. */
-:is(.planner-grid, .tactic-grid, .wonderkid-grid, .quality-grid, .watch-grid) td.col-name {
+:is(.planner-grid, .tactic-grid, .wonderkid-grid, .performer-grid, .quality-grid, .watch-grid) td.col-name {
   width: 40%;
   min-width: 170px;
   max-width: 0;
@@ -10522,7 +10555,7 @@ button.destroy[aria-disabled="true"]:hover {
   min-width: 120px;
 }
 
-:is(.planner-grid, .tactic-grid, .wonderkid-grid, .quality-grid, .watch-grid) td.col-name .name-link {
+:is(.planner-grid, .tactic-grid, .wonderkid-grid, .performer-grid, .quality-grid, .watch-grid) td.col-name .name-link {
   display: block;
   max-width: 100%;
   overflow: hidden;
@@ -10960,7 +10993,7 @@ button.destroy[aria-disabled="true"]:hover {
   background: var(--accent-faint);
 }
 
-:is(.wonderkid-grid, .watch-grid, .quality-grid) span.sub {
+:is(.wonderkid-grid, .performer-grid, .watch-grid, .quality-grid) span.sub {
   display: block;
 }
 
@@ -11032,6 +11065,113 @@ button.destroy[aria-disabled="true"]:hover {
 
 .wonderkid-grid .sub[data-price="high"] {
   color: var(--tier-1);
+}
+
+/*
+ * "Value for money": what a player is best at in words, and how he plays against what he costs on one track: a dot for
+ * the first, a ring for the second, and between them the gap that makes him a good buy or a dear one.
+ */
+.performer-strengths {
+  white-space: normal;
+}
+
+.performer-strengths > span {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.performer-strengths b {
+  font-variant-numeric: tabular-nums;
+}
+
+.planner-sub .performer-league {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+}
+
+.performer-gap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.performer-track {
+  position: relative;
+  flex: none;
+  width: 132px;
+  height: 12px;
+}
+
+.performer-track::before {
+  position: absolute;
+  inset: 5px 0;
+  border-radius: 1px;
+  background: var(--raised);
+  content: "";
+}
+
+.performer-span {
+  position: absolute;
+  top: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tier-4);
+}
+
+.performer-span[data-dear] {
+  background: var(--tier-1);
+}
+
+.performer-cost,
+.performer-play {
+  position: absolute;
+  top: 1px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.performer-play {
+  background: var(--text);
+}
+
+.performer-places {
+  display: inline-grid;
+  grid-template-columns: 24px 24px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.performer-places b {
+  font-weight: 680;
+}
+
+/* In a narrow window the track is shorter, and in a narrower one what he is best at is left to his profile. */
+@media (max-width: 1100px) {
+  .performer-track {
+    width: 84px;
+  }
+
+  .performer-grid :is(td, th) {
+    padding-inline: 6px;
+  }
+}
+
+@media (max-width: 960px) {
+  .performer-grid :is(th:nth-child(3), .performer-strengths) {
+    display: none;
+  }
 }
 
 /* Up to three of them side by side: what the figures say, in words, over the table. */
@@ -13066,6 +13206,235 @@ button.record-value:is(:hover, :focus-visible):not(:disabled) {
   border-top: 0;
   background: var(--accent-text);
   opacity: 0.3;
+}
+
+/*
+ * What a player did this season (see PlayerSeason.tsx): his matches by kind, and how he compares in his league. The
+ * tables are the lists' own, closer set, with the names of their rows in the text's colour.
+ */
+.season-scroll {
+  overflow-x: auto;
+}
+
+:is(.season-matches, .season-standing) .grid :is(th, td) {
+  padding-inline: 4px;
+}
+
+:is(.season-matches, .season-standing) .grid :is(th, td):first-child {
+  padding-left: 2px;
+}
+
+:is(.season-matches, .season-standing) .grid :is(th, td):last-child {
+  padding-right: 2px;
+}
+
+@container profile (min-width: 560px) {
+  :is(.season-matches, .season-standing) .grid :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 10px;
+  }
+}
+
+:is(.season-matches, .season-standing) .grid thead th {
+  position: static;
+  height: 28px;
+  font-size: 10.5px;
+  letter-spacing: 0.3px;
+}
+
+:is(.season-matches, .season-standing) .grid tbody th {
+  position: static;
+  height: auto;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font-size: var(--row-font-size);
+  font-stretch: 100%;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:is(.season-matches, .season-standing) .grid tbody tr {
+  cursor: default;
+}
+
+/* The kind of match goes over two lines before a column is pushed out of the panel, and the player of the match waits
+   for a wider one. */
+.season-table tbody th {
+  line-height: 1.25;
+  white-space: normal;
+}
+
+@container profile (max-width: 559px) {
+  .season-table .season-best {
+    display: none;
+  }
+}
+
+/* The kinds together, and the friendlies that are not part of them. */
+.season-table tr[data-kind="club"] :is(th, td) {
+  border-bottom-color: var(--border-strong);
+  font-weight: 680;
+}
+
+.season-table tr[data-kind="friendly"] :is(th, td) {
+  color: var(--muted);
+}
+
+.season-table :is(.season-rating, .season-cards) {
+  font-variant-numeric: tabular-nums;
+}
+
+.season-table .season-rating {
+  font-weight: 680;
+}
+
+/* The league's name as the game writes it: capitals would follow the rules of the app's language, not the name's. */
+.season-standing h3 .picture-text {
+  min-width: 0;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.season-peers {
+  color: var(--muted);
+  font-weight: 550;
+}
+
+.season-note {
+  margin: 8px 0 0;
+}
+
+/* The radar and the places on the left, the figures beside them once the panel is wide enough for both. */
+.season-compare {
+  display: grid;
+  gap: 8px 28px;
+  align-items: start;
+  margin-top: 8px;
+}
+
+@container profile (min-width: 720px) {
+  .season-compare:not(.alone) {
+    grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1fr);
+  }
+}
+
+.season-chart {
+  max-width: 440px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.season-radar {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.radar-rings :is(polygon, line) {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.radar-rings polygon[data-middle] {
+  stroke: var(--border-strong);
+  stroke-dasharray: 4 4;
+}
+
+.radar-shape {
+  fill: var(--accent-text);
+  fill-opacity: 0.14;
+  stroke: var(--accent-text);
+  stroke-linejoin: round;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.radar-spoke text {
+  dominant-baseline: middle;
+  fill: var(--muted);
+  font-size: 12px;
+}
+
+.radar-spoke .radar-number {
+  fill: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.radar-hit {
+  fill: transparent;
+}
+
+.radar-point {
+  fill: var(--panel);
+  stroke: var(--accent-text);
+  stroke-width: 2;
+}
+
+.radar-spoke:hover .radar-point {
+  fill: var(--accent-text);
+}
+
+.radar-spoke:hover text {
+  fill: var(--text);
+}
+
+.season-places {
+  display: grid;
+  gap: 6px;
+  width: min(270px, 100%);
+  margin: 10px auto 0;
+}
+
+.season-places > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.season-places dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.season-places dd {
+  margin: 0;
+}
+
+.season-places .scout-bar {
+  width: 110px;
+}
+
+.season-places .num {
+  text-align: right;
+}
+
+.season-figures td.season-own {
+  font-weight: 680;
+}
+
+.season-figures .season-col-place {
+  width: 1%;
+}
+
+.season-figures .scout-fit {
+  justify-content: flex-end;
+}
+
+.season-figures .scout-bar {
+  width: 64px;
+}
+
+.season-figures .scout-fit .num {
+  text-align: right;
 }
 
 .progress-shares {

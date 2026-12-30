@@ -45,6 +45,8 @@ export interface EditorState {
   givesPermits: boolean;
   /** Whether it can look for the best staff a club can have. */
   findsStaff: boolean;
+  /** Whether it can read what the players did this season. */
+  readsSeasons: boolean;
   /** The day the game is on; null where it cannot be read. */
   gameDate: FmDate | null;
   /** Called after changes were written or undone: the lists, the open profile and the change log read again. */
@@ -67,6 +69,7 @@ export const EditorContext = createContext<EditorState>({
   changesWindows: false,
   givesPermits: false,
   findsStaff: false,
+  readsSeasons: false,
   gameDate: null,
   onEdited: () => {},
 });

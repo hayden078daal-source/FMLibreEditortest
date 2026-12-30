@@ -452,6 +452,9 @@ export const shapingText = strings.shaping;
 /** A player's development: the Development tab of his profile, the note under his abilities, a squad's changes. */
 export const progressText = strings.progress;
 
+/** What the players did this season: the Statistics tab, and the figures in the lists (see `seasonStats.ts`). */
+export const seasonText = strings.season;
+
 /** Development speed: the select in the Development tab, a squad and a national team (see `DevelopmentSpeed`). */
 export const developmentText = strings.development;
 

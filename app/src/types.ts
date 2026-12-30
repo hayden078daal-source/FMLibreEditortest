@@ -120,6 +120,8 @@ export interface ConnectionInfo {
   givesPermits: boolean;
   /** Whether it can look for the best staff a club can have (see `planBackroom`). */
   findsStaff: boolean;
+  /** Whether it can read what the players did this season. */
+  readsSeasons: boolean;
   /** What the checks the editor makes before it writes found on this game. */
   health: Health;
   /** Only from `connect`: what it froze again of what was frozen in this save before, when there was any. */
@@ -1381,6 +1383,13 @@ export interface AttributeBound {
   max?: number;
 }
 
+/** A bound on a figure of a player's season, as the figure is shown; either end may be left open. */
+export interface StatBound {
+  key: StatKey;
+  min?: number;
+  max?: number;
+}
+
 /** The filters `search_players` and `search_staff` both take; omitted fields match everyone. */
 export interface PersonFilter {
   /** true: women only; false: men only. Whom the game's layout cannot tell apart matches neither. */
@@ -1445,6 +1454,8 @@ export interface PlayerFilter extends PersonFilter {
    * not place the game's mark, no one either way.
    */
   madeByGame?: boolean;
+  /** Bounds on what he did in his league this season; one who played too little for a figure to say how matches none. */
+  stats?: StatBound[];
 }
 
 export type PlayerSort =
@@ -1468,7 +1479,8 @@ export type PlayerColumnSort =
   | "transferListed"
   | "loanListed"
   | `attribute.${string}`
-  | `position.${string}`;
+  | `position.${string}`
+  | `season.${string}`;
 
 /** Sort order for `search_players`; without one, results are by current ability, highest first. */
 export interface PlayerOrder {
@@ -3399,6 +3411,182 @@ export interface Similar {
   starter: Fitting | null;
   examined: number;
   candidates: number;
+}
+
+/** The figures of a player's season (`STATS` in season_stats.rs). */
+export type StatKey =
+  | "rating"
+  | "appearances"
+  | "minutes"
+  | "goals"
+  | "assists"
+  | "xg"
+  | "xa"
+  | "playerOfTheMatch"
+  | "yellowCards"
+  | "redCards"
+  | "goals90"
+  | "xg90"
+  | "finishing"
+  | "shots90"
+  | "shotAccuracy"
+  | "assists90"
+  | "xa90"
+  | "keyPasses90"
+  | "chances90"
+  | "dribbles90"
+  | "crosses90"
+  | "crossSuccess"
+  | "passSuccess"
+  | "passes90"
+  | "progressivePasses90"
+  | "possessionLost90"
+  | "tacklesWon90"
+  | "tackleSuccess"
+  | "interceptions90"
+  | "possessionWon90"
+  | "headersWon90"
+  | "headerSuccess"
+  | "clearances90"
+  | "blocks90"
+  | "fouls90"
+  | "cleanSheets"
+  | "conceded90"
+  | "saveSuccess"
+  | "saves90"
+  | "goalsPrevented90";
+
+/** The parts of the pitch players' seasons are compared within, by the position each plays best. */
+export type StatGroup =
+  | "goalkeeper"
+  | "centreBack"
+  | "fullBack"
+  | "midfielder"
+  | "attackingMidfielder"
+  | "striker";
+
+/** A kind of match a season is told by; `club` is the league, the cup and the continental matches together. */
+export type MatchKind = "league" | "cup" | "continental" | "club" | "friendly";
+
+/** What a player did in one kind of match this season, for the club he is at. */
+export interface SeasonRow {
+  kind: MatchKind;
+  starts: number;
+  substitute: number;
+  minutes: number;
+  rating: number | null;
+  goals: number;
+  assists: number;
+  xg: number | null;
+  xa: number | null;
+  /** A goalkeeper's. */
+  conceded: number;
+  cleanSheets: number;
+  playerOfTheMatch: number;
+  yellowCards: number;
+  redCards: number;
+  penaltiesTaken: number;
+  penaltiesScored: number;
+}
+
+/** A figure of a player beside those he is compared with; a share is 0–100. */
+export interface ComparedStat {
+  key: StatKey;
+  value: number | null;
+  average: number | null;
+  /** Of a hundred of the others, how many he is better than; null where he is not placed. */
+  percentile: number | null;
+  /** Whether it is one his part of the pitch is judged by. */
+  main: boolean;
+}
+
+/** A player's place among those at his part of the pitch in his league. */
+export interface LeagueStanding {
+  uid: number;
+  name: string;
+  nationUid: number | null;
+  /** Whether the game counts everything of this league's matches; of the others it counts only the main figures. */
+  detailed: boolean;
+  /** The minutes a player needs to be compared, and whether he has them. */
+  needed: number;
+  enough: boolean;
+  group: StatGroup;
+  /** How many he is compared with, himself among them. */
+  peers: number;
+  /** Of a hundred of them, how many he plays better than, how many he is worth more than and earns more than. */
+  performance: number | null;
+  price: number | null;
+  wage: number | null;
+  /** The figures his part of the pitch is judged by first, in their order. */
+  figures: ComparedStat[];
+}
+
+/** What `player_season` returns. */
+export interface PlayerSeason {
+  rows: SeasonRow[];
+  /** Null where he played no league match. */
+  league: LeagueStanding | null;
+}
+
+export type PerformerOrder = "price" | "wage" | "performance";
+
+/** What `performers` looks for; null for any. */
+export interface PerformerRequest {
+  group: StatGroup | null;
+  /** The UID of a league. */
+  league: number | null;
+  /** Only the leagues that are not much weaker than the user's own. */
+  ownLevel: boolean;
+  maxAge: number | null;
+  /** Pounds. */
+  maxValue: number | null;
+  withinBudget: boolean;
+  /** By how much better he plays than he costs or earns, or by how he plays alone. */
+  order: PerformerOrder;
+  limit: number;
+}
+
+/** A player who plays well, and what he costs. */
+export interface Performer {
+  player: PlayerSummary;
+  group: StatGroup;
+  leagueUid: number;
+  league: string;
+  appearances: number;
+  minutes: number;
+  rating: number | null;
+  goals: number;
+  assists: number;
+  /** Of a hundred of those at his part of the pitch in his league, how many he plays better than, and how many there are. */
+  performance: number;
+  peers: number;
+  /** Pounds, and of a hundred of them, how many he is worth more than. */
+  value: number | null;
+  price: number | null;
+  /** Pounds a week, and of a hundred of them, how many he earns more than. */
+  wage: number | null;
+  pay: number | null;
+  /** What he is best at of what his part of the pitch is judged by. */
+  strengths: { key: StatKey; percentile: number; value: number }[];
+}
+
+/** A league a list can keep to. */
+export interface LeagueChoice {
+  uid: number;
+  name: string;
+  nation: string | null;
+  nationUid: number | null;
+  players: number;
+}
+
+/** What `performers` returns. */
+export interface Performers {
+  clubUid: number;
+  players: Performer[];
+  found: number;
+  leagues: LeagueChoice[];
+  /** The league of the user's club. */
+  ownLeague: number | null;
 }
 
 /** A city, as a player's city of birth points at it (`birth_cities`). */

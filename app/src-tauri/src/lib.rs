@@ -8,6 +8,7 @@ mod freezer;
 mod people;
 mod planner;
 mod registration;
+mod seasons;
 mod self_update;
 mod shaping;
 mod templates;
@@ -59,6 +60,7 @@ use crate::development::{Pace, day_number};
 use crate::freezer::Rules;
 use crate::people::PersonNote;
 use crate::registration::{RegistrationNote, WindowNote};
+use crate::seasons::SeasonRead;
 use crate::templates::{PendingMass, PendingTemplate, TEMPLATES_FILE};
 use crate::transfers::{Clauses, Revised};
 use crate::watching::{WATCH_FOLDER, WatchFile, watch_file_name};
@@ -105,6 +107,8 @@ struct Connection {
     /// `read_relations`), and whether their injuries and bans have (see `read_medical`).
     relations_read: bool,
     medical_read: bool,
+    /// What the players did this season, read when something first shows it (see `seasons`), and again as the game goes on.
+    season: Option<SeasonRead>,
     staff: StaffIndex,
     clubs: ClubIndex,
     /// The nations' men's and women's national teams, or why there are none to show on this build of the game.
@@ -1148,6 +1152,7 @@ impl Connection {
             players,
             relations_read: false,
             medical_read: false,
+            season: None,
             staff,
             clubs,
             nationals,
@@ -2548,6 +2553,7 @@ impl Connection {
             changes_windows: self.session.changes_windows(),
             gives_permits: self.session.gives_permits(),
             finds_staff: self.session.layout.staff.style.is_some(),
+            reads_seasons: self.reads_seasons(),
             health: Health::clone(&self.session.health()),
             refrozen: None,
         }
@@ -2644,6 +2650,9 @@ impl Connection {
         }
         if needs.medical {
             self.read_medical();
+        }
+        if needs.season {
+            self.read_season();
         }
     }
 
@@ -4974,6 +4983,8 @@ struct ConnectionInfo {
     gives_permits: bool,
     /// Whether the layout places what staff would like to do: Best staff asks it of those without a club.
     finds_staff: bool,
+    /// Whether what the players did this season can be read: their statistics are shown only then.
+    reads_seasons: bool,
     /// What the checks the editor makes before it writes found on this game.
     health: Health,
     /// Only from `connect`: what it froze again of what was frozen in this save before, when there was any.
@@ -5664,9 +5675,13 @@ async fn search_players(
     let orders = sort_keys(order, orders);
     tauri::async_runtime::spawn_blocking(move || -> Result<Page<fmlibre_core::PlayerSummary>, Failure> {
         let state = app.state::<AppState>();
+        let mut filter = filter.unwrap_or_default();
+        let columns = columns.unwrap_or_default();
+        if seasons::asks_season(&filter, &orders, &columns) {
+            seasons::read_seasons(&state);
+        }
         let mut guard = state.lock()?;
         let connection = guard.as_mut().ok_or_else(not_connected)?;
-        let mut filter = filter.unwrap_or_default();
         if let Some(woman) = kind_of.and_then(|uid| connection.players.get(uid)).and_then(|player| player.woman) {
             filter.player.women = Some(woman);
         }
@@ -5683,7 +5698,7 @@ async fn search_players(
             |hits| sort_players_by(hits, &orders),
         );
         connection.keep_order("search_players", kept);
-        found.extra = columns.filter(|ids| !ids.is_empty()).map(|ids| player_extra(&found.rows, &ids));
+        found.extra = (!columns.is_empty()).then(|| player_extra(&found.rows, &columns));
         Ok(found)
     })
     .await?
@@ -9059,6 +9074,8 @@ pub fn run() {
             planner::youth_quality,
             planner::player_future,
             planner::prospects,
+            seasons::player_season,
+            seasons::performers,
             freezer::attribute_rules,
             freezer::set_attribute_rules,
             freezer::freezes,
