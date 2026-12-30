@@ -21,8 +21,7 @@ import type { FmDate } from "./types";
 import { useEditor } from "./useProfileEditing";
 
 /** The paces offered, the game's own first, as the app takes them: +1, +2, +3 and +5 a month. */
-export const DEVELOPMENT_PACES = [0, 100, 200, 300, 500] as const;
-
+export const DEVELOPMENT_PACES = [0, 100, 200, 300, 500, 1000, 1500, 2000] as const;
 /** A pace as a number of points a month, written out in the language's numbers: "2", "1.5". */
 export const paceAmount = (pace: number) => formatNumber(pace / 100, { maximumFractionDigits: 2 });
 
