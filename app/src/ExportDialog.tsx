@@ -8,8 +8,9 @@ import { createPortal } from "react-dom";
 import { call } from "./api";
 import { describeError } from "./format";
 import { locale } from "./i18n";
-import { exportText as text, squadText, teamLabel } from "./labels";
+import { exportText as text, realisticText, squadText, teamLabel } from "./labels";
 import type { ListState } from "./ListBrowser";
+import { covers } from "./realistic";
 import type { ClubTeam, ExportEntity, ExportFormat, ExportReport } from "./types";
 import { useModal } from "./useModal";
 
@@ -95,7 +96,7 @@ function listJob({ entity, query, args, total }: ExportScope): ExportJob {
     total,
     formats: FORMATS,
     hint: (format) => (format === "json" ? text.formatHints.json[entity] : text.formatHints[format]),
-    contents: text.contents[entity],
+    contents: text.contents[entity] + (entity !== "club" && covers() ? ` ${realisticText.exported}` : ""),
     write: (format) => call<ExportReport>(COMMANDS[entity], { ...args, query, format }),
     done: (report) => text.done(entity, report.count, report.file),
     skipped: (count) => text.skipped(entity, count),

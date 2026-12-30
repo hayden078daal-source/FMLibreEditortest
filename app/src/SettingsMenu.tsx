@@ -1,11 +1,11 @@
 // The settings menu at the right of the masthead: a button with a gear, which opens a short menu of one row for each
 // setting. The language and the currency each show the one in use and lead to a page of their own in the same box: the
 // languages, each with its flag and its own name, and the currencies, each with its sign and its name; the theme leads
-// to its six choices the same way, each with a swatch of its page and its accent. While connected, the first row opens
-// the Career dialog of the save the game has loaded (see CareerDialog.tsx); the rows after it, always there, the
-// Keyboard shortcuts dialog (see ShortcutsDialog.tsx) and the Appearance dialog (see AppearanceDialog.tsx). The menu is
-// drawn over the window under its button, as the menu of a squad row is (see SquadRowMenu.tsx), so that the
-// masthead's styles stay off it.
+// to its six choices the same way, each with a swatch of its page and its accent. While connected, the first rows open
+// the dialogs of the career the game has loaded (see CareerDialog.tsx, FreezesDialog.tsx and RealisticDialog.tsx); the
+// rows after them, always there, the Keyboard shortcuts dialog (see ShortcutsDialog.tsx) and the Appearance dialog (see
+// AppearanceDialog.tsx). The menu is drawn over the window under its button, as the menu of a squad row is (see
+// SquadRowMenu.tsx), so that the masthead's styles stay off it.
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -14,7 +14,8 @@ import { CareerDialog } from "./CareerDialog";
 import { CURRENCIES, currency, setCurrency, type Currency } from "./currency";
 import { currencyName, currencySymbolOf } from "./format";
 import { locale, setLocale, type Locale } from "./i18n";
-import { appearanceText, appText, careerText, freezerText, paletteText } from "./labels";
+import { appearanceText, appText, careerText, freezerText, paletteText, realisticText } from "./labels";
+import { useRealistic } from "./realistic";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { THEMES, setTheme, theme as savedTheme, type Theme } from "./theme";
 import type { CareerInfo } from "./types";
@@ -263,6 +264,8 @@ interface SettingsMenuProps {
   onCareerChanged: () => void;
   /** Opens the list of everything frozen, offered with the Career dialog. */
   onFreezes: () => void;
+  /** Opens the rules of the realistic career mode, which are the career's own. */
+  onRealistic: () => void;
   /** The names of the tabs, in their order, for the Keyboard shortcuts dialog. */
   views: readonly string[];
 }
@@ -273,7 +276,15 @@ interface SettingsMenuProps {
  * open profile are asked about first. A theme takes effect at once and leaves the menu open, so that it can be seen.
  * While the app is `busy` the button waits.
  */
-export function SettingsMenu({ busy, career, onCareer, onCareerChanged, onFreezes, views }: SettingsMenuProps) {
+export function SettingsMenu({
+  busy,
+  career,
+  onCareer,
+  onCareerChanged,
+  onFreezes,
+  onRealistic,
+  views,
+}: SettingsMenuProps) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [careerOpen, setCareerOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -285,6 +296,7 @@ export function SettingsMenu({ busy, career, onCareer, onCareerChanged, onFreeze
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const open = anchor !== null;
+  const realisticOn = useRealistic().on ? realisticText.state.on : realisticText.state.off;
 
   const show = () => {
     const box = button.current?.getBoundingClientRect();
@@ -560,6 +572,22 @@ export function SettingsMenu({ busy, career, onCareer, onCareerChanged, onFreeze
             >
               <span className="currency-sign" aria-hidden="true" />
               {freezerText.menu}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="dialog"
+              aria-label={`${realisticText.title}: ${realisticOn}`}
+              data-item
+              tabIndex={-1}
+              onClick={() => {
+                close();
+                onRealistic();
+              }}
+            >
+              <span className="currency-sign" aria-hidden="true" />
+              {`${realisticText.title}…`}
+              <span className="settings-value">{realisticOn}</span>
             </button>
           </>
         )}
