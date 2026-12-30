@@ -3,7 +3,7 @@
 // without it; one that names a team, a competition or another player, which the app does not know, is worded without
 // the name.
 //
-// They are translated from the English of `en.ts`, not copied from the game's own Traditional Chinese.
+// FM27 has no Traditional Chinese, so they are translated from its English, that of `en.ts`.
 
 import type { ReasonTexts } from "../reasons";
 
