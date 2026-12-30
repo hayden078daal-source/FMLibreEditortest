@@ -37,7 +37,7 @@ function startFormat(formats: readonly ExportFormat[]): ExportFormat {
   } catch {
     // No storage: the language decides.
   }
-  const byLanguage = locale === "en" || locale === "ja" || locale === "ko" || locale === "zh-CN" ? "csv" : "csvSemicolon";
+  const byLanguage = ["en", "ja", "ko", "zh-CN", "zh-TW"].includes(locale) ? "csv" : "csvSemicolon";
   return formats.includes(byLanguage) ? byLanguage : formats[0];
 }
 

@@ -158,6 +158,15 @@ const FLAGS: Record<Locale, ReactNode> = {
       </g>
     </svg>
   ),
+  // Not a flag: Traditional Chinese is written in more than one place, so it has the first character of its name.
+  "zh-TW": (
+    <svg className="language-flag" viewBox="0 0 45 30" aria-hidden="true">
+      <rect width="45" height="30" fill="#1f4e79" />
+      <text x="22.5" y="23" fill="#fff" fontSize="22" fontWeight="700" textAnchor="middle">
+        繁
+      </text>
+    </svg>
+  ),
 };
 
 /** The languages on offer, in the order of the menu, each with its own name. */
@@ -175,6 +184,7 @@ const LANGUAGES: readonly { id: Locale; name: string }[] = [
   { id: "pt-PT", name: "Português (Portugal)" },
   { id: "ru", name: "Русский" },
   { id: "zh-CN", name: "简体中文" },
+  { id: "zh-TW", name: "繁體中文" },
 ];
 
 /** The name of each wage period, as the menu shows it. */
