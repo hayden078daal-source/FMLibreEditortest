@@ -170,7 +170,7 @@ pub use locate::{
     search_retirement_manager,
 };
 pub use mass::{Operation, Plan, Planned, Skipped};
-pub use medical::{Ban, HealPlan, Healed, Injury, LiftPlan, Lifted};
+pub use medical::{Ban, HealPlan, Healed, Injury, LiftPlan, Lifted, RecurringInjury, RecurringPlan, RecurringRemoved};
 pub use names::{LONGEST_PERSON_NAME, NameChange, NameKind, PersonNames};
 pub use national::{
     FederationMember, NationDetails, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable,

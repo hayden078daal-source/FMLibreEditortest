@@ -125,6 +125,7 @@ const errors: ErrorTexts = {
   "subs.notOffered": () => "Esta regra de substituição não pode ser escolhida.",
   "subs.noSettings": () => "Nenhuma fase iniciada desta competição tem regras de substituição.",
   "team.nobodyInjured": () => "Ninguém nesta equipa está lesionado.",
+  "recurring.none": () => "O jogador não tem nenhuma lesão recorrente para remover.",
   "development.targetDate": () => "Escolha uma data depois da data do jogo.",
   "development.targetLow": (p) =>
     p.ability ? `Já tem ${p.ability} de capacidade atual: escolha um valor mais alto.` : "Já tem essa capacidade atual.",
@@ -716,6 +717,8 @@ export const ptPT: Strings = {
     club: "Clube",
     // Healing a player, which the change log keeps as a change of his injuries.
     injuries: "Lesões",
+    // Removing recurring injuries, which the change log keeps as a change of them.
+    recurring_injuries: "Lesões recorrentes",
     // Setting a player's cohesion with his club, which the change log keeps as a change of it.
     cohesion: "Coesão",
     tactics: "Familiaridade tática",
@@ -1012,6 +1015,10 @@ export const ptPT: Strings = {
     /** Heals every injury of the player at once. */
     heal: "Curar",
     healTitle: "Cura todas as lesões deste jogador no jogo",
+    noRecurringInjuries: "Sem lesões recorrentes",
+    /** Removes every recurring injury of the player at once. */
+    removeRecurring: "Remover",
+    removeRecurringTitle: "Remove todas as lesões recorrentes deste jogador no jogo",
     noBans: "Sem suspensões",
     /** A ban: how many matches the player still has to miss, and under it when it began. */
     banMatches: (matches: number) => (matches === 1 ? "1 jogo" : `${format(matches)} jogos`),
@@ -2634,6 +2641,9 @@ export const ptPT: Strings = {
     healed: (count: number) => (count === 1 ? "1 lesão curada" : `${format(count)} lesões curadas`),
     /** The same for lifting bans: `count` is how many bans the player had. */
     lifted: (count: number) => (count === 1 ? "1 suspensão cancelada" : `${format(count)} suspensões canceladas`),
+    /** The same for removing recurring injuries. */
+    recurringRemoved: (count: number) =>
+      count === 1 ? "1 lesão recorrente removida" : `${format(count)} lesões recorrentes removidas`,
     /** What keeping a player from retiring changed: the date he was to retire on, or none when only his traits changed. */
     keptPlaying: (date: string | null) => (date === null ? "Continuará a jogar" : `Reforma em ${date} impedida`),
     /** The line beside the title; `undone` of the `total` changes were undone. */

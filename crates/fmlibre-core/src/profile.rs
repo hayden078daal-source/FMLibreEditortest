@@ -1321,6 +1321,11 @@ pub struct PlayerLayout {
     pub traits: u64,
     /// Pointer to the injury record; see [`InjuryLayout`].
     pub injuries: u64,
+    /// First of the three places, 4 bytes each, for the injuries that keep coming back to him: `i16` the row of the
+    /// kind in the table of injuries, -1 for none, `u8` how many times he has had it, and `u8` the side of the body in
+    /// its top two bits. Unset where the layout has not placed them.
+    #[serde(default)]
+    pub recurring_injuries: Option<u64>,
     /// First of the 15 position ratings, in [`crate::POSITIONS`] order.
     pub positions: u64,
     /// First of the 8 personality ratings, in [`crate::PERSONALITY`] order.
@@ -1376,7 +1381,8 @@ impl PlayerLayout {
             .map(|offset| offset + 4)
             .into_iter()
             .chain(self.city_of_birth.map(|o| o + 8))
-            .chain(self.last_fee.map(|o| o + 4));
+            .chain(self.last_fee.map(|o| o + 4))
+            .chain(self.recurring_injuries.map(|o| o + 4 * crate::medical::RECURRING_PLACES as u64));
         fields.into_iter().chain(single_bytes).chain(value).max().unwrap_or(0)
     }
 
@@ -3197,6 +3203,19 @@ mod tests {
         let windows_player = parse::<Layout>(WINDOWS).player;
         assert_eq!((windows_player.last_fee, mac.player.last_fee), (Some(0x244), Some(0x23C)));
         assert_eq!(windows_player.asking_price - mac.player.asking_price, 8);
+    }
+
+    /// The injuries that keep coming back (#457) sit in the player's own part of the object on both systems, 8 bytes
+    /// earlier on the Mac as the fields around them: a player-coach's are where any player's are.
+    #[test]
+    fn recurring_injuries_offsets() {
+        let (windows, mac) = (parse::<Layout>(WINDOWS).player, parse::<Layout>(MACOS).player);
+        assert_eq!((windows.recurring_injuries, mac.recurring_injuries), (Some(0x20C), Some(0x204)));
+        assert_eq!((windows.injuries - mac.injuries, windows.height - mac.height), (8, 8));
+        for player in [windows, mac] {
+            let at = player.recurring_injuries.expect("placed");
+            assert!(at + 12 <= player.height && player.at(at, 0xF8) == at);
+        }
     }
 
     /// The app shows the prize money only on the builds it was read and checked on (#123): no others until someone has.

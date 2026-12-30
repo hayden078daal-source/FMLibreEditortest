@@ -287,6 +287,7 @@ const errors: ErrorTexts = {
     "契約の条項リストに空きがなく、エディターはリストを広げられません。代わりに既存の条項を変更してください。",
   "heal.notInjured": () => "この選手には治療する負傷がありません。",
   "ban.notBanned": () => "この選手には解除する出場停止がありません。",
+  "recurring.none": () => "この選手には再発する負傷がありません。",
   "relation.missing": () => `その国籍または育成の記録は、もう選手のリストにありません。${reload}。`,
   "relation.noRoom": () =>
     "選手のリストに空きがなく、エディターはリストを広げられません。代わりに既存の項目を変更してください。",
@@ -802,6 +803,7 @@ export const ja: Strings = {
     knowledge: "国の知識",
     club: "クラブ",
     injuries: "負傷",
+    recurring_injuries: "再発する負傷",
     cohesion: "連携",
     tactics: "戦術理解度",
     bans: "出場停止",
@@ -1057,6 +1059,9 @@ export const ja: Strings = {
     injuryBack: (dates: string) => `復帰予定 ${dates}`,
     heal: "治療",
     healTitle: "ゲーム内でこの選手の負傷をすべて治します",
+    noRecurringInjuries: "再発する負傷なし",
+    removeRecurring: "削除",
+    removeRecurringTitle: "ゲーム内でこの選手の再発する負傷をすべて削除します",
     noBans: "出場停止なし",
     banMatches: (matches: number) => `${format(matches)}試合`,
     banStarted: (date: string) => `${date}から`,
@@ -2365,6 +2370,7 @@ export const ja: Strings = {
     optionRemoved: (amount: string) => `買い取りオプション（${amount}）を削除`,
     healed: (count: number) => `負傷${format(count)}件を治療`,
     lifted: (count: number) => `出場停止${format(count)}件を解除`,
+    recurringRemoved: (count: number) => `再発する負傷${format(count)}件を削除`,
     keptPlaying: (date: string | null) => (date === null ? "現役を続行" : `${date}の引退を阻止`),
     count: (total: number, undone: number) => {
       const count = changeCount(total);

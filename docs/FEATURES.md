@@ -161,6 +161,8 @@ shows them.
 - Heal injuries, lift bans, remove unhappiness, prevent retirement, raise morale and fitness,
   max out attributes, set captains, for one player or a whole team. The menu at the end of a
   player's row in a squad makes him captain or removes his unhappiness.
+- Remove the recurring injuries of a player, in the Medical tab of his profile: they come back
+  again and again, and keep his injury susceptibility high.
 - Prevent the retirement the game plans for a member of staff, a manager included, from his
   profile. Staff have no trait to play on, so the game may plan one again later.
 - **Team at its best** heals, inspires and refreshes a whole team and takes its cohesion and

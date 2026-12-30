@@ -489,6 +489,7 @@ const errors: ErrorTexts = {
     "une clause existante.",
   "heal.notInjured": () => "Le joueur n'a aucune blessure à soigner.",
   "ban.notBanned": () => "Le joueur n'a aucune suspension à lever.",
+  "recurring.none": () => "Le joueur n'a aucune blessure récurrente à retirer.",
   "relation.missing": () =>
     `Cette nationalité ou cette formation n'est plus dans la liste du joueur\u00a0; ${reload}.`,
   "relation.noRoom": () =>
@@ -904,6 +905,7 @@ export const fr: Strings = {
     knowledge: "Connaissance d'un pays",
     club: "Club",
     injuries: "Blessures",
+    recurring_injuries: "Blessures récurrentes",
     cohesion: "Cohésion",
     tactics: "Familiarité tactique",
     bans: "Suspensions",
@@ -1169,6 +1171,9 @@ export const fr: Strings = {
     injuryBack: (dates) => `Retour prévu\u00a0: ${dates}`,
     heal: "Soigner",
     healTitle: "Soigner toutes les blessures de ce joueur dans le jeu",
+    noRecurringInjuries: "Aucune blessure récurrente",
+    removeRecurring: "Retirer",
+    removeRecurringTitle: "Retirer toutes les blessures récurrentes de ce joueur dans le jeu",
     noBans: "Aucune suspension",
     banMatches: (matches) => counted(matches, "match", "matchs"),
     banStarted: (date) => `Depuis le ${date}`,
@@ -2522,6 +2527,7 @@ export const fr: Strings = {
     optionRemoved: (amount) => `Option d'achat (${amount}) supprimée`,
     healed: (count) => counted(count, "blessure soignée", "blessures soignées"),
     lifted: (count) => counted(count, "suspension levée", "suspensions levées"),
+    recurringRemoved: (count) => counted(count, "blessure récurrente retirée", "blessures récurrentes retirées"),
     keptPlaying: (date) => (date === null ? "Continuera à jouer" : `Retraite prévue le ${date} annulée`),
     count: (total, undone) => {
       const count = changeCount(total);

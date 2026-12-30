@@ -1728,6 +1728,8 @@ export interface PlayerDetails extends PlayerSummary {
   morale: number;
   /** His current injuries; empty when he has none. */
   injuries: Injury[];
+  /** The injuries that keep coming back to him, three at most; null when the app cannot tell. */
+  recurringInjuries: RecurringInjury[] | null;
   /** His current bans; empty when he has none. */
   bans: Ban[];
   /** His secondary nationalities, and the nations and clubs he was trained in (his homegrown status). */
@@ -1862,6 +1864,14 @@ export interface Injury {
   /** When he is expected back, at the soonest and at the latest. */
   backSoonest: FmDate | null;
   backLatest: FmDate | null;
+}
+
+/** An injury that keeps coming back to a player. */
+export interface RecurringInjury {
+  /** The game's name for it, in the game's language; null when it could not be read. */
+  name: string | null;
+  /** How many times he has had it. */
+  times: number;
 }
 
 /** One current ban of a player. */
@@ -2055,8 +2065,10 @@ export interface LoggedChange {
     nation: string | null;
   };
   // Healing (`heal_player`) is logged as a change of the player's field "injuries" from how many he had to 0, and
-  // lifting his bans (`lift_bans`) as a change of his field "bans", and keeping him from retiring (`keep_playing`) as
-  // a change of his field "retirement" from the date he was to retire on (a number like 20270630; 0 for none) to 0.
+  // lifting his bans (`lift_bans`) as a change of his field "bans", removing his recurring injuries
+  // (`remove_recurring_injuries`) as one of his field "recurring_injuries", and keeping him from retiring
+  // (`keep_playing`) as a change of his field "retirement" from the date he was to retire on (a number like 20270630;
+  // 0 for none) to 0.
   /**
    * Set for a move to another club, which is logged as a change of the player's field `club` whose old and new
    * values are the clubs' UIDs: the clubs' names. A release (`release_player`) is logged the same way, with 0 for

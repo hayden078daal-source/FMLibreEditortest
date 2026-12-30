@@ -39,9 +39,9 @@ use fmlibre_core::{
     NameChange, NameKind, Nation, NationalIndex, NationalSide, NationalTeamSummary, NationalUnavailable, NewContract,
     NewStaffContract, Operation, Paid, PendingChanged, People, PermitSet, PersonNames, Picture, Planned, PlayerDetails,
     PlayerIndex, PlayerListFilter, PlayerOrder, PlayerSummary, PrizeAmount, PrizeChange, PrizeError, PrizeMoney,
-    PrizeReadError, PrizeUnavailable, Progress, ROLES, RealisticRules, RegistrationSet, RelationSet, RetirementSet,
-    Role, RuleChange, RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, SaveFile, ScoutError,
-    ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session, SessionError, Sponsorship,
+    PrizeReadError, PrizeUnavailable, Progress, ROLES, RealisticRules, RecurringRemoved, RegistrationSet, RelationSet,
+    RetirementSet, Role, RuleChange, RuleError, RuleReadError, RuleUnavailable, SCOUT_POSITIONS, SENIOR_KIND, SaveFile,
+    ScoutError, ScoutPosition, ScoutRequest, Scouted, SearchIndex, Season, Session, SessionError, Sponsorship,
     SponsorshipReadError, SponsorshipUnavailable, SquadMember, SquadReport, SquadRule, StadiumName, StadiumRename,
     StaffChange, StaffDetails, StaffFilter, StaffIndex, StaffOrder, StaffPlan, StaffSummary, TacticsSet, Target,
     TemplateError, Tie, TieTarget, Timeline, Watch, WindowChange, competition_prizes, diagnostics_report,
@@ -2947,6 +2947,20 @@ impl Connection {
         self.push_log(LoggedChange { undo: Some(Undo::Lift(done)), ..entry })
     }
 
+    /// Logs recurring injuries just removed, as a change of the player's `recurring_injuries` from how many he had to
+    /// none. The filters ask only for the injuries he has now, which stay.
+    fn log_recurring_removed(&mut self, done: RecurringRemoved) -> LoggedChange {
+        let change = Change {
+            entity: Entity::Player,
+            uid: done.player,
+            field: "recurring_injuries".to_owned(),
+            old: done.injuries as i64,
+            new: 0,
+        };
+        let entry = self.entry(change, self.player_name(done.player), None);
+        self.push_log(LoggedChange { undo: Some(Undo::RecurringInjuries(done)), ..entry })
+    }
+
     /// Logs keeping a player from retiring just written, as a change of his `retirement` from the date he was to retire
     /// on (0 when the game had planned none) to 0; `batch` groups it with the other changes of a recipe.
     fn log_retirement(&mut self, done: RetirementSet, batch: Option<u32>) -> LoggedChange {
@@ -3738,6 +3752,7 @@ impl Connection {
                 self.session.undo_lift_bans(&lifted)?;
                 self.forget_medical();
             }
+            Some(Undo::RecurringInjuries(removed)) => self.session.undo_remove_recurring(&removed)?,
             Some(Undo::Cohesion(cohesion)) => self.session.undo_cohesion(&cohesion)?,
             Some(Undo::Tactics(tactics)) => self.session.undo_tactics(&tactics)?,
             Some(Undo::Retirement(retirement)) => {
@@ -4462,6 +4477,7 @@ enum Undo {
     Pending(PendingChanged),
     Heal(Healed),
     Lift(Lifted),
+    RecurringInjuries(RecurringRemoved),
     Cohesion(CohesionSet),
     Tactics(TacticsSet),
     Retirement(RetirementSet),
@@ -7977,6 +7993,18 @@ fn lift_bans(state: State<'_, AppState>, uid: u32) -> Result<LoggedChange, Failu
     Ok(connection.log_lift(done, None))
 }
 
+/// Removes every injury that keeps coming back to the player `uid`, and logs it as one change of his
+/// `recurring_injuries` to none.
+#[tauri::command(async)]
+fn remove_recurring_injuries(state: State<'_, AppState>, uid: u32) -> Result<LoggedChange, Failure> {
+    let mut guard = state.lock()?;
+    let connection = guard.as_mut().ok_or_else(not_connected)?;
+    let player = connection.players.get(uid).ok_or_else(|| not_found(Entity::Player, uid))?;
+    let plan = connection.session.plan_remove_recurring(player)?;
+    let done = connection.session.apply_remove_recurring(&plan)?;
+    Ok(connection.log_recurring_removed(done))
+}
+
 /// Keeps the player `uid` from retiring: the retirement the game has planned for him is taken out of its plans, and he
 /// gets the trait "Will play football as long as possible" in place of "Will retire at top". Logged as one change of
 /// his `retirement` to none, and undone as one.
@@ -9273,6 +9301,7 @@ pub fn run() {
             staff_jobs,
             heal_player,
             lift_bans,
+            remove_recurring_injuries,
             keep_playing,
             keep_working,
             change_tie,

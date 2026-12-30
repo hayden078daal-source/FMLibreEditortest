@@ -436,6 +436,7 @@ const errors: ErrorTexts = {
     "계약의 조항 목록에 자리가 없고 에디터가 목록을 늘릴 수 없습니다. 대신 기존 조항을 변경하세요.",
   "heal.notInjured": () => "선수에게 치료할 부상이 없습니다.",
   "ban.notBanned": () => "선수에게 해제할 출장 정지가 없습니다.",
+  "recurring.none": () => "선수에게 제거할 반복되는 부상이 없습니다.",
   "relation.missing": () => `해당 국적 또는 훈련 기록이 이제 선수의 목록에 없습니다. ${reload}.`,
   "relation.noRoom": () => "선수의 목록에 자리가 없고 에디터가 목록을 늘릴 수 없습니다. 대신 기존 항목을 변경하세요.",
   "relation.target": () => "이 항목에 넣을 수 있는 종류의 게임 내 국가나 구단이 아닙니다.",
@@ -832,6 +833,7 @@ export const ko: Strings = {
     knowledge: "국가 정보력",
     club: "구단",
     injuries: "부상",
+    recurring_injuries: "반복되는 부상",
     cohesion: "결속력",
     tactics: "전술 숙련도",
     bans: "출장 정지",
@@ -1087,6 +1089,9 @@ export const ko: Strings = {
     injuryBack: (dates) => `복귀 예정 ${dates}`,
     heal: "치료",
     healTitle: "게임에서 이 선수의 모든 부상을 치료합니다",
+    noRecurringInjuries: "반복되는 부상 없음",
+    removeRecurring: "제거",
+    removeRecurringTitle: "게임에서 이 선수의 반복되는 부상을 모두 제거합니다",
     noBans: "출장 정지 없음",
     banMatches: (matches) => `${format(matches)}경기`,
     banStarted: (date) => `${date}부터`,
@@ -2391,6 +2396,7 @@ export const ko: Strings = {
     optionRemoved: (amount) => `완전 영입 옵션(${amount}) 제거됨`,
     healed: (count) => `부상 ${format(count)}건 치료`,
     lifted: (count) => `출장 정지 ${format(count)}건 해제`,
+    recurringRemoved: (count) => `반복되는 부상 ${format(count)}건 제거`,
     keptPlaying: (date) => (date === null ? "계속 선수 생활을 합니다" : `${date} 은퇴를 막음`),
     count: (total, undone) => {
       const count = changeCount(total);

@@ -460,6 +460,9 @@ changes many at once, and undo.
     injuries hang off, with his other absences; lifting takes them out of that list and keeps the others, as
     healing does with injuries. Checked on the Mac Steam build and both Windows builds, restored: see the
     [ban notes](recon/fm27-bans.md).
+  - [x] Recurring injuries (#457): shown under his injuries, and removed with undo. The game keeps up to three in the
+    player's own object. Checked in the game on Windows (Game Pass): removed, a week played, saved and loaded, they
+    stayed away. See the [injury notes](recon/fm27-injuries.md#recurring-injuries).
   - [x] Secondary nationalities and homegrown status: the nations and clubs a player was trained in, under the
     rule each meets (15-21, 0-21, ...). They are entries of the person's list of relations; the editor changes,
     removes and, where the list has room, adds them. Checked on the Mac Steam build against the game's eligibility

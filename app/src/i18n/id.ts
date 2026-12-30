@@ -281,6 +281,7 @@ const errors: ErrorTexts = {
   "move.notApplied": () => "Sudah ditulis ke memori, tetapi yang terbaca kembali berbeda.",
   "heal.notInjured": () => "Pemain tidak punya cedera untuk disembuhkan.",
   "ban.notBanned": () => "Pemain tidak punya larangan bermain untuk dicabut.",
+  "recurring.none": () => "Pemain tidak punya cedera kambuhan untuk dihapus.",
   "retirement.unknown": () => "Di versi game ini editor tidak bisa menemukan rencana pensiun.",
   "retirement.none": () => "Game tidak merencanakan pensiun pemain ini, dan dia sudah ingin terus bermain.",
   "guard.unknownBuild": () =>
@@ -789,6 +790,7 @@ export const id: Strings = {
     knowledge: "Pengetahuan tentang negara",
     club: "Klub",
     injuries: "Cedera",
+    recurring_injuries: "Cedera kambuhan",
     cohesion: "Kekompakan",
     tactics: "Pemahaman taktik",
     bans: "Larangan bermain",
@@ -1042,6 +1044,9 @@ export const id: Strings = {
     injuryBack: (dates: string) => `Perkiraan kembali ${dates}`,
     heal: "Sembuhkan",
     healTitle: "Sembuhkan setiap cedera pemain ini di game",
+    noRecurringInjuries: "Tidak ada cedera kambuhan",
+    removeRecurring: "Hapus",
+    removeRecurringTitle: "Hapus setiap cedera kambuhan pemain ini di game",
     noBans: "Tidak ada larangan bermain",
     banMatches: (matches: number) => `${format(matches)} pertandingan`,
     banStarted: (date: string) => `Sejak ${date}`,
@@ -2356,6 +2361,7 @@ export const id: Strings = {
     optionRemoved: (amount: string) => `Opsi beli (${amount}) dihapus`,
     healed: (count: number) => `${format(count)} cedera disembuhkan`,
     lifted: (count: number) => `${format(count)} larangan bermain dicabut`,
+    recurringRemoved: (count: number) => `${format(count)} cedera kambuhan dihapus`,
     keptPlaying: (date: string | null) => (date === null ? "Akan terus bermain" : `Pensiun pada ${date} dicegah`),
     count: (total: number, undone: number) => {
       const count = changeCount(total);

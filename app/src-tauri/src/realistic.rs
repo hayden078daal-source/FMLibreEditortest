@@ -103,7 +103,12 @@ fn closed(group: ChangeGroup) -> Failure {
 fn group_of(command: &str) -> Option<ChangeGroup> {
     Some(match command {
         "prepare_for_coaching" | "set_nation_knowledge" | "set_tendency" => ChangeGroup::Abilities,
-        "change_promise" | "heal_player" | "lift_bans" | "set_captain" | "set_team_tactics" => ChangeGroup::Fitness,
+        "change_promise"
+        | "heal_player"
+        | "lift_bans"
+        | "remove_recurring_injuries"
+        | "set_captain"
+        | "set_team_tactics" => ChangeGroup::Fitness,
         "add_release_clause"
         | "arrange_loan"
         | "arrange_transfer"

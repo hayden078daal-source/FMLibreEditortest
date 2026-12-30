@@ -364,6 +364,7 @@ const errors: ErrorTexts = {
 
   // A player's records
   "ban.notBanned": () => "该球员没有可解除的禁赛。",
+  "recurring.none": () => "该球员没有可移除的复发性伤病。",
   "heal.notInjured": () => "该球员没有需要治疗的伤病。",
   "captain.notInTeam": () => "该球员不在这支球队中效力；队长只能由本队球员担任。",
   "captain.unchanged": () => "该球员已担任此职务。",
@@ -823,6 +824,7 @@ export const zhCN: Strings = {
     club: "俱乐部",
     // Healing a player, which the change log keeps as a change of his injuries.
     injuries: "伤病",
+    recurring_injuries: "复发性伤病",
     // Lifting a player's bans, which the change log keeps as a change of his bans.
     bans: "禁赛",
     // Keeping a player from retiring, which the change log keeps as a change of the date he was to retire on.
@@ -1108,6 +1110,10 @@ export const zhCN: Strings = {
     /** Heals every injury of the player at once. */
     heal: "治疗",
     healTitle: "在游戏中治愈该球员的所有伤病",
+    noRecurringInjuries: "没有复发性伤病",
+    /** Removes every recurring injury of the player at once. */
+    removeRecurring: "移除",
+    removeRecurringTitle: "在游戏中移除该球员的所有复发性伤病",
     noBans: "没有禁赛",
     /** A ban: how many matches the player still has to miss, and under it when it began. */
     banMatches: (matches: number) => `${format(matches)} 场比赛`,
@@ -2562,6 +2568,8 @@ export const zhCN: Strings = {
     healed: (count: number) => `已治愈 ${format(count)} 处伤病`,
     /** The same for lifting bans: `count` is how many bans the player had. */
     lifted: (count: number) => `已解除 ${format(count)} 项禁赛`,
+    /** The same for removing recurring injuries. */
+    recurringRemoved: (count: number) => `已移除 ${format(count)} 处复发性伤病`,
     /** What keeping a player from retiring changed: the date he was to retire on, or none when only his traits changed. */
     keptPlaying: (date: string | null) => (date === null ? "将继续踢球" : `已阻止其于 ${date} 退役`),
     /** The line beside the title; `undone` of the `total` changes were undone. */

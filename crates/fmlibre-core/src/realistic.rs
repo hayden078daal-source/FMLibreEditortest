@@ -82,7 +82,10 @@ impl ChangeGroup {
             ("current_ability" | "potential_ability" | "attribute" | "personality" | "position" | "trait", _)
             | ("tendency" | "style" | "formation" | "set_piece" | "manager", _)
             | ("coaching_focus" | "coaching_licence" | "preferred_job" | "knowledge", _) => ChangeGroup::Abilities,
-            ("condition" | "match_sharpness" | "jadedness" | "morale" | "injuries" | "bans", _)
+            (
+                "condition" | "match_sharpness" | "jadedness" | "morale" | "injuries" | "recurring_injuries" | "bans",
+                _,
+            )
             | ("cohesion" | "tactics" | "captain" | "vice_captain" | "promise", _)
             | ("contract", "happiness" | "playing_time_happiness" | "unhappiness") => ChangeGroup::Fitness,
             ("contract" | "loan" | "asking_price" | "clause" | "club" | "registration" | "permit", _)
@@ -649,6 +652,7 @@ mod tests {
             (Entity::Player, "club", ChangeGroup::Contracts),
             (Entity::Player, "injuries", ChangeGroup::Fitness),
             (Entity::Player, "bans", ChangeGroup::Fitness),
+            (Entity::Player, "recurring_injuries", ChangeGroup::Fitness),
             (Entity::Player, "cohesion", ChangeGroup::Fitness),
             (Entity::Player, "tactics", ChangeGroup::Fitness),
             (Entity::Player, "retirement", ChangeGroup::Personal),

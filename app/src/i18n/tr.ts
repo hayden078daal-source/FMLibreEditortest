@@ -290,6 +290,7 @@ const errors: ErrorTexts = {
   "move.notApplied": () => "Belleğe yazıldı ama geri okunan farklı çıktı.",
   "heal.notInjured": () => "Oyuncunun iyileştirilecek bir sakatlığı yok.",
   "ban.notBanned": () => "Oyuncunun kaldırılacak bir cezası yok.",
+  "recurring.none": () => "Oyuncunun kaldırılacak tekrarlayan bir sakatlığı yok.",
   "retirement.unknown": () => "Düzenleyici, oyunun bu sürümünde planlanan emeklilikleri bulamıyor.",
   "guard.unknownBuild": () =>
     "FMLibreEditor oyunun bu sürümüyle denenmedi, bu yüzden ona yazmıyor. Üstteki uyarıdaki “Yine de düzenle” " +
@@ -809,6 +810,7 @@ export const tr: Strings = {
     knowledge: "Ülke bilgisi",
     club: "Kulüp",
     injuries: "Sakatlıklar",
+    recurring_injuries: "Tekrarlayan sakatlıklar",
     cohesion: "Uyum",
     tactics: "Taktik aşinalığı",
     bans: "Cezalar",
@@ -1067,6 +1069,9 @@ export const tr: Strings = {
     injuryBack: (dates) => `Beklenen dönüş: ${dates}`,
     heal: "İyileştir",
     healTitle: "Bu oyuncunun tüm sakatlıklarını oyunda iyileştir",
+    noRecurringInjuries: "Tekrarlayan sakatlığı yok",
+    removeRecurring: "Kaldır",
+    removeRecurringTitle: "Bu oyuncunun tekrarlayan tüm sakatlıklarını oyunda kaldır",
     noBans: "Cezası yok",
     banMatches: (matches) => `${format(matches)} maç`,
     banStarted: (date) => `Başlangıç: ${date}`,
@@ -2388,6 +2393,7 @@ export const tr: Strings = {
     optionRemoved: (amount) => `Satın alma opsiyonu (${amount}) kaldırıldı`,
     healed: (count) => `${format(count)} sakatlık iyileştirildi`,
     lifted: (count) => `${format(count)} ceza kaldırıldı`,
+    recurringRemoved: (count) => `${format(count)} tekrarlayan sakatlık kaldırıldı`,
     keptPlaying: (date) => (date === null ? "Oynamaya devam edecek" : `${date} tarihli emeklilik engellendi`),
     count: (total, undone) => {
       const count = changeCount(total);

@@ -331,6 +331,7 @@ const errors: ErrorTexts = {
     "В списке пунктов контракта нет места, а редактор не может его расширить; вместо этого измените существующий пункт.",
   "heal.notInjured": () => "У игрока нет травм, которые можно вылечить.",
   "ban.notBanned": () => "У игрока нет дисквалификаций, которые можно снять.",
+  "recurring.none": () => "У игрока нет повторных травм, которые можно убрать.",
   "relation.missing": () => `Этого гражданства или места подготовки больше нет в списке игрока; ${reload}.`,
   "relation.noRoom": () =>
     "В списке игрока нет места, а редактор не может его расширить; вместо этого измените одну из записей.",
@@ -847,6 +848,7 @@ export const ru: Strings = {
     knowledge: "Знание страны",
     club: "Клуб",
     injuries: "Травмы",
+    recurring_injuries: "Повторные травмы",
     cohesion: "Сыгранность",
     tactics: "Знание тактики",
     bans: "Дисквалификации",
@@ -1105,6 +1107,9 @@ export const ru: Strings = {
     injuryBack: (dates) => `Ожидается возвращение ${dates}`,
     heal: "Вылечить",
     healTitle: "Вылечить все травмы этого игрока в игре",
+    noRecurringInjuries: "Нет повторных травм",
+    removeRecurring: "Убрать",
+    removeRecurringTitle: "Убрать все повторные травмы этого игрока в игре",
     noBans: "Нет дисквалификаций",
     banMatches: (matches) => counted(matches, "матч", "матча", "матчей"),
     banStarted: (date) => `С ${date}`,
@@ -2416,6 +2421,8 @@ export const ru: Strings = {
     optionRemoved: (amount) => `Опция выкупа (${amount}) убрана`,
     healed: (count) => `Вылечено: ${counted(count, "травма", "травмы", "травм")}`,
     lifted: (count) => `Снято: ${counted(count, "дисквалификация", "дисквалификации", "дисквалификаций")}`,
+    recurringRemoved: (count) =>
+      `Убрано: ${counted(count, "повторная травма", "повторные травмы", "повторных травм")}`,
     keptPlaying: (date) => (date === null ? "Будет играть дальше" : `Завершение карьеры ${date} отменено`),
     count: (total, undone) => {
       const count = changeCount(total);
