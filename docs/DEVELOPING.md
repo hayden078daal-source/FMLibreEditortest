@@ -195,6 +195,10 @@ For a build without one, or where a place a profile names does not check out, th
   hundredth of a second. `fmlibre-probe save-file` prints it. Where the object is not found, or is laid out otherwise,
   the editor goes by the paths of saves in the game's memory alone.
 
+- **What the players did this season** (`docs/recon/fm27-season-stats.md`) is in the layout and not in the profiles. The
+  editor looks at 400 players and shows the figures only where 95 of 100 of their records name them; elsewhere the
+  Statistics tab, its columns and filters and Value for money are left out.
+
 With those, and the object layout of the newest build (see below), a build that keeps the layout of the last one shows
 ages, planned retirements, club finances and the tactic in use as before. What stays different for such a build:
 - **No writes by default.** The app says that this version of the game is new to it. It writes nothing until the user
@@ -209,6 +213,13 @@ ages, planned retirements, club finances and the tactic in use as before. What s
 
   A check that does not pass leaves what it covers read-only: its fields, or for the contracts, teams, staff and clubs,
   every change to the game's lists and records. The app lists such checks under the masthead.
+
+  How much better goalkeeping coaches, physios and scouts are also depends on the career: one of small clubs can fail
+  that comparison with everything read right. So on a build with a profile it only keeps the staff themselves, their
+  fields, moves and jobs, from being written; the other changes need the staff in place there (values in range, contracts
+  that point back at them). On any other build it still keeps every change back. It is not needed to tell a save still
+  loading either: looked at over and over while a save and a new career loaded, it never failed on its own, but only
+  together with the players' contracts.
 - **No date read from the wrong place.** Even where a profile places the in-game date, it is only used when the
   contracts fit it, and the current injuries too when there are enough of them to tell. Otherwise the app shows no
   ages, rather than wrong ones, and a transfer leaves the dates of the contract as they were.
@@ -458,6 +469,31 @@ dated on or after it no longer count. Nothing is recorded without a human manage
 where the checks of the players' values or of their attributes fail. Deleting the file starts the
 records afresh.
 
+The user's templates and packages are in `templates.json` and `packages.json` there, for every
+career (see `NamedList` in `app/src-tauri/src/named_list.rs`). A package is shared as JSON whose
+format, and what each part can say, heads `crates/fmlibre-core/src/packages.rs`; whom a part is for
+is in `whom.rs`, and the scenarios the app comes with are in `scenarios.rs`. What a later version
+adds is refused by name, never dropped in silence.
+
+The automations of a career are in `automations\<storefront>-<UIDs of the human managers>.json`,
+each with its last 50 runs. `crates/fmlibre-core/src/automations.rs` says what they are and when
+one is due, `app/src-tauri/src/automations.rs` runs them. Every two seconds the app looks whether one
+is due, and runs it only while the game stands still: five seconds or more on the same day, with the
+game using no more than 0.6 of a processor core twice in a row (it uses 0.4 at the most while it
+waits and 0.8 to 2.2 while it works on a day, measured on FM 27.2.1), or 90 seconds on that day
+whatever it uses. What one writes is a batch of the change log like a mass edit, with the
+automation's name as its origin. Where the save's file is not known, they start switched off.
+
+The rules of a career's realistic mode are in `realistic\<storefront>-<UIDs of the human
+managers>.json`. `crates/fmlibre-core/src/realistic.rs` says what each rule covers and which group a
+change is of; `app/src-tauri/src/realistic.rs` keeps the rules, refuses the commands of a closed
+group and counts the report. The rows of the lists are covered once, right after they are read and
+the development records have had them, so every command that answers from the rows knows no more
+than the window shows: when the rules change, the lists are read again. Something new that tells an
+ability in another way has to ask the rules itself. A new command that changes something goes into
+`group_of` there, or into the list of its test, which fails otherwise. In the browser preview,
+`?realistic=on` starts with the mode on (see `app/src/dev/mockRealistic.ts`).
+
 The watch lists of a career and their notices are in `watch\<storefront>-<UIDs of the human
 managers>.json` (see `app/src-tauri/src/watching.rs` and `crates/fmlibre-core/src/watch.rs`):
 the lists, the newest 200 notices, and what was last told of each player, so that nothing is told
@@ -563,6 +599,8 @@ fmlibre-probe scout --eleven                         # the best and the second e
 fmlibre-probe planner --place 8                      # who to sign for a place, with the costs; --uid for one player, --limits for the league's rules
 fmlibre-probe wonderkids --limit 20                  # the young players with the most to come; --youth: the nations and clubs
 fmlibre-probe wonderkids --future 2002105418         # what a player may be in one to five years
+fmlibre-probe season 2000183492                      # what a player did this season, beside the others of his part of the pitch
+fmlibre-probe season --order wage --max-age 23       # who plays best for what he earns (or price, performance)
 fmlibre-probe staff arteta                           # search staff; staff-member <id> for details; --export FILE as players
 fmlibre-probe clubs tottenham                        # search clubs; club <uid> for details; --export FILE as players
 fmlibre-probe national-teams italia --squad            # a nation's men's and women's teams, and the first one's squad; no writes
@@ -612,6 +650,7 @@ fmlibre-probe rules                                  # the competitions with squ
 fmlibre-probe rules 130286 --current 1 16 --restore  # change rule 1 of this season's list and back: this writes too
 fmlibre-probe rules 11 --where --sources             # where its lists are, and what each of the nation's records holds
 fmlibre-probe rules 1301394 --current 4 30 --restore # the Champions League's: no record keeps them, so the list alone
+fmlibre-probe package open-league.json               # what a package would change in this save; writes nothing
 fmlibre-probe sponsorships 2188                      # a club's sponsorship deals: kind, term, amounts (reads only)
 fmlibre-probe next-sale 49056279                    # a player's sell-on clauses, owed or over; --club 1126 for a club's
 fmlibre-probe scan                                   # find arrays of game objects in game_plugin.dll

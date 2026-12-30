@@ -48,6 +48,14 @@ pub struct Layout {
     /// been checked in.
     #[serde(default)]
     pub familiarity: Option<FamiliarityLayout>,
+    /// What a player did this season (see `season_stats.rs`); only in the layouts it has been checked in, and taken only
+    /// where the game's records name their players.
+    #[serde(default)]
+    pub season_stats: Option<SeasonStatsLayout>,
+    /// What a human manager's scouts reported of players (see `scout_reports.rs`); only in the layouts it has been
+    /// checked in, and taken only where the reports name players of the save.
+    #[serde(default)]
+    pub scout_reports: Option<ScoutReportsLayout>,
     /// Where a player on loan keeps his loan contract; only in the layouts it has been checked in.
     #[serde(default)]
     pub loan: Option<LoanLayout>,
@@ -870,6 +878,183 @@ pub struct FamiliarityLayout {
     pub history: u64,
     /// In a player: the `u32` id the game gives the person, in his identity block.
     pub player_person: u64,
+}
+
+/// What a player did this season (see `crate::season_stats` and docs/recon/fm27-season-stats.md): his `record` pointer
+/// leads to a record of his own, which holds his person's id at `person` and points at a block for each kind of match
+/// (`friendly` to `club`), null where he played none. The rest is in such a block, in `u8`s but for the first three; its
+/// `detail_record` points at the finer counts (`detail`), all `u16`s.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeasonStatsLayout {
+    /// In a player: pointer to his record.
+    pub record: u64,
+    /// In a player: the `u32` id the game gives the person, in his identity block.
+    pub player_person: u64,
+    /// In the record: the same id.
+    pub person: u64,
+    /// In the record: pointers to the blocks. The league is his team's; `club` holds the league, the cups and the
+    /// continental matches together.
+    pub friendly: u64,
+    pub league: u64,
+    pub cup: u64,
+    pub continental: u64,
+    pub club: u64,
+    /// In a block: pointer to its finer counts.
+    pub detail_record: u64,
+    /// `u16`: his ratings added up, in tenths, and the minutes he played.
+    pub ratings: u64,
+    pub minutes: u64,
+    pub starts: u64,
+    pub substitute: u64,
+    pub rated: u64,
+    pub goals: u64,
+    pub assists: u64,
+    pub conceded: u64,
+    pub penalties_taken: u64,
+    pub penalties_scored: u64,
+    pub player_of_the_match: u64,
+    pub red_cards: u64,
+    pub yellow_cards: u64,
+    pub clean_sheets: u64,
+    pub detail: SeasonDetailLayout,
+}
+
+impl SeasonStatsLayout {
+    /// One past the last byte the editor reads of a player's record.
+    pub fn end_of_record(&self) -> u64 {
+        [self.friendly, self.league, self.cup, self.continental, self.club]
+            .into_iter()
+            .map(|at| at + 8)
+            .chain([self.person + 4])
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// One past the last byte the editor reads of a block.
+    pub fn end_of_block(&self) -> u64 {
+        [
+            self.starts,
+            self.substitute,
+            self.rated,
+            self.goals,
+            self.assists,
+            self.conceded,
+            self.penalties_taken,
+            self.penalties_scored,
+            self.player_of_the_match,
+            self.red_cards,
+            self.yellow_cards,
+            self.clean_sheets,
+        ]
+        .into_iter()
+        .map(|at| at + 1)
+        .chain([self.detail_record + 8, self.ratings + 2, self.minutes + 2])
+        .max()
+        .unwrap_or(0)
+    }
+}
+
+/// The finer counts of a block of [`SeasonStatsLayout`], each a `u16`; the expected goals and assists are in hundredths.
+/// A goalkeeper has his saves where the others have their headers.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeasonDetailLayout {
+    pub passes: u64,
+    pub passes_completed: u64,
+    pub tackles: u64,
+    pub tackles_won: u64,
+    pub headers: u64,
+    pub headers_won: u64,
+    pub dribbles: u64,
+    pub fouls: u64,
+    pub shots: u64,
+    pub shots_on_target: u64,
+    pub saves_tipped: u64,
+    /// The expected goals of the shots on target a goalkeeper faced.
+    pub xg_faced: u64,
+    pub key_passes: u64,
+    pub interceptions: u64,
+    pub chances_created: u64,
+    pub possession_lost: u64,
+    pub possession_won: u64,
+    pub xg: u64,
+    pub xa: u64,
+    pub clearances: u64,
+    pub progressive_passes: u64,
+    pub crosses: u64,
+    pub crosses_completed: u64,
+    pub shots_blocked: u64,
+}
+
+impl SeasonDetailLayout {
+    /// One past the last byte the editor reads of the finer counts.
+    pub fn end(&self) -> u64 {
+        [
+            self.passes,
+            self.passes_completed,
+            self.tackles,
+            self.tackles_won,
+            self.headers,
+            self.headers_won,
+            self.dribbles,
+            self.fouls,
+            self.shots,
+            self.shots_on_target,
+            self.saves_tipped,
+            self.xg_faced,
+            self.key_passes,
+            self.interceptions,
+            self.chances_created,
+            self.possession_lost,
+            self.possession_won,
+            self.xg,
+            self.xa,
+            self.clearances,
+            self.progressive_passes,
+            self.crosses,
+            self.crosses_completed,
+            self.shots_blocked,
+        ]
+        .into_iter()
+        .map(|at| at + 2)
+        .max()
+        .unwrap_or(0)
+    }
+}
+
+/// What a human manager's scouts reported of players (see `crate::scout_reports` and docs/recon/fm27-scout-reports.md):
+/// the manager's object holds a list of pointers to the reports, one for each player scouted.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScoutReportsLayout {
+    /// In the human manager's own block: the list, `(begin, end, capacity)`.
+    pub list: u64,
+    /// In a report: pointer to the player's identity block.
+    pub player: u64,
+    /// `u16` day of the year and `u16` year of the report.
+    pub date: u64,
+    /// Pointer to the record with the rest of the report.
+    pub detail: u64,
+    /// `u8` each from here on: how much the scouts recommend him (0..100), the least and the most stars they give his
+    /// current ability (two, 1..20), how well they know him in percent, and the game's step for that (0..5).
+    pub recommendation: u64,
+    pub ability: u64,
+    pub knowledge: u64,
+    pub level: u64,
+    /// In that record: the least and the most stars of his potential ability.
+    pub potential: u64,
+}
+
+impl ScoutReportsLayout {
+    /// One past the last byte the editor reads of a report.
+    pub fn end(&self) -> u64 {
+        [self.player + 8, self.date + 4, self.detail + 8, self.recommendation + 1, self.ability + 2]
+            .into_iter()
+            .chain([self.knowledge + 1, self.level + 1])
+            .max()
+            .unwrap_or(0)
+    }
 }
 
 /// Where a player on loan keeps his loan contract: his `record` pointer (shifted like the person block) leads to a
@@ -2214,6 +2399,23 @@ mod tests {
         // How a member of staff works comes before his person block too, and sits alike.
         assert!(windows.staff.style.is_some());
         assert_eq!(mac.staff.style, windows.staff.style);
+
+        // What a player did this season: his record follows the one of his familiarity, 8 bytes earlier as that one, and
+        // is laid out alike.
+        let (w, m) =
+            (windows.season_stats.as_ref().expect("statistics"), mac.season_stats.clone().expect("statistics"));
+        let after = |layout: &Layout| layout.familiarity.as_ref().map(|f| f.record + 8);
+        assert_eq!((Some(w.record), Some(m.record)), (after(&windows), after(&mac)));
+        assert_eq!(m.player_person, w.player_person + 0x100);
+        assert_eq!(m, SeasonStatsLayout { record: w.record - 8, player_person: w.player_person + 0x100, ..w.clone() });
+        assert_eq!((w.end_of_record(), w.end_of_block(), w.detail.end()), (0x64, 0x18, 0x76));
+
+        // The scouts' reports are laid out alike, and their list is at the same place of a manager's object.
+        let w = windows.scout_reports.as_ref().expect("reports");
+        assert_eq!(mac.scout_reports.as_ref(), Some(w));
+        assert_eq!((w.list, w.end()), (0x110, 0x41));
+        let human = |layout: &Layout, at: u64| at > layout.staff.person_block && at < layout.staff.person_block + 0x340;
+        assert!(human(&windows, w.list) && human(&mac, w.list));
 
         // Competitions and their prize money are laid out alike.
         assert!(windows.prize_money.is_some());

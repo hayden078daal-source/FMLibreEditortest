@@ -1,7 +1,7 @@
 // The Medical group of a player's profile: his energy, match sharpness and morale, the box that freezes his energy and
 // sharpness, and his current injuries, his recurring ones and his bans, each with the button that takes them away.
 
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditableValue } from "./EditControls";
 import {
   freezeFitness,
@@ -16,7 +16,7 @@ import { InfoTip } from "./InfoTip";
 import { appText, fieldLabel, profileText } from "./labels";
 import { Fact } from "./ProfileParts";
 import type { Injury, PlayerDetails } from "./types";
-import { EditorContext, useEditSession } from "./useProfileEditing";
+import { useEditor, useEditSession } from "./useProfileEditing";
 
 /** A stored percentage (0–10000) as the profile shows it: "87%". The squad table of a club shows them the same way. */
 export const percentText = (stored: number) => formatPercent(wholePercent(stored));
@@ -87,7 +87,7 @@ export function MedicalGroup({ details }: { details: PlayerDetails }) {
  */
 function FitnessFreeze({ details }: { details: PlayerDetails }) {
   const uid = details.uid;
-  const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
+  const { editable, readOnlyNote, onEdited } = useEditor("fitness");
   const editing = useEditSession() !== null;
   // Whether they are frozen; null until the app has said.
   const [frozen, setFrozen] = useState<boolean | null>(null);
@@ -196,7 +196,7 @@ function MedicalList<T>({ none, ...list }: MedicalListProps<T> & { none: string 
  * emptied.
  */
 function FilledList<T>({ title, items, action, actionTitle, onAction, entry }: MedicalListProps<T>) {
-  const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
+  const { editable, readOnlyNote, onEdited } = useEditor("fitness");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);

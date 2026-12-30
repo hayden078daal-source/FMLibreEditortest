@@ -48,7 +48,7 @@ export async function run({ app, report, connection: c }) {
   const heading = await app.js(`${profile}.querySelector("h2")?.textContent ?? ""`);
   report.check("a player's profile opens", heading.includes(first.name), `${heading} (expected ${first.name})`);
   await app.shot("connect-player");
-  await profileTabs(app, report, profile, first);
+  await profileTabs(app, report, profile, first, c.readsSeasons);
   await app.press("Escape");
   await sleep(300);
   await pickRows(app, report, rows);
@@ -255,19 +255,21 @@ async function openProfiles(app, report, rows) {
   report.check("Escape closes the tabs one by one", await app.js(`!${profile} && !${STRIP}`));
 }
 
-/** The tabs of a player's profile, in their order. */
-const PLAYER_TABS = ["Overview", "Attributes", "Tactics", "Contract", "Health", "Personal", "Development", "History"];
+/** The tabs of a player's profile, in their order; Statistics is only there where the build's season can be read. */
+const PLAYER_TABS = [
+  "Overview", "Attributes", "Tactics", "Statistics", "Contract", "Health", "Personal", "Development", "History",
+];
 
 /**
- * The tabs of the profile `profile` of the player `player`: the eight, and History, which lists what the editor wrote
- * for him and nothing else (nothing, when it has written nothing), and Role fit in Tactics. The profile is left on its
- * Overview, which the next one opens on.
+ * The tabs of the profile `profile` of the player `player`, and History, which lists what the editor wrote for him and
+ * nothing else (nothing, when it has written nothing), and Role fit in Tactics. The profile is left on its Overview,
+ * which the next one opens on.
  */
-async function profileTabs(app, report, profile, player) {
+async function profileTabs(app, report, profile, player, readsSeasons) {
   const tabs = `[...${profile}.querySelectorAll(".profile-tabs [role=tab]")]`;
   const names = await app.js(`${tabs}.map((t) => t.textContent.trim())`);
-  report.check("a player's profile has the eight tabs", JSON.stringify(names) === JSON.stringify(PLAYER_TABS),
-    names.join(" | "));
+  const expected = PLAYER_TABS.filter((tab) => tab !== "Statistics" || readsSeasons);
+  report.check("a player's profile has its tabs", JSON.stringify(names) === JSON.stringify(expected), names.join(" | "));
   await app.profileTab("History");
   const history = `${profile}.querySelector(".profile-history")`;
   await app.waitFor(`${history}?.querySelector(".note, tbody tr")`, "the History tab", 15000);

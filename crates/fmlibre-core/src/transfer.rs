@@ -1156,7 +1156,7 @@ impl Session {
             }
             let maker =
                 RoomMaker { uid: member.uid, injured: member.injuries > 0, captain: captains.contains(&member.uid) };
-            found.push((maker, player.current_ability));
+            found.push((maker, self.true_ability(player)));
         }
         Ok(suggestion_order(found))
     }
@@ -1950,7 +1950,7 @@ impl Session {
             if amounts.before == amounts.after {
                 continue;
             }
-            if let Err(err) = self.write_field_if(&target, field, amounts.before, amounts.after) {
+            if let Err(err) = self.write_field_after(&target, field, amounts.before, amounts.after) {
                 let _ = self.refund_fee(&paid);
                 return Err(err);
             }
@@ -1985,7 +1985,7 @@ impl Session {
     fn shift_by(&self, step: &Paid, by: i64) -> Result<(), EditError> {
         let now = self.read_field(&step.target, &step.field)?;
         let next = (now + by).clamp(step.field.min, step.field.max);
-        self.write_field_if(&step.target, &step.field, now, next).map(|_| ())
+        self.write_field_after(&step.target, &step.field, now, next).map(|_| ())
     }
 }
 

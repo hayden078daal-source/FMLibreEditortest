@@ -1380,7 +1380,7 @@ pub(crate) fn weights(role: &Role, places: &HashMap<&str, usize>) -> Vec<(usize,
     key.chain(other).filter_map(|(key, weight)| places.get(*key).map(|&i| (i, weight))).collect()
 }
 
-/// A player's attributes for a role, 1–20.
+/// A player's attributes for a role, 1–20; none where the user is shown none of them (see `realistic.rs`).
 pub(crate) fn role_rating(attributes: &[u8], weights: &[(usize, f32)]) -> Option<f32> {
     let (mut sum, mut total) = (0.0, 0.0);
     for &(i, weight) in weights {
@@ -1388,7 +1388,7 @@ pub(crate) fn role_rating(attributes: &[u8], weights: &[(usize, f32)]) -> Option
         sum += weight * f32::from(value);
         total += weight;
     }
-    (total > 0.0).then_some(sum / total)
+    (total > 0.0 && sum > 0.0).then_some(sum / total)
 }
 
 /// How much of his attributes a player brings to a position rated `rating` (1–20): all of them from 15, where the
@@ -1698,7 +1698,11 @@ impl Session {
         let purpose_fits = |player: &PlayerSummary, m: &Measured| match request.purpose {
             Purpose::FirstTeam => m.fit > best_own,
             Purpose::Rotation => m.fit >= second_own.max(best_own.saturating_sub(10)),
-            Purpose::Future => i32::from(player.potential_ability) - i32::from(player.current_ability) >= 15,
+            // Where potentials are kept from the user (0), youth is all that is known of a player's future.
+            Purpose::Future => {
+                player.potential_ability == 0
+                    || i32::from(player.potential_ability) - i32::from(player.current_ability) >= 15
+            }
             Purpose::Any => true,
         };
         fitting_players.retain(|(player, m, _)| purpose_fits(player, m));
@@ -1810,6 +1814,7 @@ impl Session {
             self.process.read_bytes(at(p.current_reputation), 2).ok().map(|b| u16::from_le_bytes([b[0], b[1]]));
         let ambition_place = PERSONALITY.iter().position(|&key| key == "ambition").unwrap_or(1) as u64;
         let ambition = self.process.read_bytes(at(p.personality) + ambition_place, 1).ok().map(|b| b[0]);
+        let ambition = ambition.filter(|_| !self.realistic().hides_hidden());
         let contract = self.process.read_u64(at(p.contract)).ok().filter(|&contract| is_user_pointer(contract));
         let (wage, squad_status, release_clause) = match contract {
             Some(contract) => {
@@ -1919,10 +1924,11 @@ fn probability(
         }
     }
 
-    // The wage: what he earns now and a rise to move, or the going rate for his ability without a contract.
+    // The wage: what he earns now and a rise to move, or the going rate for his ability without a contract, where the
+    // user knows it.
     let wage = match facts.wage {
         Some(wage) if wage > 0 => Some(i64::from(wage) * 5 / 4),
-        _ => Some(going_wage(player.current_ability)),
+        _ => (player.current_ability > 0).then(|| going_wage(player.current_ability)),
     };
     if let (Some(wage), Some(room)) = (wage, looking.wage_room)
         && wage > room.max(0)
