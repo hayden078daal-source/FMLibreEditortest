@@ -185,6 +185,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `The automations could not be saved: ${p.reason}`,
   "automation.noCareer": () => "Automations are kept for a career, and this save has no manager.",
   "automation.noDate": () => "The editor cannot read the game's date.",
+  "guard.closed": () => "Your realistic career keeps changes of this kind closed.",
+  "guard.hidden": () => "Your realistic career hides this value, so it cannot be changed.",
+  "realistic.noForecast": () => "Your realistic career hides what a forecast is made from.",
+  "realistic.unknown": () => "Your scouts do not know this player well enough yet.",
+  "realistic.files": (p) => `The rules could not be saved: ${p.reason}`,
+  "career.none": () => "This save has no manager.",
   "recipe.outOfDate": () => "This preview is out of date. Open it again.",
   "freezer.limits": (p) =>
     `The limits must be in order and between ${p.min} and ${p.max}.`,
@@ -5179,7 +5185,8 @@ export const en = {
       andMore: (count: number) => `and ${format(count)} more`,
       /**
        * The kinds of notices. `one` tells of a single player, whose name stands under it; `many` of several, the
-       * amounts beside their names. Amounts are written out: days, a percentage, points of CA, a potential.
+       * amounts beside their names. Amounts are written out: days, a percentage, points of CA, a potential, which is
+       * empty where the user is not shown it.
        */
       kinds: {
         contracts: {
@@ -5208,8 +5215,12 @@ export const en = {
           amount: () => "free agent",
         },
         youth: {
-          one: (potential: string) => `A new player with ${potential} PA from your academy`,
-          many: (count: string, best: string) => `${count} new players from your academy, the best with ${best} PA`,
+          one: (potential: string) =>
+            potential === "" ? "A new player from your academy" : `A new player with ${potential} PA from your academy`,
+          many: (count: string, best: string) =>
+            best === ""
+              ? `${count} new players from your academy`
+              : `${count} new players from your academy, the best with ${best} PA`,
           amount: (potential: string) => `${potential} PA`,
         },
         newgens: {
@@ -5781,6 +5792,104 @@ export const en = {
     /** In the change log: the tag of what one wrote, and the button that takes a run back. */
     tag: "Automation",
     undo: "Undo this run",
+  },
+
+  /**
+   * The realistic career mode (`RealisticDialog`): what is not to be seen of a career, and what is to be left alone in
+   * it.
+   */
+  realistic: {
+    /** The dialog's title; the settings menu and the command palette offer it by the same name. */
+    title: "Realistic career",
+    about: "Keep the game's surprises. The rules are this career's own.",
+    /** The switch between its two faces. */
+    faces: {
+      rules: "Rules",
+      report: "Report",
+    },
+    /** The box that switches the mode on, and what the settings menu says of it. */
+    on: "Play this career by these rules",
+    state: {
+      on: "On",
+      off: "Off",
+    },
+    /** The rules of what is shown, and how many players the scouts know well. */
+    see: "What you see",
+    rules: {
+      hidePotential: "Hide potential ability",
+      hideHidden: "Hide hidden attributes and personality",
+      ranges: "Show abilities as ranges, such as 140–159",
+      scoutedOnly: "Show only what my scouts know",
+    },
+    scouted: (count: number) => `Abilities and attributes: your own players and the ${format(count)} they know well.`,
+    /** What may be changed, a box for each group of changes. */
+    change: "What you can change",
+    groups: {
+      abilities: "Abilities and attributes",
+      fitness: "Fitness, morale and injuries",
+      contracts: "Contracts and transfers",
+      clubs: "Clubs and finances",
+      competitions: "Competitions",
+      personal: "Personal details",
+    },
+    /** The hover of a box that is closed by another rule, and the note under them all. */
+    forced: "Closed while you see only what your scouts know.",
+    note: "Unticked, its freezes are paused. Undo always works.",
+    /** The hover of what is closed, and of the question mark in the place of what is not shown. */
+    closed: "Closed in your realistic career",
+    hidden: "Hidden in your realistic career",
+    /** In the place of a player's attributes. */
+    unscouted: "Your scouts do not know this player well enough yet.",
+    /** After what a file of players or staff holds (see `export.contents`). */
+    exported: "What your realistic career hides is left out.",
+    /** The tag after the career's name at the foot of the window. */
+    tag: "Realistic",
+    /** What the editor did in the career. */
+    report: {
+      /** The game's day the mode was first switched on. */
+      since: (date: string) => `Since ${date}`,
+      loosened: "Rules loosened",
+      runs: "Automation runs",
+      held: "Frozen or sped up now",
+      columns: {
+        group: "What",
+        changes: "Changes",
+        undone: "Undone",
+        subjects: "Players, clubs",
+      },
+      cleared: (count: number) =>
+        count === 1 ? "1 of them was cleared from the history." : `${format(count)} of them were cleared from the history.`,
+      /** Before a group that is closed, in the report that is copied. */
+      closed: "Closed",
+      copy: "Copy report",
+      open: "Show the changes",
+    },
+  },
+
+  /** What the user's scouts say of players (`scoutReports.tsx`), in the game's own words. */
+  scouts: {
+    /** The group of the columns menu, the ready-made layout, and the row in a player's Overview. */
+    heading: "Scouts",
+    /** The columns and the filters by what the scouts say, and the heads of the columns. */
+    names: {
+      ability: "Ability (scouts)",
+      potential: "Potential (scouts)",
+      recommendation: "Scout recommendation",
+      knowledge: "Scouts' knowledge",
+    },
+    heads: {
+      ability: "Ability",
+      potential: "Potential",
+      recommendation: "Rec.",
+      knowledge: "Known",
+    },
+    /** The range of the stars they give: "3½–4½", gold or silver. */
+    stars: (range: string) => `Stars: ${range}`,
+    silver: (range: string) => `Silver stars: ${range}`,
+    /** Under a grade in its hover text: why the game's own lists can have another. */
+    overall: "The game's overall recommendation also counts the analyst's",
+    /** The game's own name of the filter. */
+    only: "Scouted players only",
   },
 
   /**

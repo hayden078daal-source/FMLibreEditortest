@@ -87,7 +87,7 @@ type Fields = ReadonlyMap<string, EditField>;
 export type Tables = ReadonlyMap<EditEntity, Fields>;
 const NO_FIELDS: Fields = new Map();
 
-/** Whether whom it is for is the user's to pick: the team is his own, and what is frozen is the career's. */
+/** Whether whom it is for is the user's to pick: the team is the user's own, and what is frozen is the career's. */
 export const picksWhom = (job: JobKind) => job !== "team" && job !== "unfreeze";
 
 const MY_CLUB: Place = { kind: "myClubs", uid: null };

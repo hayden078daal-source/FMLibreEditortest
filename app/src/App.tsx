@@ -41,6 +41,7 @@ import {
   paletteText,
   templateText,
   playerListText,
+  realisticText,
   scoutingText,
   staffListText,
   updateText,
@@ -55,6 +56,8 @@ import { restored, useSnapshot } from "./restore";
 import { SaveChangedNotice, useSaveChanged } from "./SaveChangedNotice";
 import { SkeletonWorkspace } from "./Skeleton";
 import { MyClub } from "./MyClub";
+import { goByRules, useRealistic } from "./realistic";
+import { RealisticDialog } from "./RealisticDialog";
 import {
   isWebViewShortcut,
   matches,
@@ -312,6 +315,10 @@ function App() {
   // The career's automations, which write to anyone as well.
   const [automationsOpen, setAutomationsOpen] = useState(false);
   const openAutomations = useCallback(() => askToLeave(() => setAutomationsOpen(true)), []);
+  // The rules of the realistic career mode, which the open profile is read by as well.
+  const realistic = useRealistic();
+  const [realisticOpen, setRealisticOpen] = useState(false);
+  const openRealistic = useCallback(() => askToLeave(() => setRealisticOpen(true)), []);
   const focusBefore = useRef<Element | null>(null);
   const [request, setRequest] = useState<Request | null>(null);
   // The keys the user gave the shortcuts: the hover texts and the palette are drawn again when they change.
@@ -340,6 +347,7 @@ function App() {
       // A new connection lists the history of the career the game has loaded, and its field tables may differ. Its
       // lists start afresh, with no one picked for a comparison.
       forgetFieldTables();
+      goByRules(connected.realistic);
       comparison.clear();
       setConnection(connected);
       void reloadLog();
@@ -354,6 +362,7 @@ function App() {
         const { refrozen: again, ...reloaded } = await call<ReloadInfo>("reload");
         // The game's date, which birth dates end at, may have moved on, and another save has nations and cities of its own.
         forgetFieldTables();
+        goByRules(reloaded.realistic);
         setConnection((c) => c && { ...c, ...reloaded });
         // Reading the game again may have found another career, whose history replaces the list.
         void reloadLog();
@@ -386,6 +395,7 @@ function App() {
         return;
       }
       if (current) {
+        goByRules(current.realistic);
         setConnection(current);
         setDataVersion((v) => v + 1);
         void reloadLog();
@@ -528,6 +538,9 @@ function App() {
   // A career turned on or continued from the career notice: what was frozen again in it is listed as on connecting,
   // and the lists, the open profile and the change log (another career's history, maybe) read again.
   const careerOpened = (opened: CareerOpened) => {
+    // An earlier career's rules may close fields the tables have as open.
+    forgetFieldTables();
+    goByRules(opened.realistic);
     setCareer(opened.career);
     setRefrozen(opened.refrozen ?? null);
     edited();
@@ -595,6 +608,7 @@ function App() {
   const givesPermits = connection?.givesPermits ?? false;
   const findsStaff = connection?.findsStaff ?? false;
   const readsSeasons = connection?.readsSeasons ?? false;
+  const readsScouts = connection?.readsScouts ?? false;
   const gameDate = connection?.gameDate ?? null;
   const editor = useMemo(
     () => ({
@@ -610,6 +624,7 @@ function App() {
       givesPermits,
       findsStaff,
       readsSeasons,
+      readsScouts,
       gameDate,
       onEdited: edited,
       openFreezes,
@@ -630,6 +645,7 @@ function App() {
       givesPermits,
       findsStaff,
       readsSeasons,
+      readsScouts,
       gameDate,
       edited,
       openFreezes,
@@ -825,6 +841,9 @@ function App() {
     if (connection) {
       commands.push({ id: "freezes", label: freezerText.menu, run: openFreezes });
       commands.push({ id: "templates", label: templateText.command, run: openTemplates });
+    }
+    if (connection && career !== null) {
+      commands.push({ id: "realistic", label: `${realisticText.title}…`, run: openRealistic });
     }
     if (editable) {
       commands.push({ id: "packages", label: packageText.command, run: openPackages });
@@ -1025,6 +1044,7 @@ function App() {
             onCareer={setCareer}
             onCareerChanged={edited}
             onFreezes={openFreezes}
+            onRealistic={openRealistic}
             views={VIEW_LABELS}
           />
         </div>
@@ -1188,6 +1208,8 @@ function App() {
               )}
             </span>
           )}
+          {/* A long name gives way to it. */}
+          {connection && realistic.on && <span className="tag">{realisticText.tag}</span>}
         </span>
         {/* Why the game cannot be edited is never left to a note. */}
         {connection && !editable && (
@@ -1245,6 +1267,20 @@ function App() {
         <EditorContext.Provider value={editor}>
           <AutomationsDialog onClose={() => setAutomationsOpen(false)} />
         </EditorContext.Provider>
+      )}
+      {connection && realisticOpen && (
+        <RealisticDialog
+          career={career?.name ?? null}
+          onSaved={() => {
+            setRealisticOpen(false);
+            void reload();
+          }}
+          onChanges={() => {
+            setRealisticOpen(false);
+            show("changes");
+          }}
+          onClose={() => setRealisticOpen(false)}
+        />
       )}
       {connection && <MiniProfiles version={dataVersion} />}
 

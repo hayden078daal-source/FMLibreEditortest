@@ -2,9 +2,9 @@
 
 Where the game keeps the counts of a player's matches this season: minutes, goals and assists, and the finer ones, such
 as passes, tackles won and expected goals. Found on the Windows Game Pass build 0.9.2701.0, on a save of 14 October 2033
-with 70,628 players, by comparing the memory of a few players with the game's own Season Stats page. The editor only
-reads them (`season_stats.rs`): the Statistics tab of a player's profile, the figures of the player list, and "Value for
-money" in the Scouting tab.
+with 70,628 players, by comparing the memory of a few players with the game's own Season Stats page, and read the same on
+the Steam build 27314995, on a save of 24 October 2026. The editor only reads them (`season_stats.rs`): the Statistics
+tab of a player's profile, the figures of the player list, and "Value for money" in the Scouting tab.
 
 ## Finding them
 
@@ -53,7 +53,9 @@ their player.
 
 ## The finer counts
 
-Each is a `u16`; the expected goals and assists are in hundredths.
+Each is a `u16`; the expected goals and assists are in hundredths. The game's page has a row for each competition, which
+it adds up apart, so those two can be a hundredth off there: 1.29 expected assists in the league for the 1.28 of its
+block, with the same 1.88 in all.
 
 | Offset | What it counts | Offset | What it counts |
 | --- | --- | --- | --- |

@@ -24,6 +24,7 @@ import { describeError, formatMoney, formatNumber, formatWage } from "./format";
 import { appText, competitionsText, scoutingText as text, wagePerPeriodShort } from "./labels";
 import { ClubLogo, PICTURE_SIZE, WithPicture } from "./Picture";
 import { PlayerDialog } from "./PlayerProfile";
+import { foretells, useRealistic } from "./realistic";
 import { isRecord, restored, useSnapshot } from "./restore";
 import { AGREED_FILTERS, AGREED_VIEWS, type AgreedBrief, DEFAULT_AGREED_BRIEF, ScoutAgreed } from "./ScoutAgreed";
 import { ScoutCompare } from "./ScoutCompare";
@@ -265,9 +266,18 @@ function ScoutingBrowserView({
   };
   const [error, setError] = useState<string | null>(null);
   const [picked, setTab] = useState<ScoutTab>(saved.tab);
-  // Where the game's layout does not place its transfers there are no agreed ones to show, and likewise the season.
+  // Where the game's layout does not place its transfers there are no agreed ones to show, and likewise the season; nor
+  // is there who becomes what, while the user's realistic career mode hides what that is told by.
   const { arrangesTransfers, readsSeasons } = useContext(EditorContext);
-  const offered = (id: ScoutTab) => (id === "agreed" ? arrangesTransfers : id !== "performers" || readsSeasons);
+  const foretold = foretells(useRealistic());
+  const offered = (id: ScoutTab) =>
+    id === "agreed"
+      ? arrangesTransfers
+      : id === "performers"
+        ? readsSeasons
+        : id === "wonderkids" || id === "quality"
+          ? foretold
+          : true;
   const sectionsOf = (id: ScoutGroup) => GROUPS[id].filter(offered);
   const tab = offered(picked) ? picked : GROUPS.transfers[0];
   const [chosen, setChosen] = useState<Brief>(saved.brief);
@@ -435,7 +445,10 @@ function ScoutingBrowserView({
   const { report } = overview;
   const wage = overview.wageRoom ?? overview.wageBudget;
   const group = groupOf(tab);
-  const openGroup = (id: ScoutGroup) => show(left[id] ?? GROUPS[id][0]);
+  const openGroup = (id: ScoutGroup) => {
+    const sections = sectionsOf(id);
+    show(sections.find((one) => one === left[id]) ?? sections[0]);
+  };
 
   return (
     <div className={className}>

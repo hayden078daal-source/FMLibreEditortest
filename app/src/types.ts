@@ -122,6 +122,10 @@ export interface ConnectionInfo {
   findsStaff: boolean;
   /** Whether it can read what the players did this season. */
   readsSeasons: boolean;
+  /** Whether it can read what the user's scouts report of players. */
+  readsScouts: boolean;
+  /** The rules of the career's realistic mode, as they hold now (see realistic.ts). */
+  realistic: RealisticRules;
   /** What the checks the editor makes before it writes found on this game. */
   health: Health;
   /** Only from `connect`: what it froze again of what was frozen in this save before, when there was any. */
@@ -135,6 +139,9 @@ export interface ReloadInfo {
   gameDate: FmDate | null;
   /** The checks, run again with the game as it is now. */
   health: Health;
+  /** As in `ConnectionInfo`: the save may be another career's. */
+  readsScouts: boolean;
+  realistic: RealisticRules;
   /**
    * Only when the game has loaded another save since: what was frozen in that one before and is frozen again, when
    * there was any. What was frozen in the save before is not held in this one.
@@ -266,7 +273,65 @@ export interface EarlierCareer {
 /** From `continue_career` and `turn_on_career`: the career now, and what was frozen again in it. */
 export interface CareerOpened {
   career: CareerInfo | null;
+  /** As in `ConnectionInfo`: an earlier career's rules come with it. */
+  realistic: RealisticRules;
   refrozen?: Refrozen;
+}
+
+/** What the user may change of a career, by kind: a group is closed whole (`ChangeGroup` in realistic.rs). */
+export type ChangeGroup = "abilities" | "fitness" | "contracts" | "clubs" | "competitions" | "personal";
+
+/** The rules of the realistic career mode. None of them holds while it is off. */
+export interface RealisticRules {
+  on: boolean;
+  /** Nobody's potential ability is shown. */
+  hidePotential: boolean;
+  /** Nor are the hidden attributes and the personality. */
+  hideHidden: boolean;
+  /** Abilities are shown as ranges. */
+  ranges: boolean;
+  /** Abilities, attributes and traits are shown only of the user's own players and of those the scouts know well. */
+  scoutedOnly: boolean;
+  /** What the user does not change. */
+  closed: ChangeGroup[];
+}
+
+/** A moment of a career: when it was, in milliseconds since 1970, and the game's day, where it was known. */
+export interface Moment {
+  at: number;
+  day: FmDate | null;
+}
+
+/** What the editor changed of one group in the career, and what of it is still in force. */
+export interface RealisticGroup {
+  group: ChangeGroup;
+  changes: number;
+  undone: number;
+  /** How many players, clubs and others the changes in force are of. */
+  subjects: number;
+  /** When the last change in force was made, in milliseconds since 1970. */
+  last: number | null;
+  /** How many changes in force the user cleared from the history. */
+  cleared: number;
+}
+
+/** From `realistic_career` and `set_realistic`: the career's realistic mode, and what was changed in the career. */
+export interface RealisticView {
+  /** As the user gave them. */
+  rules: RealisticRules;
+  /** Whether they can be kept: not in a save with no human manager. */
+  kept: boolean;
+  /** How many players the scouts know well; null where their reports are not read in this version of the game. */
+  scouts: number | null;
+  /** When the mode was first switched on. */
+  since: Moment | null;
+  /** How often its rules were loosened since, and when last. */
+  loosened: number;
+  lastLoosened: Moment | null;
+  groups: RealisticGroup[];
+  /** How often automations changed something, and how much is frozen or paced now. */
+  runs: number;
+  held: number;
 }
 
 /** From `unfreeze_all` and `normal_development`: how many were cleared, and the career now. */
@@ -1356,6 +1421,22 @@ export interface PlayerSummary {
   /** Known transfer value in pounds. */
   value: number | null;
   notForSale: boolean;
+  /** What the user's scouts make of him, where they have a report. */
+  scouted?: ScoutsView;
+}
+
+/** What the user's scouts make of a player (`ScoutsView` in scout_reports.rs). */
+export interface ScoutsView {
+  /** How well they know him in percent, and the game's word for that: 1 (minimal) to 5. */
+  knowledge: number;
+  level: number;
+  /** How much they recommend him, 0 to 100. */
+  recommendation: number;
+  /** The least and the most stars they give his current and his potential ability: up to 10 silver, 20 five gold. */
+  ability: [number, number];
+  potential: [number, number];
+  /** The day of the report. */
+  date: FmDate | null;
 }
 
 export interface PlayerPage {
@@ -1389,6 +1470,16 @@ export interface StatBound {
   key: StatKey;
   min?: number;
   max?: number;
+}
+
+/** What the player list asks of the scouts' reports (`ScoutsBound` in scout_reports.rs). */
+export interface ScoutsBound {
+  /** Only players there is a report on. */
+  reported?: boolean;
+  /** The least they recommend him, 0 to 100, and the fewest stars they are sure of, up to 20. */
+  recommendation?: number;
+  ability?: number;
+  potential?: number;
 }
 
 /** The filters `search_players` and `search_staff` both take; omitted fields match everyone. */
@@ -1457,6 +1548,8 @@ export interface PlayerFilter extends PersonFilter {
   madeByGame?: boolean;
   /** Bounds on what he did in his league this season; one who played too little for a figure to say how matches none. */
   stats?: StatBound[];
+  /** What the user's scouts say of him: a player they have no report on matches none of it. */
+  scouts?: ScoutsBound;
 }
 
 export type PlayerSort =
@@ -1481,7 +1574,8 @@ export type PlayerColumnSort =
   | "loanListed"
   | `attribute.${string}`
   | `position.${string}`
-  | `season.${string}`;
+  | `season.${string}`
+  | `scouts.${string}`;
 
 /** Sort order for `search_players`; without one, results are by current ability, highest first. */
 export interface PlayerOrder {
@@ -1827,6 +1921,8 @@ export interface EditField {
   goalkeeperChoices: number[] | null;
   /** Whether a mass edit may change the field; some are changed one person at a time. */
   mass: boolean;
+  /** Whether the rules of the career's realistic mode keep the user from changing it, or from seeing it. */
+  closed: boolean;
 }
 
 /**

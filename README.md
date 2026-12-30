@@ -62,6 +62,8 @@ signed: [Code signing policy](#code-signing-policy).
   or make the stars 18 again, and share your own sets of changes with other careers.
 - **Automations:** let the editor do it for you every Monday, on match days or at the start of a
   season: refresh the team, add to a budget, keep a value, or tell you of contracts running out.
+- **Realistic career:** keep the game's surprises: hide potentials and hidden attributes, see only
+  what your scouts know, close what you do not want to change, and get a report of what you did.
 - **Care with your save:** it checks how it reads the game before it writes, stays read-only
   on a version of FM27 it has not been checked with yet, and changes nothing after the game
   loads another save until you reload the data.

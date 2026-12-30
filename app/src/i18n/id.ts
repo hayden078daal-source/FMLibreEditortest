@@ -178,6 +178,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `Otomatisasi tidak bisa disimpan: ${p.reason}`,
   "automation.noCareer": () => "Otomatisasi disimpan per karier, dan save ini tidak punya manajer.",
   "automation.noDate": () => "Editor tidak bisa membaca tanggal game.",
+  "guard.closed": () => "Karier realistismu menutup perubahan semacam ini.",
+  "guard.hidden": () => "Karier realistismu menyembunyikan nilai ini, jadi tidak bisa diubah.",
+  "realistic.noForecast": () => "Karier realistismu menyembunyikan dasar sebuah prediksi.",
+  "realistic.unknown": () => "Pemandu bakatmu belum cukup mengenal pemain ini.",
+  "realistic.files": (p) => `Aturan tidak bisa disimpan: ${p.reason}`,
+  "career.none": () => "Save ini tidak punya manajer.",
   "recipe.outOfDate": () => "Pratinjau ini sudah usang. Buka lagi.",
   "freezer.limits": (p) =>
     `Batas harus berurutan dan antara ${p.min} dan ${p.max}.`,
@@ -4413,8 +4419,12 @@ export const id: Strings = {
           amount: () => "tanpa klub",
         },
         youth: {
-          one: (potential) => `Pemain baru dengan ${potential} PA dari akademimu`,
-          many: (count, best) => `${count} pemain baru dari akademimu, yang terbaik ${best} PA`,
+          one: (potential) =>
+            potential === "" ? "Pemain baru dari akademimu" : `Pemain baru dengan ${potential} PA dari akademimu`,
+          many: (count, best) =>
+            best === ""
+              ? `${count} pemain baru dari akademimu`
+              : `${count} pemain baru dari akademimu, yang terbaik ${best} PA`,
           amount: (potential) => `${potential} PA`,
         },
         newgens: {
@@ -4834,6 +4844,80 @@ export const id: Strings = {
     ran: (count) => `${format(count)} otomatisasi berjalan`,
     tag: "Otomatisasi",
     undo: "Urungkan perubahan ini",
+  },
+
+  realistic: {
+    title: "Karier realistis",
+    about: "Kejutan dari game tetap terjaga. Aturannya hanya untuk karier ini.",
+    faces: {
+      rules: "Aturan",
+      report: "Laporan",
+    },
+    on: "Mainkan karier ini dengan aturan ini",
+    state: {
+      on: "Aktif",
+      off: "Mati",
+    },
+    see: "Yang kamu lihat",
+    rules: {
+      hidePotential: "Sembunyikan kemampuan potensial",
+      hideHidden: "Jangan tampilkan atribut tersembunyi dan kepribadian",
+      ranges: "Tampilkan kemampuan sebagai rentang, misalnya 140–159",
+      scoutedOnly: "Tampilkan hanya yang diketahui pemandu bakatku",
+    },
+    scouted: (count) => `Kemampuan dan atribut: pemainmu sendiri dan ${format(count)} yang mereka kenal baik.`,
+    change: "Yang bisa kamu ubah",
+    groups: {
+      abilities: "Kemampuan dan atribut",
+      fitness: "Kebugaran, moral, dan cedera",
+      contracts: "Kontrak dan transfer",
+      clubs: "Klub dan keuangan",
+      competitions: "Kompetisi",
+      personal: "Data pribadi",
+    },
+    forced: "Tertutup selama kamu hanya melihat yang diketahui pemandu bakat.",
+    note: "Tanpa centang, pembekuannya dijeda. Mengurungkan selalu bisa.",
+    closed: "Ditutup di karier realistismu",
+    hidden: "Disembunyikan di karier realistismu",
+    unscouted: "Pemandu bakatmu belum cukup mengenal pemain ini.",
+    exported: "Yang disembunyikan karier realistismu tidak disertakan.",
+    tag: "Realistis",
+    report: {
+      since: (date) => `Sejak ${date}`,
+      loosened: "Aturan dilonggarkan",
+      runs: "Otomatisasi dijalankan",
+      held: "Kini dibekukan atau dipercepat",
+      columns: {
+        group: "Apa",
+        changes: "Perubahan",
+        undone: "Diurungkan",
+        subjects: "Pemain, klub",
+      },
+      cleared: (count) => `${format(count)} di antaranya dihapus dari riwayat.`,
+      closed: "Ditutup",
+      copy: "Salin laporan",
+      open: "Tampilkan perubahan",
+    },
+  },
+
+  scouts: {
+    heading: "Pemandu bakat",
+    names: {
+      ability: "Kemampuan (pemandu bakat)",
+      potential: "Potensi (pemandu bakat)",
+      recommendation: "Rekomendasi pemandu bakat",
+      knowledge: "Pengetahuan",
+    },
+    heads: {
+      ability: "Kemampuan",
+      potential: "Potensi",
+      recommendation: "Rek.",
+      knowledge: "Kenal",
+    },
+    stars: (range) => `Bintang: ${range}`,
+    silver: (range) => `Bintang perak: ${range}`,
+    overall: "Rekomendasi keseluruhan di game juga menghitung rekomendasi analis",
+    only: "Hanya pemain yang dipantau",
   },
 
   shaping: {

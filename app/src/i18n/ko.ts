@@ -318,6 +318,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `자동화를 저장하지 못했습니다: ${p.reason}`,
   "automation.noCareer": () => "자동화는 커리어별로 저장되는데, 이 세이브에는 감독이 없습니다.",
   "automation.noDate": () => "게임 날짜를 읽을 수 없습니다.",
+  "guard.closed": () => "현실적인 커리어에서 이런 변경은 닫혀 있습니다.",
+  "guard.hidden": () => "현실적인 커리어에서 숨긴 값이라 바꿀 수 없습니다.",
+  "realistic.noForecast": () => "예측에 쓰이는 값이 현실적인 커리어에서 숨겨져 있습니다.",
+  "realistic.unknown": () => "스카우트가 아직 이 선수를 충분히 알지 못합니다.",
+  "realistic.files": (p) => `규칙을 저장하지 못했습니다: ${p.reason}`,
+  "career.none": () => "이 세이브에는 감독이 없습니다.",
   "recipe.outOfDate": () => "이 미리보기는 오래되었습니다. 다시 여세요.",
   "freezer.limits": (p) =>
     `한계값은 순서에 맞게 ${p.min}~${p.max} 사이여야 합니다.`,
@@ -4443,8 +4449,10 @@ export const ko: Strings = {
           amount: () => "무소속",
         },
         youth: {
-          one: (potential) => `내 유소년 팀에서 PA ${potential}의 새 선수 등장`,
-          many: (count, best) => `내 유소년 팀에서 새 선수 ${count}명 등장, 최고 PA ${best}`,
+          one: (potential) =>
+            potential === "" ? "내 유소년 팀에서 새 선수 등장" : `내 유소년 팀에서 PA ${potential}의 새 선수 등장`,
+          many: (count, best) =>
+            best === "" ? `내 유소년 팀에서 새 선수 ${count}명 등장` : `내 유소년 팀에서 새 선수 ${count}명 등장, 최고 PA ${best}`,
           amount: (potential) => `PA ${potential}`,
         },
         newgens: {
@@ -4852,6 +4860,80 @@ export const ko: Strings = {
     ran: (count) => `자동화 ${format(count)}개 실행됨`,
     tag: "자동화",
     undo: "이 실행 되돌리기",
+  },
+
+  realistic: {
+    title: "현실적인 커리어",
+    about: "게임의 재미는 그대로입니다. 규칙은 이 커리어에만 적용됩니다.",
+    faces: {
+      rules: "규칙",
+      report: "보고서",
+    },
+    on: "이 규칙대로 커리어 진행",
+    state: {
+      on: "켜짐",
+      off: "꺼짐",
+    },
+    see: "보이는 것",
+    rules: {
+      hidePotential: "잠재 능력 숨기기",
+      hideHidden: "숨은 능력치와 성격 숨기기",
+      ranges: "능력을 140–159 같은 범위로 표시",
+      scoutedOnly: "내 스카우트가 아는 것만 표시",
+    },
+    scouted: (count) => `능력과 능력치: 내 선수들과 스카우트가 잘 아는 ${format(count)}명.`,
+    change: "바꿀 수 있는 것",
+    groups: {
+      abilities: "능력과 능력치",
+      fitness: "컨디션, 사기, 부상",
+      contracts: "계약과 이적",
+      clubs: "구단과 재정",
+      competitions: "대회",
+      personal: "개인 정보",
+    },
+    forced: "스카우트가 아는 것만 보는 동안에는 닫혀 있습니다.",
+    note: "체크를 해제하면 해당 고정이 멈춥니다. 되돌리기는 언제나 가능합니다.",
+    closed: "현실적인 커리어에서 닫혀 있음",
+    hidden: "현실적인 커리어에서 숨겨짐",
+    unscouted: "스카우트가 아직 이 선수를 충분히 알지 못합니다.",
+    exported: "현실적인 커리어에서 숨긴 것은 빠집니다.",
+    tag: "현실적",
+    report: {
+      since: (date) => `${date}부터`,
+      loosened: "규칙 완화",
+      runs: "자동화 실행",
+      held: "현재 고정 또는 가속",
+      columns: {
+        group: "항목",
+        changes: "변경",
+        undone: "되돌림",
+        subjects: "선수, 구단",
+      },
+      cleared: (count) => `이 중 ${format(count)}건은 기록에서 지워졌습니다.`,
+      closed: "닫힘",
+      copy: "보고서 복사",
+      open: "변경 내역 보기",
+    },
+  },
+
+  scouts: {
+    heading: "스카우트",
+    names: {
+      ability: "능력 (스카우트)",
+      potential: "잠재력 (스카우트)",
+      recommendation: "스카우트 추천",
+      knowledge: "스카우트 정보력",
+    },
+    heads: {
+      ability: "능력",
+      potential: "잠재력",
+      recommendation: "추천",
+      knowledge: "정보력",
+    },
+    stars: (range) => `별: ${range}`,
+    silver: (range) => `은별: ${range}`,
+    overall: "게임의 종합 추천에는 분석가 추천도 반영됩니다",
+    only: "스카우트한 선수만",
   },
 
   shaping: {

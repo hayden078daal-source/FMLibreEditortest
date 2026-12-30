@@ -100,6 +100,10 @@ function start(today: FmDate): Held[] {
   ];
 }
 
+/** How often an automation changed something. */
+export const changedRuns = (today: FmDate) =>
+  (held ?? start(today)).flatMap(({ runs }) => runs).filter(({ changed }) => changed > 0).length;
+
 const isOver = ({ when, runs }: Pick<Held, "when" | "runs">) =>
   when.on === "date" && runs.some(({ date, gone }) => !gone && number(date) >= number(when.date));
 

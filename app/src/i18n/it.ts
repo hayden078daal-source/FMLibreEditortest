@@ -323,6 +323,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `Impossibile salvare le automazioni: ${p.reason}`,
   "automation.noCareer": () => "Le automazioni sono di una carriera, e questo salvataggio non ha un allenatore.",
   "automation.noDate": () => "L'editor non riesce a leggere la data del gioco.",
+  "guard.closed": () => "La tua carriera realistica non consente questo tipo di modifica.",
+  "guard.hidden": () => "La tua carriera realistica nasconde questo valore, quindi non si può modificare.",
+  "realistic.noForecast": () => "La tua carriera realistica nasconde ciò su cui si basa una previsione.",
+  "realistic.unknown": () => "I tuoi osservatori non conoscono ancora abbastanza questo giocatore.",
+  "realistic.files": (p) => `Impossibile salvare le regole: ${p.reason}`,
+  "career.none": () => "Questo salvataggio non ha un allenatore.",
   "recipe.outOfDate": () => "Questa anteprima è superata. Aprila di nuovo.",
   "freezer.limits": (p) =>
     `I limiti devono essere in ordine e tra ${p.min} e ${p.max}.`,
@@ -4592,8 +4598,14 @@ export const it: Strings = {
           amount: () => "svincolato",
         },
         youth: {
-          one: (potential) => `Un nuovo giocatore con ${potential} di AP dal tuo vivaio`,
-          many: (count, best) => `${count} nuovi giocatori dal tuo vivaio, il migliore con ${best} di AP`,
+          one: (potential) =>
+            potential === ""
+              ? "Un nuovo giocatore dal tuo vivaio"
+              : `Un nuovo giocatore con ${potential} di AP dal tuo vivaio`,
+          many: (count, best) =>
+            best === ""
+              ? `${count} nuovi giocatori dal tuo vivaio`
+              : `${count} nuovi giocatori dal tuo vivaio, il migliore con ${best} di AP`,
           amount: (potential) => `${potential} AP`,
         },
         newgens: {
@@ -5025,6 +5037,81 @@ export const it: Strings = {
     ran: (count) => `${format(count)} automazioni eseguite`,
     tag: "Automazione",
     undo: "Annulla questa esecuzione",
+  },
+
+  realistic: {
+    title: "Carriera realistica",
+    about: "Il gioco conserva le sue sorprese. Regole solo per questa carriera.",
+    faces: {
+      rules: "Regole",
+      report: "Rapporto",
+    },
+    on: "Gioca questa carriera con queste regole",
+    state: {
+      on: "Attiva",
+      off: "Non attiva",
+    },
+    see: "Quello che vedi",
+    rules: {
+      hidePotential: "Nascondi l'abilità potenziale",
+      hideHidden: "Non mostrare gli attributi nascosti e la personalità",
+      ranges: "Mostra le abilità come intervalli, ad esempio 140–159",
+      scoutedOnly: "Mostra solo quello che sanno i miei osservatori",
+    },
+    scouted: (count) => `Abilità e attributi: i tuoi giocatori e i ${format(count)} che conoscono bene.`,
+    change: "Quello che puoi modificare",
+    groups: {
+      abilities: "Abilità e attributi",
+      fitness: "Forma, morale e infortuni",
+      contracts: "Contratti e trasferimenti",
+      clubs: "Club e finanze",
+      competitions: "Competizioni",
+      personal: "Dati personali",
+    },
+    forced: "Chiuso finché vedi solo quello che sanno i tuoi osservatori.",
+    note: "Senza spunta, i suoi congelamenti sono in pausa. Annullare è sempre possibile.",
+    closed: "Chiuso nella tua carriera realistica",
+    hidden: "Nascosto nella tua carriera realistica",
+    unscouted: "I tuoi osservatori non conoscono ancora abbastanza questo giocatore.",
+    exported: "Quello che la tua carriera realistica nasconde resta fuori.",
+    tag: "Realistica",
+    report: {
+      since: (date) => `Dal ${date}`,
+      loosened: "Regole allentate",
+      runs: "Esecuzioni delle automazioni",
+      held: "Congelato o accelerato ora",
+      columns: {
+        group: "Cosa",
+        changes: "Modifiche",
+        undone: "Annullate",
+        subjects: "Giocatori, club",
+      },
+      cleared: (count) =>
+        count === 1 ? "1 è stata cancellata dalla cronologia." : `${format(count)} sono state cancellate dalla cronologia.`,
+      closed: "Chiuso",
+      copy: "Copia rapporto",
+      open: "Mostra le modifiche",
+    },
+  },
+
+  scouts: {
+    heading: "Osservatori",
+    names: {
+      ability: "Abilità (osservatori)",
+      potential: "Potenziale (osservatori)",
+      recommendation: "Consigli dell'osservatore",
+      knowledge: "Conoscenza",
+    },
+    heads: {
+      ability: "Abilità",
+      potential: "Potenziale",
+      recommendation: "Racc.",
+      knowledge: "Conosc.",
+    },
+    stars: (range) => `Stelle: ${range}`,
+    silver: (range) => `Stelle d'argento: ${range}`,
+    overall: "La raccomandazione generale del gioco conta anche quella dell'analista",
+    only: "Solo giocatori osservati",
   },
 
   shaping: {

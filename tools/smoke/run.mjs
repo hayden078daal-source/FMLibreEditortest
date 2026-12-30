@@ -49,6 +49,7 @@ import * as prospects from "./tests/prospects.mjs";
 import * as style from "./tests/style.mjs";
 import * as substitutes from "./tests/substitutes.mjs";
 import * as progress from "./tests/progress.mjs";
+import * as realistic from "./tests/realistic.mjs";
 import * as recipes from "./tests/recipes.mjs";
 import * as recipesapply from "./tests/recipesapply.mjs";
 import * as registration from "./tests/registration.mjs";
@@ -72,7 +73,7 @@ import * as whatsnew from "./tests/whatsnew.mjs";
 
 /** In the order they run: the ones that only read first. */
 const TESTS = [
-  connect, home, dialog, palette, favourites, scouting, planner, prospects, season, watch, clubs, clublists, nationals, prizes, rules, packages, automations, registration, backroom, recipes, shape, whatsnew,
+  connect, home, dialog, palette, favourites, scouting, planner, prospects, season, watch, clubs, clublists, nationals, prizes, rules, packages, automations, realistic, registration, backroom, recipes, shape, whatsnew,
   progress,
   ability, substitutes, timing,
   edit, history, mass, templates, changes, centre,

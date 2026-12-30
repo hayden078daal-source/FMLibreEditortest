@@ -23,12 +23,15 @@ The game shows a change once you press **Continue** in FM.
 - Arrange a list's columns: drag a head to move it, its edge to resize it, and add or hide
   columns from the button at the end of the heads (every attribute and position rating can be
   one). Shift+click a head to sort by a second and a third column. **Layout** keeps the
-  columns, their order and the sort under a name, with seven ready-made ones (Wonderkid search,
+  columns, their order and the sort under a name, with eight ready-made ones (Wonderkid search,
   Contract watch, Hidden attributes, Transfer list, Goalkeeper analysis, Physical performance,
-  This season).
+  Scouts, This season).
 - See what players did this season in the list: 40 figures from the game's own counts can be
   columns, and a filter keeps to those above or below a value in any of them (1.5 key passes per
   90 minutes and more, say).
+- See what your scouts say of a player, as in the game: the stars they give his ability and his
+  potential, their recommendation and how well they know him. It is in his profile, can be columns
+  of the list, and filters it.
 - Pick several rows with Ctrl+click or Shift+click, and right-click a row for a menu: open, open
   in a new tab, compare, favourite, copy the UID or the name, mass edit.
 - The app opens on **My club**: the club you manage, its money, its next match, the team's
@@ -379,6 +382,23 @@ Each has its history, with **Undo** for what a run changed, and a box that start
 one click. A template is copied into the automation as it is then: a later change of the template
 leaves the automation alone. If you load an older save, what ran after its day is marked as not in
 the save, and runs again when its day comes.
+
+## Realistic career
+
+**Realistic career…** in the settings keeps the game's surprises in one career. You pick the rules,
+and other careers are left alone.
+
+- **What you see:** hide potential ability, hide the hidden attributes and personality, show
+  abilities as ranges (140–159), and show abilities, attributes and traits only of your own players
+  and those your scouts know well. Everyone else has a question mark, and the lists, the filters,
+  the Scouting tab, mass edit and the exports know no more than you do.
+- **What you can change:** abilities and attributes, fitness and morale, contracts and transfers,
+  clubs and finances, competitions, personal details. A group you leave out is closed everywhere,
+  in recipes, packages and automations too, and its freezes are paused. Undo always works.
+
+Its **Report** counts what the editor changed in the career, by group: how many changes, how many
+of them undone, and of how many players and clubs. It also says how often the rules were loosened.
+Copy it as text to share it.
 
 ## Care with your save
 

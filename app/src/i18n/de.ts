@@ -332,6 +332,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `Die Automatisierungen konnten nicht gespeichert werden: ${p.reason}`,
   "automation.noCareer": () => "Automatisierungen gehören zu einer Karriere, und dieser Spielstand hat keinen Trainer.",
   "automation.noDate": () => "Der Editor kann das Datum des Spiels nicht lesen.",
+  "guard.closed": () => "Ihre realistische Karriere sperrt Änderungen dieser Art.",
+  "guard.hidden": () => "Ihre realistische Karriere blendet diesen Wert aus, daher lässt er sich nicht ändern.",
+  "realistic.noForecast": () => "Ihre realistische Karriere blendet aus, worauf eine Prognose beruht.",
+  "realistic.unknown": () => "Ihre Scouts kennen diesen Spieler noch nicht gut genug.",
+  "realistic.files": (p) => `Die Regeln konnten nicht gespeichert werden: ${p.reason}`,
+  "career.none": () => "Dieser Spielstand hat keinen Trainer.",
   "recipe.outOfDate": () => "Diese Vorschau ist nicht mehr aktuell. Öffnen Sie sie erneut.",
   "freezer.limits": (p) =>
     `Die Grenzen müssen in der richtigen Reihenfolge und zwischen ${p.min} und ${p.max} liegen.`,
@@ -4650,8 +4656,14 @@ export const de: Strings = {
           amount: () => "vereinslos",
         },
         youth: {
-          one: (potential) => `Ein neuer Spieler mit ${potential} PA aus Ihrer Jugend`,
-          many: (count, best) => `${count} neue Spieler aus Ihrer Jugend, der beste mit ${best} PA`,
+          one: (potential) =>
+            potential === ""
+              ? "Ein neuer Spieler aus Ihrer Jugend"
+              : `Ein neuer Spieler mit ${potential} PA aus Ihrer Jugend`,
+          many: (count, best) =>
+            best === ""
+              ? `${count} neue Spieler aus Ihrer Jugend`
+              : `${count} neue Spieler aus Ihrer Jugend, der beste mit ${best} PA`,
           amount: (potential) => `${potential} PA`,
         },
         newgens: {
@@ -5081,6 +5093,81 @@ export const de: Strings = {
     ran: (count) => `${format(count)} Automatisierungen ausgeführt`,
     tag: "Automatisierung",
     undo: "Diesen Lauf rückgängig machen",
+  },
+
+  realistic: {
+    title: "Realistische Karriere",
+    about: "Das Spiel behält seine Überraschungen. Regeln nur für diese Karriere.",
+    faces: {
+      rules: "Regeln",
+      report: "Bericht",
+    },
+    on: "Diese Karriere nach diesen Regeln spielen",
+    state: {
+      on: "An",
+      off: "Aus",
+    },
+    see: "Was Sie sehen",
+    rules: {
+      hidePotential: "Potenzielle Fähigkeit ausblenden",
+      hideHidden: "Verborgene Attribute und Persönlichkeit ausblenden",
+      ranges: "Fähigkeiten als Spannen zeigen, etwa 140–159",
+      scoutedOnly: "Nur zeigen, was meine Scouts wissen",
+    },
+    scouted: (count) => `Fähigkeiten und Attribute: Ihre eigenen Spieler und die ${format(count)}, die sie gut kennen.`,
+    change: "Was Sie ändern können",
+    groups: {
+      abilities: "Fähigkeiten und Attribute",
+      fitness: "Fitness, Moral und Verletzungen",
+      contracts: "Verträge und Transfers",
+      clubs: "Vereine und Finanzen",
+      competitions: "Wettbewerbe",
+      personal: "Persönliche Angaben",
+    },
+    forced: "Gesperrt, solange Sie nur sehen, was Ihre Scouts wissen.",
+    note: "Ohne Häkchen pausiert, was daraus eingefroren ist. Rückgängig machen geht immer.",
+    closed: "In Ihrer realistischen Karriere gesperrt",
+    hidden: "In Ihrer realistischen Karriere ausgeblendet",
+    unscouted: "Ihre Scouts kennen diesen Spieler noch nicht gut genug.",
+    exported: "Was Ihre realistische Karriere ausblendet, fehlt darin.",
+    tag: "Realistisch",
+    report: {
+      since: (date) => `Seit ${date}`,
+      loosened: "Regeln gelockert",
+      runs: "Läufe der Automatisierungen",
+      held: "Jetzt eingefroren oder beschleunigt",
+      columns: {
+        group: "Bereich",
+        changes: "Änderungen",
+        undone: "Rückgängig",
+        subjects: "Spieler, Vereine",
+      },
+      cleared: (count) =>
+        count === 1 ? "1 davon wurde aus dem Verlauf gelöscht." : `${format(count)} davon wurden aus dem Verlauf gelöscht.`,
+      closed: "Gesperrt",
+      copy: "Bericht kopieren",
+      open: "Änderungen zeigen",
+    },
+  },
+
+  scouts: {
+    heading: "Scouts",
+    names: {
+      ability: "Fähigkeit (Scouts)",
+      potential: "Potenzial (Scouts)",
+      recommendation: "Scoutempfehlung",
+      knowledge: "Kenntnisse der Scouts",
+    },
+    heads: {
+      ability: "Fähigkeit",
+      potential: "Potenzial",
+      recommendation: "Empf.",
+      knowledge: "Bekannt",
+    },
+    stars: (range) => `Sterne: ${range}`,
+    silver: (range) => `Silberne Sterne: ${range}`,
+    overall: "In die Gesamtempfehlung des Spiels fließt auch die des Analysten ein",
+    only: "Nur gescoutete Spieler",
   },
 
   shaping: {

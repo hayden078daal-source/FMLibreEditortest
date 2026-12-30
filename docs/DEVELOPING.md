@@ -484,6 +484,16 @@ waits and 0.8 to 2.2 while it works on a day, measured on FM 27.2.1), or 90 seco
 whatever it uses. What one writes is a batch of the change log like a mass edit, with the
 automation's name as its origin. Where the save's file is not known, they start switched off.
 
+The rules of a career's realistic mode are in `realistic\<storefront>-<UIDs of the human
+managers>.json`. `crates/fmlibre-core/src/realistic.rs` says what each rule covers and which group a
+change is of; `app/src-tauri/src/realistic.rs` keeps the rules, refuses the commands of a closed
+group and counts the report. The rows of the lists are covered once, right after they are read and
+the development records have had them, so every command that answers from the rows knows no more
+than the window shows: when the rules change, the lists are read again. Something new that tells an
+ability in another way has to ask the rules itself. A new command that changes something goes into
+`group_of` there, or into the list of its test, which fails otherwise. In the browser preview,
+`?realistic=on` starts with the mode on (see `app/src/dev/mockRealistic.ts`).
+
 The watch lists of a career and their notices are in `watch\<storefront>-<UIDs of the human
 managers>.json` (see `app/src-tauri/src/watching.rs` and `crates/fmlibre-core/src/watch.rs`):
 the lists, the newest 200 notices, and what was last told of each player, so that nothing is told

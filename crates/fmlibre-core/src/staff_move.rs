@@ -857,6 +857,7 @@ impl Session {
         // How many the club has: none at a club of a league the save does not play, where the game keeps no staff.
         let held = staff.len();
         // The nearest of each kind: the same job, the same post, any; each the distance in ability and the contract.
+        let own_ability = self.true_staff_ability(member);
         let mut nearest: [Option<(u16, u64)>; 3] = [None; 3];
         for (object, at) in staff {
             let Ok(contract) = process.read_u64(object + s.contract) else {
@@ -882,7 +883,7 @@ impl Session {
             if !plain {
                 continue;
             }
-            let distance = u16::from_le_bytes([ability[0], ability[1]]).abs_diff(member.current_ability);
+            let distance = u16::from_le_bytes([ability[0], ability[1]]).abs_diff(own_ability);
             let kinds = [theirs == job, at == post, true];
             for (best, fits) in nearest.iter_mut().zip(kinds) {
                 if fits && best.is_none_or(|(near, _)| distance < near) {

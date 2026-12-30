@@ -8,6 +8,7 @@ import { call } from "./api";
 import { describeError, formatDate, formatNumber, formatPercent } from "./format";
 import { automationText, positionLabel, scoutingText } from "./labels";
 import { PlayerSearch } from "./PlayerSearch";
+import { abilityText, isUnknown, useRealistic } from "./realistic";
 import { ClubLine, PlayerName, RowActions, shortMoney, signed } from "./ScoutParts";
 import type { PlayerSummary, WatchedRow, WatchList, WatchNotice } from "./types";
 import { deleteWatchList, readNotices, renameWatchList, useWatch, watchPlayers } from "./watch";
@@ -152,7 +153,7 @@ function Notices({
             // An automation tells of contracts that end within any number of months; the lists', within half a year.
             const many =
               notice.by === undefined
-                ? words.many(formatNumber(notice.count), first === undefined ? "" : formatNumber(first.amount))
+                ? words.many(formatNumber(notice.count), first ? shownAmount(notice.kind, first.amount) : "")
                 : automationText.told(notice.count);
             return (
               <li key={notice.id} data-kind={notice.kind} data-unread={!notice.read || undefined}>
@@ -191,12 +192,7 @@ function Notices({
                       {!single && (
                         <span className="muted">
                           {" "}
-                          {[
-                            notice.kind === "moved" ? null : words.amount(shownAmount(notice.kind, player.amount)),
-                            player.club,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
+                          {[amountOf(notice.kind, player.amount), player.club].filter(Boolean).join(" · ")}
                         </span>
                       )}
                     </span>
@@ -217,9 +213,24 @@ function Notices({
   );
 }
 
-/** A notice's amount as its words take it: a percentage for a value, a number for the rest. */
+/**
+ * A notice's amount as its words take it: a percentage for a value, a potential, none where the user is not shown it,
+ * and a number for the rest.
+ */
 const shownAmount = (kind: WatchNotice["kind"], amount: number) =>
-  kind === "valueUp" || kind === "valueDown" ? formatPercent(Math.abs(amount)) : formatNumber(amount);
+  kind === "valueUp" || kind === "valueDown"
+    ? formatPercent(Math.abs(amount))
+    : kind === "youth" || kind === "newgens"
+      ? isUnknown(amount)
+        ? ""
+        : abilityText(amount)
+      : formatNumber(amount);
+
+/** What stands beside a player's name of a notice of several; nothing of one who moved, whose club is told. */
+function amountOf(kind: WatchNotice["kind"], amount: number): string | null {
+  const shown = shownAmount(kind, amount);
+  return kind === "moved" || shown === "" ? null : text.kinds[kind].amount(shown);
+}
 
 /** A list: its name, its players with what changed since each was added, and what is done with it. */
 function ListView({
@@ -334,8 +345,8 @@ function ListView({
               <th className="num" title={text.sinceTitle}>
                 {scoutingText.columns.ca}
               </th>
-              <th className="num">{scoutingText.columns.pa}</th>
-              <th className="num" title={text.latelyTitle}>
+              <th className="num col-potential">{scoutingText.columns.pa}</th>
+              <th className="num col-gained" title={text.latelyTitle}>
                 {text.columns.lately}
               </th>
               <th className="num" title={text.sinceTitle}>
@@ -381,6 +392,7 @@ function ListRow({
   onRemove?: () => void;
 }) {
   const { player } = row;
+  const { hidePotential, ranges } = useRealistic();
   const remove: ReactNode = onRemove && (
     <button
       type="button"
@@ -399,7 +411,8 @@ function ListRow({
     return (
       <tr data-uid={row.uid}>
         <td className="col-name muted">{row.name}</td>
-        <td colSpan={6} className="muted">
+        {/* Over what stands between the name and the buttons, less the columns the realistic mode takes away. */}
+        <td colSpan={6 - Number(hidePotential) - Number(ranges)} className="muted">
           {text.goneFromSave}
         </td>
         <td className="scout-col-actions">
@@ -424,11 +437,13 @@ function ListRow({
       </td>
       <td className="scout-youth-positions">{player.positions.slice(0, 2).map(positionLabel).join(" ")}</td>
       <td className="num scout-ca">
-        {player.currentAbility}
+        {abilityText(player.currentAbility)}
         <Delta points={row.gained} shown={signed} />
       </td>
-      <td className="num">{player.potentialAbility}</td>
-      <td className="num">{row.gainedLately === null ? scoutingText.none : row.gainedLately === 0 ? "0" : signed(row.gainedLately)}</td>
+      <td className="num col-potential">{abilityText(player.potentialAbility)}</td>
+      <td className="num col-gained">
+        {row.gainedLately === null ? scoutingText.none : row.gainedLately === 0 ? "0" : signed(row.gainedLately)}
+      </td>
       <td className="num">
         {player.value === null || player.value <= 0 ? scoutingText.none : shortMoney(player.value)}
         <Delta points={row.valueChange} shown={(percent) => formatPercent(percent, { signDisplay: "exceptZero" })} />

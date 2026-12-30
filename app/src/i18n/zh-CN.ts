@@ -198,6 +198,12 @@ const errors: ErrorTexts = {
   "automation.files": (p) => `无法保存自动化：${p.reason}`,
   "automation.noCareer": () => "自动化按生涯保存，而此存档没有主教练。",
   "automation.noDate": () => "编辑器无法读取游戏日期。",
+  "guard.closed": () => "你的拟真生涯不允许此类更改。",
+  "guard.hidden": () => "你的拟真生涯隐藏了此数值，因此无法更改。",
+  "realistic.noForecast": () => "你的拟真生涯隐藏了预测所依据的内容。",
+  "realistic.unknown": () => "你的球探还不够了解这名球员。",
+  "realistic.files": (p) => `无法保存规则：${p.reason}`,
+  "career.none": () => "此存档中没有主教练。",
   "recipe.outOfDate": () => "此预览已过期。请重新打开。",
   "freezer.limits": (p) =>
     `界限须按顺序排列，且在 ${p.min} 到 ${p.max} 之间。`,
@@ -4788,8 +4794,10 @@ export const zhCN: Strings = {
           amount: () => "自由球员",
         },
         youth: {
-          one: (potential: string) => `你的青训营出了一名 PA ${potential} 的新球员`,
-          many: (count: string, best: string) => `你的青训营出了 ${count} 名新球员，最佳 PA ${best}`,
+          one: (potential: string) =>
+            potential === "" ? "你的青训营出了一名新球员" : `你的青训营出了一名 PA ${potential} 的新球员`,
+          many: (count: string, best: string) =>
+            best === "" ? `你的青训营出了 ${count} 名新球员` : `你的青训营出了 ${count} 名新球员，最佳 PA ${best}`,
           amount: (potential: string) => `PA ${potential}`,
         },
         newgens: {
@@ -5196,6 +5204,80 @@ export const zhCN: Strings = {
     ran: (count) => `已运行 ${format(count)} 个自动化`,
     tag: "自动化",
     undo: "撤销这次运行",
+  },
+
+  realistic: {
+    title: "拟真生涯",
+    about: "保留游戏的惊喜。规则只属于本生涯。",
+    faces: {
+      rules: "规则",
+      report: "报告",
+    },
+    on: "按这些规则进行本生涯",
+    state: {
+      on: "已启用",
+      off: "已停用",
+    },
+    see: "你能看到的",
+    rules: {
+      hidePotential: "不显示潜力",
+      hideHidden: "不显示隐藏属性和性格",
+      ranges: "以范围显示能力，例如 140–159",
+      scoutedOnly: "只显示我的球探了解的内容",
+    },
+    scouted: (count) => `能力和属性：你自己的球员，以及球探熟知的 ${format(count)} 名球员。`,
+    change: "你能更改的",
+    groups: {
+      abilities: "能力和属性",
+      fitness: "体能、士气和伤病",
+      contracts: "合同和转会",
+      clubs: "俱乐部和财政",
+      competitions: "赛事",
+      personal: "个人信息",
+    },
+    forced: "只显示球探了解的内容时，此项关闭。",
+    note: "取消勾选后，相应的锁定会暂停。撤销始终可用。",
+    closed: "在你的拟真生涯中已关闭",
+    hidden: "在你的拟真生涯中已隐藏",
+    unscouted: "你的球探还不够了解这名球员。",
+    exported: "你的拟真生涯所隐藏的内容不会写入文件。",
+    tag: "拟真",
+    report: {
+      since: (date) => `自 ${date} 起`,
+      loosened: "放宽规则",
+      runs: "自动化运行",
+      held: "当前锁定或加速",
+      columns: {
+        group: "内容",
+        changes: "更改",
+        undone: "已撤销",
+        subjects: "球员、俱乐部",
+      },
+      cleared: (count) => `其中 ${format(count)} 项已从历史中清除。`,
+      closed: "已关闭",
+      copy: "复制报告",
+      open: "显示更改",
+    },
+  },
+
+  scouts: {
+    heading: "球探",
+    names: {
+      ability: "能力（球探）",
+      potential: "潜力（球探）",
+      recommendation: "球探推荐",
+      knowledge: "球探了解程度",
+    },
+    heads: {
+      ability: "能力",
+      potential: "潜力",
+      recommendation: "推荐",
+      knowledge: "了解",
+    },
+    stars: (range) => `星级：${range}`,
+    silver: (range) => `银星：${range}`,
+    overall: "游戏中的总体推荐还会计入分析师的推荐",
+    only: "仅限已考察球员",
   },
 
   shaping: {

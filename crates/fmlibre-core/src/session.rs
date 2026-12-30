@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use fmlibre_mem::{Module, Process, find_processes, is_user_pointer, list_modules};
 
@@ -23,6 +23,7 @@ use crate::players::{PlayerSummary, read_players};
 use crate::profile::{
     BuildProfile, Layout, LayoutOverrides, PluginFingerprint, built_in_profiles, layout_lender, layout_of, profile_for,
 };
+use crate::realistic::RealisticRules;
 use crate::retirement::MANAGER_CLASS;
 use crate::rtti::{class_of, mangled};
 use crate::staff::{StaffDetails, StaffSummary, read_human_uids, read_staff, read_staff_details};
@@ -225,6 +226,8 @@ pub struct Session {
     save_mark: Mutex<SaveMark>,
     /// Whether the writes made now were vouched for by their caller (see [`Session::vouch_for_save`]).
     save_vouched: AtomicBool,
+    /// What the user has chosen not to see of this career, and to leave alone in it (see `realistic.rs`).
+    pub(crate) realistic: RwLock<RealisticRules>,
     /// The vtables of the class that holds a human manager's selections, found by its name the first time they are
     /// needed: none when the layout does not place them or the game does not name that class.
     pub(crate) selection_class: OnceLock<Vec<u64>>,
@@ -328,6 +331,7 @@ impl Session {
             training_manager: ManagerStatic::default(),
             save_mark: Mutex::new(SaveMark::default()),
             save_vouched: AtomicBool::new(false),
+            realistic: RwLock::default(),
             selection_class: OnceLock::new(),
             loan_class: OnceLock::new(),
             fixture_class: OnceLock::new(),
@@ -412,9 +416,16 @@ impl Session {
         found
     }
 
-    /// Why `field` may not be written now, if it may not: an unknown build not allowed, another save than the one the
-    /// editor read, or its check failed.
+    /// Why the user may not change `field` now, if that is so: what [`Session::check_lock`] says, or the rules of the
+    /// realistic career mode.
     pub fn field_lock(&self, field: &Field) -> Option<Lock> {
+        self.check_lock(field).or_else(|| self.rules_lock(field))
+    }
+
+    /// Why `field` may not be written now, if it may not: an unknown build not allowed, another save than the one the
+    /// editor read, or its check failed. What goes on by itself, or goes back, asks this alone: the user's own rules
+    /// (see [`Session::field_lock`]) are about changes made by hand.
+    pub fn check_lock(&self, field: &Field) -> Option<Lock> {
         if !self.writes_allowed() {
             return Some(Lock::UnknownBuild);
         }
@@ -745,11 +756,13 @@ impl Session {
         Ok(read_human_uids(&self.process, &self.plugin, array, &self.layout)?)
     }
 
-    /// Reads the full profile of `member`; `None` when its object has changed. Only reads memory.
+    /// Reads the full profile of `member`, covered as the rules of the realistic career mode say; `None` when its
+    /// object has changed. Only reads memory.
     pub fn staff_details(&self, member: &StaffSummary) -> Result<Option<StaffDetails>, SessionError> {
         let Some(mut details) = read_staff_details(&self.process, &self.plugin, &self.layout, member)? else {
             return Ok(None);
         };
+        self.realistic().cover_staff_details(&mut details);
         if let Ok(date) = self.planned_staff_retirement(member) {
             (details.retirement_known, details.retires) = (true, date);
         }
@@ -762,12 +775,13 @@ impl Session {
         Ok(Some(details))
     }
 
-    /// Reads the full profile of `player`; `None` when its object has changed since the
-    /// players were read. Only reads memory.
+    /// Reads the full profile of `player`, covered as the rules of the realistic career mode say; `None` when its
+    /// object has changed since the players were read. Only reads memory.
     pub fn player_details(&self, player: &PlayerSummary) -> Result<Option<PlayerDetails>, SessionError> {
         let Some(mut details) = read_player_details(&self.process, &self.layout, player)? else {
             return Ok(None);
         };
+        self.realistic().cover_player_details(&mut details);
         // A list the editor does not make sense of leaves the profile without injuries.
         details.injuries = self.injuries(player).unwrap_or_default();
         details.bans = self.bans(player).unwrap_or_default();
@@ -820,6 +834,7 @@ impl Session {
             training_manager: ManagerStatic::default(),
             save_mark: Mutex::new(SaveMark::default()),
             save_vouched: AtomicBool::new(false),
+            realistic: RwLock::default(),
             selection_class: OnceLock::new(),
             loan_class: OnceLock::new(),
             fixture_class: OnceLock::new(),

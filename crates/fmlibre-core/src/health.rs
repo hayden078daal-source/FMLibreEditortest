@@ -21,6 +21,7 @@ use crate::familiarity::HistoriesFound;
 use crate::game::GAME_PLUGIN;
 use crate::locate::{DatePlace, Found, date_candidates};
 use crate::profile::{CohesionLayout, Layout};
+use crate::realistic::ChangeGroup;
 use crate::session::Session;
 
 /// The share of the players sampled who have an entry for their club in their list of cohesion entries, at least. On
@@ -338,21 +339,34 @@ pub enum Lock {
     /// The game has loaded a save, or gone back to its main menu, since the editor read it (see
     /// [`crate::Session::save_changed`]): what the editor read may be another save's.
     SaveChanged,
+    /// The user closed the changes of this kind in the realistic career mode (see [`crate::RealisticRules`]).
+    Closed(ChangeGroup),
+    /// The mode hides the value, so it is not changed either.
+    Hidden,
 }
 
 impl Lock {
+    /// Whether it is the user's own rule that stops a change, and not something about the game: it can be lifted any
+    /// time.
+    pub fn is_rule(self) -> bool {
+        matches!(self, Lock::Closed(_) | Lock::Hidden)
+    }
+
     pub(crate) fn code(self) -> &'static str {
         match self {
             Lock::UnknownBuild => "guard.unknownBuild",
             Lock::Failed(_) => "guard.failed",
             Lock::SaveChanged => "guard.saveChanged",
+            Lock::Closed(_) => "guard.closed",
+            Lock::Hidden => "guard.hidden",
         }
     }
 
     pub(crate) fn params(self) -> Vec<(&'static str, String)> {
         match self {
-            Lock::UnknownBuild | Lock::SaveChanged => Vec::new(),
+            Lock::UnknownBuild | Lock::SaveChanged | Lock::Hidden => Vec::new(),
             Lock::Failed(check) => vec![("check", check.key().to_owned())],
+            Lock::Closed(group) => vec![("group", group.key().to_owned())],
         }
     }
 }
@@ -371,6 +385,10 @@ impl fmt::Display for Lock {
                 "the game has loaded a save, or gone back to its main menu, since the editor read it, so the editor \
                  writes nothing until it reads the game again",
             ),
+            Lock::Closed(group) => {
+                write!(f, "the rules of your realistic career mode leave {group} alone in this career")
+            }
+            Lock::Hidden => f.write_str("your realistic career mode hides this value, so it is not changed either"),
         }
     }
 }

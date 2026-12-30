@@ -41,6 +41,7 @@ use crate::edit::{Entity, Field};
 use crate::mass::{Operation, Planned, Skipped};
 use crate::national::NationalIndex;
 use crate::players::PlayerIndex;
+use crate::realistic::ChangeGroup;
 use crate::rules::{CompetitionRules, MOST_RULE_VALUE, RuleError, RuleUnavailable, Season, SquadRule};
 use crate::session::Session;
 use crate::staff::StaffIndex;
@@ -558,7 +559,8 @@ impl Session {
                 Part::Each(each) => self.plan_each(each, number, lists, &mut plan)?,
                 Part::Rule(rule) => {
                     let uid = rule.competition.uid;
-                    match (lists.rules, self.structure_lock()) {
+                    let lock = self.structure_lock().or_else(|| self.group_lock(ChangeGroup::Competitions));
+                    match (lists.rules, lock) {
                         (None, _) => plan.part().close(Entity::Competition, &rule.rule, &NoRules),
                         (_, Some(lock)) => {
                             plan.part().close(Entity::Competition, &rule.rule, &MoveError::Locked(lock));

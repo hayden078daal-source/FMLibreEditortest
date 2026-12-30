@@ -47,6 +47,7 @@ use crate::mass::{ONE_AT_A_TIME, Operation, Planned, Skipped, Verdict};
 use crate::medical::HealPlan;
 use crate::national::NationalTeamSummary;
 use crate::players::{PLAYABLE_RATING, PlayerSummary};
+use crate::realistic::ChangeGroup;
 use crate::retirement::{Planned as Retirements, RetirementPlan};
 use crate::session::Session;
 use crate::staff::{STAFF_ATTRIBUTE_GROUPS, StaffSummary};
@@ -1019,8 +1020,13 @@ fn abilities_in_order(now: (i64, i64), planned: (Option<i64>, Option<i64>)) -> (
 
 impl Session {
     /// `template` looked up among this game's fields. Refused while the editor writes nothing to this game: a build it
-    /// does not know, or a save loaded since it read the lists.
+    /// does not know, or a save loaded since it read the lists; and where whom it is for would tell what the realistic
+    /// career mode hides (see [`Session::withheld`]).
     pub fn ready_template<'a>(&self, template: &'a Template) -> Result<Ready<'a>, TemplateError> {
+        let asked = template.only.iter().map(|condition| condition.field.as_str());
+        if let Some(lock) = self.withheld(template.entity, asked) {
+            return Err(TemplateError::Locked(lock));
+        }
         let table = self.fields(template.entity);
         let mut ready = Ready::new(template, &table, self.game_date(), |field| self.field_lock(field))?;
         // The game's own lists ask more of the game's checks than a field does.
@@ -1125,15 +1131,18 @@ impl Session {
                     params: err.params().into_iter().collect(),
                 });
             };
-            let open = || ready.lists.map_or(Ok(()), |lock| Err(MoveError::Locked(lock)));
+            let open = |group: ChangeGroup| {
+                let lock = ready.lists.or_else(|| self.group_lock(group));
+                lock.map_or(Ok(()), |lock| Err(MoveError::Locked(lock)))
+            };
             if ready.has(ListStep::Heal) {
-                match open().and_then(|()| self.plan_heal(player)) {
+                match open(ChangeGroup::Fitness).and_then(|()| self.plan_heal(player)) {
                     Ok(heal) => plan.heal = Some(heal),
                     Err(err) => leave(ListStep::Heal, &err),
                 }
             }
             if ready.has(ListStep::KeepPlaying) {
-                let planned = open().and_then(|()| match &ready.retirements {
+                let planned = open(ChangeGroup::Personal).and_then(|()| match &ready.retirements {
                     Some(lists) => self.plan_keep_playing_in(lists, player),
                     None => self.plan_keep_playing(player),
                 });

@@ -267,6 +267,12 @@ export const templateText = strings.templates;
 export const packageText = strings.packages;
 export const automationText = strings.automations;
 
+/** The realistic career mode: its dialog, and what is said where it keeps something from the user. */
+export const realisticText = strings.realistic;
+
+/** What the user's scouts make of players, in the player list and the profiles (see `scoutReports.tsx`). */
+export const scoutsText = strings.scouts;
+
 /** Exporting players to a file: the button and the dialog. */
 export const exportText = strings.export;
 

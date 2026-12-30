@@ -21,6 +21,7 @@ import {
   profileTabsText,
   profileText,
   progressText,
+  realisticText,
   scoutingText,
   wageLabel,
   type AttributeKey,
@@ -66,6 +67,8 @@ import {
   useProfileDetails,
   WageFact,
 } from "./ProfileParts";
+import { isUnscouted, useRealistic } from "./realistic";
+import { ScoutLine } from "./scoutReports";
 import type {
   RuleRow,
   ApplyReport,
@@ -81,7 +84,7 @@ import type {
   RoleFit,
 } from "./types";
 import { ComparisonContext, type Comparison } from "./useComparison";
-import { EditorContext, useEditableField, useEditSession, useProfileEditing } from "./useProfileEditing";
+import { useEditableField, useEditor, useEditSession, useProfileEditing } from "./useProfileEditing";
 
 interface PlayerProfileProps {
   /** The row that was picked; its fields fill the header while the full profile loads. */
@@ -201,7 +204,9 @@ export function PlayerProfile({ player, version, onClose, comparison, modal, fut
   const release = useReleaseDialog("player", menuButton);
   const base = useId();
   const where = modal ? "dialog" : "list";
-  const { readsSeasons } = useContext(EditorContext);
+  const contracts = useEditor("contracts");
+  const personal = useEditor("personal");
+  const { readsSeasons } = contracts;
   const tabs = readsSeasons ? TABS : TABS_WITHOUT_SEASON;
   const [picked, setTab] = useState<PlayerTab>(future ? "progress" : lastTab[where]);
   const tab = tabs.includes(picked) ? picked : "overview";
@@ -317,18 +322,24 @@ export function PlayerProfile({ player, version, onClose, comparison, modal, fut
               {
                 action: "transfer",
                 label: moveLabel(),
-                title: moveNote("player", info.club),
-                waiting: details === undefined,
+                title: contracts.editable ? moveNote("player", info.club) : contracts.readOnlyNote,
+                waiting: !contracts.editable || details === undefined,
                 dialog: true,
               },
-              { action: "rename", label: renameLabel(), title: renameNote(), waiting: false, dialog: true },
+              {
+                action: "rename",
+                label: renameLabel(),
+                title: personal.editable ? renameNote() : personal.readOnlyNote,
+                waiting: !personal.editable,
+                dialog: true,
+              },
               ...(info.club !== null
                 ? [
                     {
                       action: "release",
                       label: releaseLabel(),
-                      title: releaseNote("player"),
-                      waiting: false,
+                      title: contracts.editable ? releaseNote("player") : contracts.readOnlyNote,
+                      waiting: !contracts.editable,
                       dialog: true,
                       rule: true,
                       danger: true,
@@ -382,6 +393,10 @@ interface PlayerPanelsProps {
 /** The panels of the tabs, all in the page; the ones of the tabs not on show are hidden. */
 function PlayerPanels({ details, progress, version, ids, seen, part, onPart }: PlayerPanelsProps) {
   const goalkeeper = isGoalkeeper(details);
+  // What the realistic career mode covers is not there: all the scouts could tell, or the hidden attributes.
+  const rules = useRealistic();
+  const { hideHidden } = rules;
+  const unscouted = isUnscouted(details, rules);
   const records = progress?.details;
   const moved = records ? attributeChanges(records, referenceOf(records, DEFAULT_RANGE)) : NO_CHANGES;
   const attributeRows = (shown: PlayerDetails, keys: readonly AttributeKey[]) => rowsOf(shown, keys, moved);
@@ -390,28 +405,34 @@ function PlayerPanels({ details, progress, version, ids, seen, part, onPart }: P
     <>
       <TabPanel ids={ids("overview")} className="profile-panel">
         <PlayerDigest details={details} held={held} />
-        <TraitsGroup traits={details.traits} />
+        {!unscouted && <TraitsGroup traits={details.traits} />}
       </TabPanel>
 
       <TabPanel ids={ids("attributes")} className="profile-panel">
-        <AttributeActions entity="player" details={details} />
-        <HeldRulesContext.Provider value={held}>
-          <div className="profile-pair">
-            <div className="profile-columns">
-              {goalkeeper ? (
-                <RatingGroup title={profileText.goalkeeping} rows={attributeRows(details, GOALKEEPING)} />
-              ) : (
-                <RatingGroup title={profileText.technical} rows={attributeRows(details, TECHNICAL)} />
-              )}
-              <RatingGroup title={profileText.mental} rows={attributeRows(details, MENTAL)} />
-              <RatingGroup title={profileText.physical} rows={attributeRows(details, PHYSICAL)} />
-            </div>
-            <div className="profile-columns">
-              <RatingGroup title={profileText.hidden} rows={attributeRows(details, HIDDEN)} />
-              <RatingGroup title={profileText.feet} rows={attributeRows(details, FEET)} />
-            </div>
-          </div>
-        </HeldRulesContext.Provider>
+        {unscouted ? (
+          <p className="empty">{realisticText.unscouted}</p>
+        ) : (
+          <>
+            <AttributeActions entity="player" details={details} />
+            <HeldRulesContext.Provider value={held}>
+              <div className="profile-pair">
+                <div className="profile-columns">
+                  {goalkeeper ? (
+                    <RatingGroup title={profileText.goalkeeping} rows={attributeRows(details, GOALKEEPING)} />
+                  ) : (
+                    <RatingGroup title={profileText.technical} rows={attributeRows(details, TECHNICAL)} />
+                  )}
+                  <RatingGroup title={profileText.mental} rows={attributeRows(details, MENTAL)} />
+                  <RatingGroup title={profileText.physical} rows={attributeRows(details, PHYSICAL)} />
+                </div>
+                <div className="profile-columns">
+                  {!hideHidden && <RatingGroup title={profileText.hidden} rows={attributeRows(details, HIDDEN)} />}
+                  <RatingGroup title={profileText.feet} rows={attributeRows(details, FEET)} />
+                </div>
+              </div>
+            </HeldRulesContext.Provider>
+          </>
+        )}
       </TabPanel>
 
       <TabPanel ids={ids("tactics")} className="profile-panel">
@@ -447,11 +468,13 @@ function PlayerPanels({ details, progress, version, ids, seen, part, onPart }: P
 
       <TabPanel ids={ids("personal")} className="profile-panel">
         <div className="profile-columns">
-          <RatingGroup
-            title={profileText.personality}
-            aside={<PersonalityTypeNote details={details} />}
-            rows={personalityRows(details.personality)}
-          />
+          {!hideHidden && !unscouted && (
+            <RatingGroup
+              title={profileText.personality}
+              aside={<PersonalityTypeNote details={details} />}
+              rows={personalityRows(details.personality)}
+            />
+          )}
           {details.person && <JobsGroup entity="player" uid={details.uid} person={details.person} goalkeeper={goalkeeper} />}
         </div>
         <CareerGroup details={details} />
@@ -570,6 +593,7 @@ function PlayerDigest({ details, held }: { details: PlayerDetails; held: Readonl
           )}
         </dl>
       </div>
+      {details.scouted && <ScoutLine view={details.scouted} />}
     </section>
   );
 }
@@ -849,7 +873,7 @@ function ContractGroup({ details, contract }: { details: PlayerDetails; contract
  * an input while he is edited.
  */
 function LoanFacts({ uid, name, loan, contract }: { uid: number; name: string; loan: LoanDetails; contract: Contract }) {
-  const { editable, onEdited } = useContext(EditorContext);
+  const { editable, onEdited } = useEditor("contracts");
   // The dialog that is up, if any.
   const [asking, setAsking] = useState<"recall" | "permanent" | null>(null);
   const recallButton = useRef<HTMLButtonElement>(null);
@@ -967,7 +991,7 @@ function LoanFacts({ uid, name, loan, contract }: { uid: number; name: string; l
  * Changes lists them again. The reasons his teammates hold about him the game then ends itself, as the button says.
  */
 function ConcernList({ uid, concerns }: { uid: number; concerns: Concern[] }) {
-  const { editable, onEdited } = useContext(EditorContext);
+  const { editable, onEdited } = useEditor("fitness");
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lasting = concerns.filter((concern) => concern.ended === null);
@@ -1129,7 +1153,7 @@ export function RetirementPlan({
   /** A member of staff is kept working the same way, without the trait (see `keepWorking`). */
   entity?: "player" | "staff";
 }) {
-  const { editable, readOnlyNote, onEdited } = useContext(EditorContext);
+  const { editable, readOnlyNote, onEdited } = useEditor("personal");
   const [keeping, setKeeping] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
