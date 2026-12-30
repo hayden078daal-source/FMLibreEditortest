@@ -442,7 +442,10 @@ impl Session {
     }
 
     /// Why a change to the game's lists and records (a move, a heal, a captaincy, ...) may not be written now, if it
-    /// may not.
+    /// may not. On a build with a profile the staff only have to be in place ([`Health::in_place`]): where their
+    /// attributes and jobs are was checked on the build itself, and no career moves them. A comparison of their jobs that
+    /// fails there tells of the career, such as one of small clubs (#477), and nothing of where a player's move writes.
+    /// On any other build it may be the one sign that the game keeps things elsewhere, and it is asked for.
     pub fn structure_lock(&self) -> Option<Lock> {
         if !self.writes_allowed() {
             return Some(Lock::UnknownBuild);
@@ -450,8 +453,16 @@ impl Session {
         if let Some(lock) = self.save_lock() {
             return Some(lock);
         }
-        let health = self.health();
-        STRUCTURE.into_iter().find(|&check| !health.passed(check)).map(Lock::Failed)
+        let (health, known) = (self.health(), self.known_build());
+        let holds = |check| if known { health.in_place(check) } else { health.passed(check) };
+        STRUCTURE.into_iter().find(|&check| !holds(check)).map(Lock::Failed)
+    }
+
+    /// Why a member of staff may not be moved, signed, released or given another job now, if he may not: as
+    /// [`Session::structure_lock`], and with all of [`Check::Staff`], as for the staff's own fields. These changes go by
+    /// the jobs of the staff, which its comparison looks at.
+    pub fn staff_lock(&self) -> Option<Lock> {
+        self.structure_lock().or_else(|| (!self.health().passed(Check::Staff)).then_some(Lock::Failed(Check::Staff)))
     }
 
     /// [`Lock::SaveChanged`] while the game may have another save than the one the editor read, unless the writes
@@ -829,13 +840,20 @@ impl Session {
 
     /// The session with every check passed and nothing that keeps it from writing.
     pub(crate) fn unlocked(self) -> Self {
+        self.checked(&[], true)
+    }
+
+    /// The session with nothing that keeps it from writing but the checks `failed`, and the staff in place or not.
+    pub(crate) fn checked(self, failed: &[Check], staff_in_place: bool) -> Self {
         self.allow_unknown_build();
         self.save_vouched.store(true, Ordering::Relaxed);
-        let passed =
-            |check| crate::health::CheckResult { check, passed: true, fit: 1, sampled: 1, note: String::new() };
-        let results = Check::ALL.map(passed).to_vec();
+        let result = |check| {
+            let passed = !failed.contains(&check);
+            crate::health::CheckResult { check, passed, fit: 1, sampled: 1, note: String::new() }
+        };
+        let results = Check::ALL.map(result).to_vec();
         *self.health.lock().expect("a mutex of the test's own") =
-            Some(Arc::new(Health { results, date: None, evidence: Default::default() }));
+            Some(Arc::new(Health { results, date: None, evidence: Default::default(), staff_in_place }));
         self
     }
 
@@ -896,6 +914,36 @@ impl Blocks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_player_moves_whatever_the_jobs_of_the_staff_show_on_a_known_build() {
+        let session = |known: bool, failed: &[Check], staff_in_place: bool| {
+            let process = Process::open_read_write(std::process::id()).expect("the test opens its own process");
+            let layout = crate::layout_for(27).expect("FM27 layout");
+            let mut session = Session::over(process, layout).checked(failed, staff_in_place);
+            session.profile = built_in_profiles().next().filter(|_| known);
+            assert_eq!(session.known_build(), known);
+            session
+        };
+        let locks = |session: Session| {
+            let wage = session.field(crate::edit::Entity::Staff, "contract.wage").expect("a field of the staff's");
+            (session.structure_lock(), session.staff_lock(), session.field_lock(&wage))
+        };
+        let staff = Some(Lock::Failed(Check::Staff));
+        assert_eq!(locks(session(true, &[], true)), (None, None, None));
+        // #477: the staff read right, and the comparison of their jobs failed. They stay as they are; players move.
+        assert_eq!(locks(session(true, &[Check::Staff], true)), (None, staff, staff));
+        // The staff not where the layout has them: whose club is the human manager's, nobody can tell.
+        assert_eq!(locks(session(true, &[Check::Staff], false)), (staff, staff, staff));
+        // A build nobody has checked the layout on: the comparison may be the one sign that it moved.
+        assert_eq!(locks(session(false, &[Check::Staff], true)), (staff, staff, staff));
+        // The other checks are asked for as before.
+        for check in [Check::Contracts, Check::Teams, Check::Clubs] {
+            let failed = Some(Lock::Failed(check));
+            assert_eq!(locks(session(true, &[check, Check::Staff], true)), (failed, failed, staff));
+        }
+    }
 
     #[test]
     fn a_load_or_the_main_menu_changes_the_save_until_it_is_read_again() {
